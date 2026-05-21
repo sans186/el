@@ -1,0 +1,131 @@
+from os import environ
+CONNECTION_INFO = {
+        'host': "localhost",
+        'user': "root",
+        'password': environ.get("MYSQL_PASSWORD"),
+        'database': "ourproject",
+        'charset': "utf8mb4"
+    }
+TABLES = {
+    "account": """
+        CREATE TABLE IF NOT EXISTS account(
+            uid INT AUTO_INCREMENT PRIMARY KEY,
+            password VARCHAR(255) NOT NULL,
+            phone_number VARCHAR(255) NOT NULL
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+    """,
+    "user": """
+        CREATE TABLE IF NOT EXISTS user(
+            uid INT PRIMARY KEY,
+            username VARCHAR(255) NOT NULL,
+            age INT DEFAULT 0,
+            gender VARCHAR(255) DEFAULT “未设置”,
+            campus INT NOT NULL COMMENT '校区',
+            lost_posted_count INT NOT NULL DEFAULT 0 COMMENT '发布失物总数',
+            found_reported_count INT NOT NULL DEFAULT 0 COMMENT '发现失物总数',
+            handover_success_count INT NOT NULL DEFAULT 0 COMMENT '成功移交失物总数',
+            goods_on_sale_count INT NOT NULL DEFAULT 0 COMMENT '在卖商品数',
+            goods_sold_count INT NOT NULL DEFAULT 0 COMMENT '已卖商品数',
+            credit_score INT NOT NULL DEFAULT 100 COMMENT '信用值',
+            FOREIGN KEY (uid) REFERENCES account(uid) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+    """,
+    "goods": """
+        CREATE TABLE IF NOT EXISTS goods(
+            goods_id INT AUTO_INCREMENT PRIMARY KEY,
+            seller_uid INT NOT NULL COMMENT '卖家uid',
+            title VARCHAR(255) NOT NULL COMMENT '商品标题',
+            description TEXT COMMENT '商品描述',
+            price DECIMAL(10,2) NOT NULL COMMENT '价格',
+            status INT NOT NULL DEFAULT 'on_sale' COMMENT '状态: on_sale(在售), sold(已售), off_shelf(下架)',
+            create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '发布时间',
+            FOREIGN KEY (seller_uid) REFERENCES user(uid) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+    """,
+    "found_item": """
+        CREATE TABLE IF NOT EXISTS found_item(
+            found_id INT AUTO_INCREMENT PRIMARY KEY,
+            finder_uid INT NOT NULL COMMENT '发现者uid',
+            found_time DATETIME NOT NULL COMMENT '发现时间',
+            found_location VARCHAR(255) NOT NULL COMMENT '发现地点',
+            description TEXT NOT NULL COMMENT '物品描述',
+            status INT NOT NULL DEFAULT 'pending' COMMENT '状态: pending(待认领), claimed(已认领)',
+            create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (finder_uid) REFERENCES user(uid) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+    """,
+    "lost_item": """
+        CREATE TABLE IF NOT EXISTS lost_item(
+            lost_id INT AUTO_INCREMENT PRIMARY KEY,
+            owner_uid INT NOT NULL COMMENT '失主uid',
+            last_seen_time DATETIME NOT NULL COMMENT '最后见到时间',
+            last_seen_location VARCHAR(255) NOT NULL COMMENT '最后见到地点',
+            description TEXT NOT NULL COMMENT '物品描述',
+            status VARCHAR(50) NOT NULL DEFAULT 'searching' COMMENT '状态: searching(寻找中), found(已找到)',
+            create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (owner_uid) REFERENCES user(uid) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+    """
+}
+
+# ============================================================
+# 数据库表设计说明
+# ============================================================
+
+"""
+account 表：用户登录账户
+- uid         : 主键，自增，用户唯一标识
+- password    : 加密后的密码
+- phone_number: 手机号，可用于登录或找回密码
+"""
+
+"""
+user 表：用户个人资料与行为统计
+- uid                     : 主键，同时为外键，关联 account(uid)，级联删除
+- username                : 用户昵称
+- age                     : 年龄
+- gender                  : 性别
+- campus                  : 校区 1,2,3,4分别鼓楼，仙林，苏州，浦口
+- lost_posted_count       : 发布失物总数（用户发过的寻物启事数量）
+- found_reported_count    : 发现失物总数（用户上传捡到物品的次数）
+- handover_success_count  : 成功移交失物总数（捡到物品成功归还次数）
+- goods_on_sale_count     : 在卖商品数（当前仍为 on_sale 状态的商品数）
+- goods_sold_count        : 已卖商品数（历史售出的商品数）
+- credit_score            : 信用值，默认 100，根据行为增减
+"""
+
+"""
+goods 商品表：用户发布的出售商品
+- goods_id    : 主键，自增
+- seller_uid  : 卖家 uid，外键关联 user(uid)
+- title       : 商品标题
+- description : 商品描述
+- price       : 价格（DECIMAL(10,2)）
+- status      : 商品状态，1,2,3代表 on_sale(在售)、sold(已售)、off_shelf(下架)
+- create_time : 发布时间，默认当前时间戳
+"""
+
+"""
+found_item 发现失物表：用户捡到并上传的失物信息
+- found_id      : 主键，自增
+- finder_uid    : 发现者（捡到者）uid，外键关联 user(uid)
+- found_time    : 发现失物的时间
+- found_location: 发现地点
+- description   : 物品外观、特征等描述
+- status        : 状态，1,2代表 pending(待认领)、claimed(已认领)
+- create_time   : 记录创建时间，默认当前时间戳
+"""
+
+"""
+lost_item 发布失物表：用户遗失物品后发布的寻物信息
+- lost_id          : 主键，自增
+- owner_uid        : 失主 uid，外键关联 user(uid)
+- last_seen_time   : 最后一次见到物品的时间
+- last_seen_location: 最后一次见到物品的地点
+- description      : 物品描述（品牌、颜色、特殊标记等）
+- status           : 状态，取值 searching(寻找中)、found(已找到)
+- create_time      : 记录创建时间，默认当前时间戳
+"""
+
+# =============================================
+# =============================================
