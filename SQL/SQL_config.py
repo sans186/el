@@ -8,11 +8,14 @@ CONNECTION_INFO = {
     }
 TABLES = {
     "account": """
-        CREATE TABLE IF NOT EXISTS account(
-            uid INT AUTO_INCREMENT PRIMARY KEY,
-            password VARCHAR(255) NOT NULL,
-            phone_number VARCHAR(255) NOT NULL
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+    CREATE TABLE IF NOT EXISTS account(
+        uid INT AUTO_INCREMENT PRIMARY KEY,
+        phone_number VARCHAR(20) NOT NULL UNIQUE,
+        password VARCHAR(255) NOT NULL,
+        answer VARCHAR(255) NOT NULL DEFAULT '',
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
     """,
     "user": """
         CREATE TABLE IF NOT EXISTS user(

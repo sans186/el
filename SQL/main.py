@@ -1,7 +1,6 @@
 import pymysqlpool
 import SQL_config
-from src.tools.user_tool import User_tool  # 确保模块名与导入一致
-
+from src.tools.user_tool import User_tool
 
 class MySQL:
     def __init__(self):
@@ -53,23 +52,22 @@ class MySQL:
         finally:
             if conn:
                 conn.close()
-
     # -------------------- 账户管理 --------------------
-    def create_account(self, pwd, phone):
+    def create_account(self,phone , pwd , ans):
         """创建账户并自动初始化用户资料和文件目录"""
         conn = None
         try:
             conn = self.connect()
             with conn.cursor() as cur:
                 cur.execute(
-                    "INSERT INTO account(password, phone_number) VALUES (%s, %s)",
-                    (pwd, phone)
+                    "INSERT INTO account(phone_number, password, answer) VALUES (%s, %s, %s)",
+                    (phone, pwd, ans)
                 )
                 uid = cur.lastrowid
                 print(f"账户 {phone} 创建成功，uid={uid}")
-                conn.commit()
             # 初始化用户资料
-            self._init_user(uid, conn)  # 使用同一连接
+            self._init_user(uid, conn)
+            conn.commit()
         except Exception as e:
             if conn:
                 conn.rollback()
@@ -110,36 +108,30 @@ class MySQL:
             conn = self.connect()
             with conn.cursor() as cur:
                 cur.execute(f"SELECT uid, password, phone_number FROM account WHERE {key} = %s", (value,))
-                result = cur.fetchone()
-                return result
+                row = cur.fetchone()
+                if row:
+                    return {"uid": row[0], "password": row[1], "phone_number": row[2],"answer": row[3]}
+                else:
+                    return None
         except Exception as e:
             print(f"账号查找失败: {e}")
             raise
         finally:
             if conn:
                 conn.close()
-
-    def delete_account(self, uid):
-        """删除账户（会级联删除用户、商品、失物等）"""
+    def change_pwd(self, uid, new_pwd):
+        """修改密码"""
         conn = None
         try:
             conn = self.connect()
             with conn.cursor() as cur:
-                cur.execute("DELETE FROM account WHERE uid = %s", (uid,))
-                # 删除用户文件（如果存在）
-                tool = User_tool(uid)   # 修正引用
-                tool.delete_user()
+                cur.execute("UPDATE account SET password = %s WHERE uid = %s", (new_pwd, uid))
                 conn.commit()
-                print(f"账户 {uid} 及其关联数据已删除")
+                print(f"用户 {uid} 的密码已修改")
         except Exception as e:
             if conn:
                 conn.rollback()
-            print(f"账户删除失败: {e}")
-            raise
-        finally:
-            if conn:
-                conn.close()
-
+            print(f"密码修改失败: {e}")
     # -------------------- 用户资料 --------------------
     def find_user(self, uid):
         """获取用户完整资料"""
