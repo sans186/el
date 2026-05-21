@@ -1,3 +1,3 @@
 from flask.blueprints import Blueprint
 
-goods=Blueprint("goods",__name__)
+goods_bp=Blueprint("goods",__name__)

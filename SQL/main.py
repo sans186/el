@@ -1,5 +1,5 @@
 import pymysqlpool
-import SQL_config
+from .SQL_config import CONNECTION_INFO, TABLES
 from src.tools.user_tool import User_tool
 
 class MySQL:
@@ -7,7 +7,7 @@ class MySQL:
         self.pool = pymysqlpool.ConnectionPool(
             size=5,
             name="main_pool",
-            **SQL_config.CONNECTION_INFO
+            **CONNECTION_INFO
         )
         print("连接池创建成功")
 
@@ -22,7 +22,7 @@ class MySQL:
         try:
             conn = self.connect()
             with conn.cursor() as cur:
-                for table_name, ddl in SQL_config.TABLES.items():
+                for table_name, ddl in TABLES.items():
                     cur.execute(ddl)
                     print(f"{table_name} 表创建成功")
                 conn.commit()
@@ -107,7 +107,7 @@ class MySQL:
         try:
             conn = self.connect()
             with conn.cursor() as cur:
-                cur.execute(f"SELECT uid, password, phone_number FROM account WHERE {key} = %s", (value,))
+                cur.execute(f"SELECT uid, password, phone_number, answer FROM account WHERE {key} = %s", (value,))
                 row = cur.fetchone()
                 if row:
                     return {"uid": row[0], "password": row[1], "phone_number": row[2],"answer": row[3]}
@@ -365,7 +365,7 @@ class MySQL:
         try:
             conn = self.connect()
             # 假设 SQL_config 中有 preferences 变量，格式如 {"运动": (1, 2, 5, 0.8), ...}
-            from SQL_config import preferences
+            from .SQL_config import preferences
             with conn.cursor() as cur:
                 for k, v in preferences.items():
                     data = (v[0], k, v[1], v[2], v[3])

@@ -33,7 +33,3 @@ class User_tool:
         print(f"用户 {self.uid} 创建成功")
         return True
 
-
-
-u=User_tool(4)
-u.new_user()
