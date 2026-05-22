@@ -1,11 +1,13 @@
 from os import environ
+
 CONNECTION_INFO = {
-        'host': "localhost",
-        'user': "root",
-        'password': environ.get("MYSQL_PASSWORD"),
-        'database': "ourproject",
-        'charset': "utf8mb4"
-    }
+    'host': "localhost",
+    'user': "root",
+    'password': environ.get("MYSQL_PASSWORD"),
+    'database': "ourproject",
+    'charset': "utf8mb4"
+}
+
 TABLES = {
     "account": """
     CREATE TABLE IF NOT EXISTS account(
@@ -22,7 +24,7 @@ TABLES = {
             uid INT PRIMARY KEY,
             username VARCHAR(255) NOT NULL,
             age INT DEFAULT 0,
-            gender VARCHAR(255) DEFAULT “未设置”,
+            gender VARCHAR(255) DEFAULT '未设置',
             campus INT NOT NULL COMMENT '校区',
             lost_posted_count INT NOT NULL DEFAULT 0 COMMENT '发布失物总数',
             found_reported_count INT NOT NULL DEFAULT 0 COMMENT '发现失物总数',
@@ -40,7 +42,7 @@ TABLES = {
             title VARCHAR(255) NOT NULL COMMENT '商品标题',
             description TEXT COMMENT '商品描述',
             price DECIMAL(10,2) NOT NULL COMMENT '价格',
-            status INT NOT NULL DEFAULT 'on_sale' COMMENT '状态: on_sale(在售), sold(已售), off_shelf(下架)',
+            status VARCHAR(50) NOT NULL DEFAULT 'on_sale' COMMENT '状态: on_sale(在售), sold(已售), off_shelf(下架)',
             create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '发布时间',
             FOREIGN KEY (seller_uid) REFERENCES user(uid) ON DELETE CASCADE
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
@@ -52,7 +54,7 @@ TABLES = {
             found_time DATETIME NOT NULL COMMENT '发现时间',
             found_location VARCHAR(255) NOT NULL COMMENT '发现地点',
             description TEXT NOT NULL COMMENT '物品描述',
-            status INT NOT NULL DEFAULT 'pending' COMMENT '状态: pending(待认领), claimed(已认领)',
+            status VARCHAR(50) NOT NULL DEFAULT 'pending' COMMENT '状态: pending(待认领), claimed(已认领), expired(已过期)',
             create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
             FOREIGN KEY (finder_uid) REFERENCES user(uid) ON DELETE CASCADE
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
@@ -68,7 +70,22 @@ TABLES = {
             create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
             FOREIGN KEY (owner_uid) REFERENCES user(uid) ON DELETE CASCADE
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-    """
+    """,
+    "claim_request": """
+        CREATE TABLE IF NOT EXISTS claim_request(
+            request_id INT AUTO_INCREMENT PRIMARY KEY,
+            owner_uid INT NOT NULL COMMENT '失主uid（发起认领请求者）',
+            found_id INT NOT NULL COMMENT '关联的found_item',
+            lost_id INT DEFAULT NULL COMMENT '失主关联的lost_item（可选，方便追溯）',
+            status VARCHAR(50) NOT NULL DEFAULT 'pending' COMMENT '状态: pending(待确认), confirmed(已确认), rejected(已拒绝), expired(已过期), cancelled(已取消)',
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            FOREIGN KEY (owner_uid) REFERENCES user(uid) ON DELETE CASCADE,
+            FOREIGN KEY (found_id) REFERENCES found_item(found_id) ON DELETE CASCADE,
+            FOREIGN KEY (lost_id) REFERENCES lost_item(lost_id) ON DELETE SET NULL,
+            UNIQUE KEY unique_owner_found (owner_uid, found_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+    """,
 }
 
 # ============================================================
@@ -80,6 +97,7 @@ account 表：用户登录账户
 - uid         : 主键，自增，用户唯一标识
 - password    : 加密后的密码
 - phone_number: 手机号，可用于登录或找回密码
+- answer      : 密保答案，用于找回密码
 """
 
 """
@@ -104,7 +122,7 @@ goods 商品表：用户发布的出售商品
 - title       : 商品标题
 - description : 商品描述
 - price       : 价格（DECIMAL(10,2)）
-- status      : 商品状态，1,2,3代表 on_sale(在售)、sold(已售)、off_shelf(下架)
+- status      : 商品状态，on_sale(在售)、sold(已售)、off_shelf(下架)
 - create_time : 发布时间，默认当前时间戳
 """
 
@@ -115,7 +133,7 @@ found_item 发现失物表：用户捡到并上传的失物信息
 - found_time    : 发现失物的时间
 - found_location: 发现地点
 - description   : 物品外观、特征等描述
-- status        : 状态，1,2代表 pending(待认领)、claimed(已认领)
+- status        : 状态，pending(待认领)、claimed(已认领)、expired(已过期)
 - create_time   : 记录创建时间，默认当前时间戳
 """
 
@@ -126,9 +144,18 @@ lost_item 发布失物表：用户遗失物品后发布的寻物信息
 - last_seen_time   : 最后一次见到物品的时间
 - last_seen_location: 最后一次见到物品的地点
 - description      : 物品描述（品牌、颜色、特殊标记等）
-- status           : 状态，取值 searching(寻找中)、found(已找到)
+- status           : 状态，searching(寻找中)、found(已找到)
 - create_time      : 记录创建时间，默认当前时间戳
 """
 
-# =============================================
-# =============================================
+"""
+claim_request 认领请求表：失主对 found_item 发起的认领请求
+- request_id  : 主键，自增
+- owner_uid   : 发起认领请求的失主 uid
+- found_id    : 关联的 found_item
+- lost_id     : 可选，失主关联的 lost_item，便于追溯和自动匹配
+- status      : pending(待确认)、confirmed(已确认)、rejected(已拒绝)、expired(已过期)、cancelled(已取消)
+- created_at  : 请求创建时间
+- updated_at  : 最后更新时间
+- 约束        : 同一用户对同一 found_item 只能发起一次认领请求 (unique_owner_found)
+"""
