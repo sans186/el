@@ -13,6 +13,9 @@
     <!-- Bootstrap Icons CDN -->
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css">
     
+    <!-- 全局自定义样式 -->
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    
     <!-- 自定义样式 - 子页面可扩展 -->
     {% block styles %}{% endblock %}
 </head>
@@ -116,57 +119,15 @@
     <!-- Bootstrap 5 JS Bundle CDN (包含 Popper) -->
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
     
-    <!-- 自定义脚本 - 处理Session中的Flash消息 -->
+    <!-- Flash消息数据（由Jinja2注入到全局变量） -->
+    {% if session.get('_flash') %}
     <script>
-        // 从session中获取flash消息（通过Jinja2传递）
-        {% if session.get('_flash') %}
-        document.addEventListener('DOMContentLoaded', function() {
-            const flashData = {{ session.get('_flash') | tojson }};
-            showToast(flashData.message, flashData.category);
-            
-            // 清除session中的flash消息
-            fetch('/clear_flash', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                }
-            });
-        });
-        {% endif %}
-        
-        // 显示Toast消息
-        function showToast(message, category = 'info') {
-            const toastEl = document.getElementById('liveToast');
-            const toastTitle = document.getElementById('toastTitle');
-            const toastMessage = document.getElementById('toastMessage');
-            const toastIcon = document.getElementById('toastIcon');
-            
-            // 设置消息内容
-            toastMessage.textContent = message;
-            
-            // 根据类别设置样式
-            if (category === 'success') {
-                toastTitle.textContent = '成功';
-                toastIcon.className = 'bi bi-check-circle-fill me-2 text-success';
-            } else if (category === 'error') {
-                toastTitle.textContent = '错误';
-                toastIcon.className = 'bi bi-exclamation-triangle-fill me-2 text-danger';
-            } else if (category === 'warning') {
-                toastTitle.textContent = '警告';
-                toastIcon.className = 'bi bi-exclamation-circle-fill me-2 text-warning';
-            } else {
-                toastTitle.textContent = '提示';
-                toastIcon.className = 'bi bi-info-circle-fill me-2 text-primary';
-            }
-            
-            // 显示Toast
-            const toast = new bootstrap.Toast(toastEl, {
-                delay: 3000,
-                autohide: true
-            });
-            toast.show();
-        }
+        var flashData = {{ session.get('_flash') | tojson }};
     </script>
+    {% endif %}
+    
+    <!-- Toast消息处理脚本 -->
+    <script src="{{ url_for('static', filename='js/toast.js') }}"></script>
     
     <!-- 自定义脚本 - 子页面可扩展 -->
     {% block scripts %}{% endblock %}
