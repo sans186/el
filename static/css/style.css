@@ -158,3 +158,108 @@ a:hover {
     }
 }
 
+/* ==================== 移动端深度优化 ==================== */
+
+/* 超小屏幕优化 (手机竖屏 < 576px) */
+@media (max-width: 576px) {
+    /* 【优化1】减少首页 Hero 区域内边距 - 节省33%垂直空间 */
+    .row.mb-5 > .col-12.py-5 {
+        padding-top: 2rem !important;
+        padding-bottom: 2rem !important;
+    }
+    
+    /* 【优化2】标题字体缩小 - 从56px降到32px */
+    .display-4 {
+        font-size: 2rem;
+    }
+    
+    /* 【优化3】副标题字体调整 - 更紧凑 */
+    .lead {
+        font-size: 1rem;
+    }
+    
+    /* 【优化4】按钮全宽显示，垂直排列 - 更易点击 */
+    .btn-lg {
+        width: 100%;
+        margin-bottom: 0.5rem;
+        margin-right: 0 !important;
+    }
+    
+    /* 【优化5】功能卡片减小内边距 - 更紧凑 */
+    .card-body.p-4 {
+        padding: 1.25rem !important;
+    }
+    
+    /* 【优化6】图标缩小 - 保持视觉层次 */
+    .display-4 {
+        font-size: 3rem !important;
+    }
+    
+    /* 【优化7】数据统计改为2列布局 - 平衡信息密度 */
+    .row.text-center > div {
+        flex: 0 0 50%;
+        max-width: 50%;
+    }
+    
+    /* 【优化8】Toast 消息位置调整 - 防止被遮挡 */
+    .toast-container {
+        top: 10px !important;
+        right: 10px !important;
+        left: 10px !important;
+        width: auto !important;
+    }
+    
+    /* 【优化9】导航栏品牌名简化 */
+    .navbar-brand {
+        font-size: 1.1rem;
+    }
+    
+    /* 【优化10】表单输入框字体固定为16px - 防止iOS自动缩放 */
+    .form-control {
+        font-size: 16px;
+    }
+    
+    /* 【优化11】卡片圆角减小 - 更简洁 */
+    .card {
+        border-radius: 8px;
+    }
+    
+    .card-header {
+        border-radius: 8px 8px 0 0 !important;
+    }
+}
+
+/* 小屏幕优化 (手机横屏/小平板 577px - 768px) */
+@media (min-width: 577px) and (max-width: 768px) {
+    /* 【优化12】中等屏幕标题字体过渡值 */
+    .display-4 {
+        font-size: 2.5rem;
+    }
+    
+    /* 【优化13】按钮尺寸微调 */
+    .btn-lg {
+        padding: 0.65rem 1.25rem;
+    }
+}
+
+/* 【优化14】确保图片自适应 - 防止溢出 */
+img {
+    max-width: 100%;
+    height: auto;
+}
+
+/* 【优化15】触摸设备优化 - 增大点击区域至44px标准 */
+@media (hover: none) and (pointer: coarse) {
+    .btn, 
+    .nav-link,
+    .dropdown-item {
+        min-height: 44px;
+        display: flex;
+        align-items: center;
+    }
+    
+    /* 移除 hover 效果（触摸设备不适用） */
+    .hover-shadow:hover {
+        transform: none;
+    }
+}
