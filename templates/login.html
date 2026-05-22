@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+
+{% block title %}登录 - CampusTrust 校园信赖圈{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-md-6 col-lg-5">
+        <div class="card shadow-sm">
+            <div class="card-header bg-primary text-white text-center">
+                <h4 class="mb-0"><i class="bi bi-box-arrow-in-right"></i> 用户登录</h4>
+            </div>
+            <div class="card-body p-4">
+                <form method="POST" action="{{ url_for('auth.login') }}" id="loginForm">
+                    <!-- 手机号输入 -->
+                    <div class="mb-3">
+                        <label for="phone_number" class="form-label">
+                            <i class="bi bi-phone"></i> 手机号
+                        </label>
+                        <input 
+                            type="tel" 
+                            class="form-control" 
+                            id="phone_number" 
+                            name="phone_number" 
+                            placeholder="请输入手机号"
+                            pattern="^1[3-9]\d{8}$"
+                            required
+                            autocomplete="tel"
+                        >
+                        <div class="form-text">请输入11位中国大陆手机号</div>
+                    </div>
+
+                    <!-- 密码输入 -->
+                    <div class="mb-3">
+                        <label for="password" class="form-label">
+                            <i class="bi bi-lock"></i> 密码
+                        </label>
+                        <div class="input-group">
+                            <input 
+                                type="password" 
+                                class="form-control" 
+                                id="password" 
+                                name="password" 
+                                placeholder="请输入密码"
+                                pattern="^[a-zA-Z0-9]{6,20}$"
+                                required
+                                autocomplete="current-password"
+                            >
+                            <button class="btn btn-outline-secondary" type="button" id="togglePassword">
+                                <i class="bi bi-eye"></i>
+                            </button>
+                        </div>
+                        <div class="form-text">密码为6-20位字母或数字</div>
+                    </div>
+
+                    <!-- 提交按钮 -->
+                    <div class="d-grid gap-2 mb-3">
+                        <button type="submit" class="btn btn-primary btn-lg">
+                            <i class="bi bi-box-arrow-in-right"></i> 登录
+                        </button>
+                    </div>
+
+                    <!-- 辅助链接 -->
+                    <div class="text-center">
+                        <p class="mb-2">
+                            <a href="{{ url_for('auth.find_pwd') }}" class="text-decoration-none">
+                                <i class="bi bi-question-circle"></i> 忘记密码？
+                            </a>
+                        </p>
+                        <p class="mb-0">
+                            还没有账号？
+                            <a href="{{ url_for('auth.register') }}" class="text-decoration-none fw-bold">
+                                立即注册
+                            </a>
+                        </p>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/login.js') }}"></script>
+{% endblock %}
