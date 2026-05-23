@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#E8A087">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>404 Has Found — 欢迎</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@400;600;700&family=Ma+Shan+Zheng&family=ZCOOL+KuaiLe&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    font-family: 'ZCOOL KuaiLe', "PingFang SC", "Source Han Sans SC", -apple-system, sans-serif;
+    -webkit-tap-highlight-color: transparent;
+    cursor: pointer;
+    -webkit-user-select: none; user-select: none;
+  }
+
+  /* ── Scene ── */
+  .scene {
+    position: fixed; inset: 0;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    background: linear-gradient(180deg,
+      #FDE8E0 0%,
+      #FAD4C4 25%,
+      #F7C0AC 50%,
+      #E8A087 75%,
+      #D4917A 100%
+    );
+    transition: opacity 0.8s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+  .scene.fade-out { opacity: 0; }
+
+  /* ── Ambient glow orbs ── */
+  .orb {
+    position: absolute; border-radius: 50%; pointer-events: none;
+  }
+  .orb-1 {
+    width: 280px; height: 280px;
+    background: radial-gradient(circle, rgba(255,220,200,0.5) 0%, transparent 70%);
+    top: -80px; right: -100px;
+  }
+  .orb-2 {
+    width: 200px; height: 200px;
+    background: radial-gradient(circle, rgba(255,183,197,0.4) 0%, transparent 70%);
+    bottom: 10%; left: -60px;
+    animation: orbFloat 6s ease-in-out infinite;
+  }
+  .orb-3 {
+    width: 160px; height: 160px;
+    background: radial-gradient(circle, rgba(255,200,180,0.35) 0%, transparent 70%);
+    top: 35%; right: -40px;
+    animation: orbFloat 5s ease-in-out infinite 2s;
+  }
+  @keyframes orbFloat {
+    0%, 100% { transform: translate(0, 0) scale(1); }
+    50% { transform: translate(15px, -20px) scale(1.08); }
+  }
+
+  /* ── Sakura Container ── */
+  .sakura-layer {
+    position: fixed; inset: 0; z-index: 10;
+    pointer-events: none; overflow: hidden;
+  }
+  .petal {
+    position: absolute; top: -50px;
+    background: linear-gradient(180deg, #FFC0CB 0%, #FF91A4 100%);
+    border-radius: 50% 0 50% 0 / 55% 0 55% 0;
+    animation: petalFall linear infinite;
+    will-change: transform;
+  }
+  .petal.pale {
+    background: linear-gradient(180deg, #FFD6DF 0%, #FFB7C5 100%);
+  }
+  .petal.deep {
+    background: linear-gradient(180deg, #FFB3C1 0%, #F07080 100%);
+  }
+
+  @keyframes petalFall {
+    0%   { transform: translateY(0) rotate(0deg) translateX(0); opacity: 0; }
+    3%   { opacity: 0.85; }
+    20%  { transform: translateY(20vh) rotate(90deg) translateX(35px); opacity: 0.8; }
+    40%  { transform: translateY(40vh) rotate(180deg) translateX(-30px); opacity: 0.7; }
+    60%  { transform: translateY(60vh) rotate(260deg) translateX(45px); opacity: 0.55; }
+    80%  { transform: translateY(80vh) rotate(340deg) translateX(-25px); opacity: 0.3; }
+    100% { transform: translateY(105vh) rotate(400deg) translateX(15px); opacity: 0; }
+  }
+
+  /* ── Content Layer ── */
+  .content {
+    position: relative; z-index: 20;
+    display: flex; flex-direction: column;
+    align-items: center; text-align: center;
+    padding: 40px 24px;
+    animation: contentIn 1s cubic-bezier(0.22, 0.61, 0.36, 1) 0.3s both;
+  }
+  @keyframes contentIn {
+    from { opacity: 0; transform: translateY(30px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  /* ── Brand ── */
+  .brand-number {
+    font-family: 'Caveat', cursive;
+    font-size: clamp(68px, 18vw, 96px);
+    font-weight: 700;
+    line-height: 1;
+    letter-spacing: -3px;
+    background: linear-gradient(160deg, #C85A3A 0%, #E8734A 30%, #FF8C69 60%, #E8734A 100%);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    background-clip: text;
+    filter: drop-shadow(0 4px 12px rgba(200,90,50,0.25));
+    animation: numberFloat 4s ease-in-out infinite;
+  }
+  @keyframes numberFloat {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-6px); }
+  }
+  .brand-name {
+    font-family: 'Caveat', cursive;
+    font-size: clamp(28px, 8vw, 42px);
+    font-weight: 600;
+    color: #A04028;
+    margin-top: -6px;
+    letter-spacing: 2px;
+    opacity: 0.85;
+  }
+  .brand-tagline {
+    font-size: 13px;
+    color: #8B5A4A;
+    margin-top: 4px;
+    letter-spacing: 3px;
+    font-weight: 500;
+  }
+
+  /* ── Divider ── */
+  .divider {
+    width: 50px; height: 2px;
+    background: linear-gradient(90deg, transparent, rgba(200,90,50,0.35), transparent);
+    margin: 32px 0;
+    border-radius: 1px;
+  }
+
+  /* ── Welcome Text ── */
+  .welcome-text {
+    font-family: 'Ma Shan Zheng', 'ZCOOL KuaiLe', cursive;
+    font-size: clamp(40px, 12vw, 56px);
+    color: #6B3020;
+    letter-spacing: 10px;
+    animation: textPulse 3s ease-in-out infinite;
+    text-shadow: 0 2px 12px rgba(160,64,40,0.12);
+  }
+  @keyframes textPulse {
+    0%, 100% { opacity: 0.75; transform: scale(1); }
+    50% { opacity: 1; transform: scale(1.03); }
+  }
+
+  /* ── Hint ── */
+  .hint {
+    margin-top: 18px;
+    font-size: 13px;
+    color: rgba(107, 48, 32, 0.5);
+    letter-spacing: 3px;
+    animation: hintBlink 2.5s ease-in-out infinite;
+  }
+  @keyframes hintBlink {
+    0%, 100% { opacity: 0.35; }
+    50% { opacity: 0.8; }
+  }
+
+  /* ── Ripple on click ── */
+  .ripple {
+    position: fixed; z-index: 30;
+    width: 0; height: 0;
+    border-radius: 50%;
+    background: rgba(255,255,255,0.5);
+    transform: translate(-50%, -50%);
+    animation: rippleOut 0.8s ease-out forwards;
+    pointer-events: none;
+  }
+  @keyframes rippleOut {
+    to { width: 300px; height: 300px; opacity: 0; }
+  }
+
+  /* ── Accessibility ── */
+  @media (prefers-reduced-motion: reduce) {
+    .petal { animation: none; display: none; }
+    .brand-number { animation: none; }
+    .welcome-text { animation: none; }
+    .hint { animation: none; }
+    .orb-2, .orb-3 { animation: none; }
+    .content { animation: none; opacity: 1; transform: none; }
+  }
+
+  /* ── Larger screens ── */
+  @media (min-width: 768px) {
+    .brand-number { font-size: 110px; }
+    .welcome-text { font-size: 64px; letter-spacing: 16px; }
+    .divider { width: 80px; margin: 40px 0; }
+  }
+</style>
+</head>
+<body>
+
+<div class="scene" id="scene">
+  <!-- Ambient orbs -->
+  <div class="orb orb-1"></div>
+  <div class="orb orb-2"></div>
+  <div class="orb orb-3"></div>
+
+  <!-- Sakura petals -->
+  <div class="sakura-layer" id="sakuraLayer"></div>
+
+  <!-- Content -->
+  <div class="content">
+    <div class="brand-number">404</div>
+    <div class="brand-name">Has Found</div>
+    <div class="brand-tagline">让 失 物 回 家</div>
+    <div class="divider"></div>
+    <div class="welcome-text">欢迎进入</div>
+    <div class="hint">— 点击任意位置进入 —</div>
+  </div>
+</div>
+
+<script>
+(function() {
+  'use strict';
+
+  // ── Generate Sakura Petals ──
+  var container = document.getElementById('sakuraLayer');
+  var variants = ['', 'pale', 'deep', 'pale', '', 'deep', 'pale'];
+  var fragment = document.createDocumentFragment();
+  var count = 32;
+
+  for (var i = 0; i < count; i++) {
+    var petal = document.createElement('div');
+    var variant = variants[i % variants.length];
+    petal.className = variant ? 'petal ' + variant : 'petal';
+    petal.style.cssText =
+      'left:' + (Math.random() * 94 + 2).toFixed(1) + '%;' +
+      'width:' + (Math.random() * 12 + 10).toFixed(0) + 'px;' +
+      'height:' + (Math.random() * 14 + 14).toFixed(0) + 'px;' +
+      'animation-duration:' + (Math.random() * 9 + 9).toFixed(1) + 's;' +
+      'animation-delay:' + (Math.random() * 12).toFixed(1) + 's;';
+    fragment.appendChild(petal);
+  }
+  container.appendChild(fragment);
+
+  // ── Click to enter ──
+  var scene = document.getElementById('scene');
+  var entered = false;
+
+  function enter() {
+    if (entered) return;
+    entered = true;
+
+    // Ripple at click/tap position
+    document.addEventListener('click', function rippleOnce(e) {
+      var ripple = document.createElement('div');
+      ripple.className = 'ripple';
+      ripple.style.left = e.clientX + 'px';
+      ripple.style.top = e.clientY + 'px';
+      document.body.appendChild(ripple);
+      ripple.addEventListener('animationend', function() { ripple.remove(); });
+    }, { once: true });
+
+    // Fade out then redirect
+    scene.classList.add('fade-out');
+    setTimeout(function() {
+      window.location.href = '/entry';
+    }, 700);
+  }
+
+  scene.addEventListener('click', enter);
+
+  // Keyboard support
+  document.addEventListener('keydown', function(e) {
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); enter(); }
+  });
+
+})();
+</script>
+
+</body>
+</html>

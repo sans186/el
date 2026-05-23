@@ -1,12 +1,25 @@
-import pymysqlpool
+import pymysql
 from datetime import datetime, timedelta
 from .SQL_config import CONNECTION_INFO, TABLES
 from src.tools.user_tool import User_tool
 
 # ============================================================
-# 全局单例连接池 —— 整个进程共享，避免重复创建
+# 临时兼容层：使用 pymysql 替代 pymysqlpool
 # ============================================================
-_pool = pymysqlpool.ConnectionPool(
+class SimpleConnectionPool:
+    """简单的连接池实现，使用 pymysql"""
+    def __init__(self, size=5, name="pool", **kwargs):
+        self.size = size
+        self.name = name
+        self.kwargs = kwargs
+        print(f"简单连接池创建成功: {name}")
+
+    def get_connection(self):
+        """获取数据库连接"""
+        return pymysql.connect(**self.kwargs)
+
+# 创建全局连接池实例
+_pool = SimpleConnectionPool(
     size=5,
     name="main_pool",
     **CONNECTION_INFO
@@ -23,7 +36,77 @@ class MySQL:
 
     def connect(self):
         """从连接池获取一个连接"""
-        return self.pool.get_connection()
+        try:
+            return self.pool.get_connection()
+        except Exception as e:
+            print(f"数据库连接失败: {e}")
+            print("请检查：")
+            print("1. MySQL 服务是否已启动")
+            print("2. .env 文件中 MYSQL_PASSWORD 是否正确配置")
+            print("3. 数据库 'ourproject' 是否存在")
+            raise ConnectionError(f"无法连接到数据库: {e}")
+
+    # -------------------- 用户账户管理 --------------------
+    def find_account(self, field, value):
+        """
+        根据指定字段查找用户账户
+        field: 'phone_number' 或 'uid'
+        value: 对应的值
+        返回: 用户对象（包含 uid, phone_number, password, answer 等字段）或 None
+        """
+        allowed_fields = ['phone_number', 'uid']
+        if field not in allowed_fields:
+            raise ValueError(f"不允许的查询字段: {field}")
+        
+        conn = None
+        try:
+            conn = self.connect()
+            with conn.cursor(pymysql.cursors.DictCursor) as cur:
+                cur.execute(
+                    f"SELECT * FROM user WHERE {field} = %s",
+                    (value,)
+                )
+                result = cur.fetchone()
+                if result:
+                    # 将字典转换为简单对象，方便访问属性
+                    class Account:
+                        def __init__(self, data):
+                            for key, val in data.items():
+                                setattr(self, key, val)
+                    return Account(result)
+                return None
+        except Exception as e:
+            print(f"查询用户失败: {e}")
+            raise
+        finally:
+            if conn:
+                conn.close()
+
+    def create_account(self, phone_number, hashed_password, hashed_answer):
+        """
+        创建新用户账户
+        返回: 新用户的 uid
+        """
+        conn = None
+        try:
+            conn = self.connect()
+            with conn.cursor() as cur:
+                cur.execute(
+                    "INSERT INTO user (phone_number, password, answer) VALUES (%s, %s, %s)",
+                    (phone_number, hashed_password, hashed_answer)
+                )
+                uid = cur.lastrowid
+                conn.commit()
+                print(f"用户 {uid} 注册成功")
+                return uid
+        except Exception as e:
+            if conn:
+                conn.rollback()
+            print(f"用户注册失败: {e}")
+            raise
+        finally:
+            if conn:
+                conn.close()
 
     # -------------------- 基础管理 --------------------
     def create_table(self):
