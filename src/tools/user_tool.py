@@ -1,10 +1,15 @@
 from pathlib import Path
 import shutil
+import os
 
 class User_tool:
     def __init__(self,uid):
         self.uid=uid
-        self.path=Path(f"../../static/users/{uid}")
+        # 使用绝对路径，基于当前文件位置计算项目根目录
+        base_dir = Path(__file__).resolve().parent.parent.parent
+        self.path = base_dir / "static" / "users" / str(uid)
+        self.default_avatar = base_dir / "static" / "images" / "default_avatar.jpg"
+        
     def init_user_dir(self):
         try:
             upload = self.path / "upload"
@@ -14,11 +19,12 @@ class User_tool:
         except Exception as e:
             print(f"创建用户目录失败: {e}")
             raise e
+            
     def init_avatar(self):
         try:
             avatar = self.path/"avatar.jpg"
             if not avatar.exists():
-                shutil.copy("../../static/images/default_avatar.jpg", avatar)
+                shutil.copy(str(self.default_avatar), str(avatar))
         except Exception as e:
             print(f"创建用户头像失败: {e}")
             raise e
