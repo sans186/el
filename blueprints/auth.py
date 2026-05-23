@@ -20,7 +20,7 @@ class Tools():
 
     @staticmethod
     def check_phone_number(phone_number):
-        return re.match(r"^1[3-9]\d{8}$",phone_number)
+        return re.match(r"^1[3-9]\d{9}$", phone_number)
     @staticmethod
     def check_password(password):
         return re.match(r"^[a-zA-Z0-9]{6,20}$",password)

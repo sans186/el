@@ -1,0 +1,8 @@
+flask
+python-dotenv
+pymysql
+pymysqlpool
+bcrypt
+requests
+openai
+Pillow

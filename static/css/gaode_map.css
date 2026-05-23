@@ -1,0 +1,216 @@
+/* 地图容器：撑满主内容区 */
+#map-container {
+    width: 100%;
+    height: calc(100vh - 120px);
+    min-height: 500px;
+    border-radius: 8px;
+    box-shadow: 0 2px 12px rgba(0,0,0,0.1);
+}
+
+/* 主内容区边距覆盖，让地图贴边 */
+main.container.my-4 {
+    padding: 0 !important;
+    max-width: 100% !important;
+}
+
+/* 控制面板 - 左侧浮动 */
+#panel {
+    position: absolute;
+    top: 80px;
+    left: 0;
+    z-index: 1000;
+    width: 300px;
+    background: #fff;
+    border-radius: 0 8px 8px 0;
+    box-shadow: 2px 0 12px rgba(0,0,0,0.15);
+    transition: transform 0.3s ease;
+    max-height: calc(100vh - 140px);
+    overflow-y: auto;
+}
+
+/* 面板收起状态 */
+#panel.panel-collapsed {
+    transform: translateX(-280px);
+}
+
+#panel.panel-collapsed .panel-toggle-btn i {
+    transform: rotate(180deg);
+}
+
+/* 面板展开按钮 */
+.panel-toggle-btn {
+    position: absolute;
+    top: 10px;
+    right: -36px;
+    width: 36px;
+    height: 36px;
+    border: none;
+    background: #fff;
+    border-radius: 0 8px 8px 0;
+    box-shadow: 2px 0 8px rgba(0,0,0,0.1);
+    cursor: pointer;
+    font-size: 18px;
+    color: #0d6efd;
+    z-index: 1001;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.panel-toggle-btn i {
+    transition: transform 0.3s ease;
+}
+
+/* 面板内部 */
+.panel-inner {
+    padding: 16px;
+}
+
+.panel-title {
+    margin-bottom: 16px;
+    padding-bottom: 10px;
+    border-bottom: 2px solid #0d6efd;
+    color: #0d6efd;
+}
+
+/* 目的地列表 */
+.destination-list {
+    max-height: 300px;
+    overflow-y: auto;
+    border: 1px solid #dee2e6;
+    border-radius: 6px;
+}
+
+.destination-item {
+    padding: 10px 12px;
+    border-bottom: 1px solid #f0f0f0;
+    cursor: pointer;
+    transition: background 0.15s;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.destination-item:hover {
+    background: #e7f1ff;
+}
+
+.destination-item:last-child {
+    border-bottom: none;
+}
+
+.destination-item .dest-name {
+    font-weight: 600;
+    font-size: 14px;
+    width: 100%;
+}
+
+.destination-item .dest-address {
+    font-size: 11px;
+    color: #6c757d;
+    margin-top: 2px;
+}
+
+.destination-item .dest-distance {
+    font-size: 12px;
+    color: #0d6efd;
+    font-weight: 500;
+    margin-top: 4px;
+}
+
+/* 图例 */
+.legend-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    margin-bottom: 4px;
+}
+
+.legend-dot {
+    display: inline-block;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+}
+
+.legend-dot.start {
+    background: #0d6efd;
+}
+
+.legend-dot.dest {
+    background: #dc3545;
+}
+
+/* 信息窗内容样式 */
+.info-window-content {
+    font-size: 13px;
+    line-height: 1.6;
+}
+
+.info-window-content h6 {
+    margin: 0 0 6px 0;
+    font-size: 14px;
+    color: #0d6efd;
+}
+
+.info-window-content .btn-goto {
+    margin-top: 6px;
+    font-size: 12px;
+}
+
+/* 路径结果面板 */
+.route-result {
+    position: absolute;
+    bottom: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 1000;
+    background: #fff;
+    border-radius: 8px;
+    box-shadow: 0 2px 16px rgba(0,0,0,0.2);
+    padding: 14px 18px;
+    min-width: 260px;
+    display: none;
+}
+
+.route-result.show {
+    display: block;
+}
+
+.route-result .route-info {
+    font-size: 14px;
+    margin-bottom: 4px;
+}
+
+.route-result .route-info strong {
+    color: #0d6efd;
+}
+
+.route-result .route-close {
+    position: absolute;
+    top: 4px;
+    right: 8px;
+    background: none;
+    border: none;
+    font-size: 16px;
+    cursor: pointer;
+    color: #999;
+}
+
+/* 响应式：小屏面板变窄 */
+@media (max-width: 768px) {
+    #panel {
+        width: 260px;
+    }
+
+    #panel.panel-collapsed {
+        transform: translateX(-240px);
+    }
+
+    .route-result {
+        min-width: 200px;
+        font-size: 12px;
+    }
+}

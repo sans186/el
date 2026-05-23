@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+
+{% block title %}目的地导航 - CampusTrust{% endblock %}
+
+{% block styles %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/gaode_map.css') }}">
+{% endblock %}
+
+{% block content %}
+<!-- 控制面板 -->
+<div id="panel" class="panel-collapsed">
+    <button id="panel-toggle" class="panel-toggle-btn" title="展开/收起面板">
+        <i class="bi bi-chevron-right"></i>
+    </button>
+
+    <div class="panel-inner">
+        <h5 class="panel-title"><i class="bi bi-geo-alt-fill"></i> 目的地导航</h5>
+
+        <!-- 出行方式切换 -->
+        <div class="mb-3">
+            <label class="form-label fw-bold">出行方式</label>
+            <div class="btn-group w-100" role="group">
+                <input type="radio" class="btn-check" name="travelMode" id="mode-driving" value="driving" checked>
+                <label class="btn btn-outline-primary btn-sm" for="mode-driving"><i class="bi bi-car-front"></i> 驾车</label>
+
+                <input type="radio" class="btn-check" name="travelMode" id="mode-walking" value="walking">
+                <label class="btn btn-outline-primary btn-sm" for="mode-walking"><i class="bi bi-person-walking"></i> 步行</label>
+
+                <input type="radio" class="btn-check" name="travelMode" id="mode-riding" value="riding">
+                <label class="btn btn-outline-primary btn-sm" for="mode-riding"><i class="bi bi-bicycle"></i> 骑行</label>
+            </div>
+        </div>
+
+        <!-- 附近范围滑块 -->
+        <div class="mb-3">
+            <label class="form-label fw-bold">附近范围: <span id="range-value">10 km</span></label>
+            <input type="range" class="form-range" id="radius-slider" min="1" max="50" value="10" step="1">
+        </div>
+
+        <!-- 搜索框 -->
+        <div class="mb-3">
+            <label class="form-label fw-bold">搜索目的地</label>
+            <input type="text" id="search-input" class="form-control form-control-sm" placeholder="输入目的地名称...">
+        </div>
+
+        <!-- 全部/附近切换 -->
+        <div class="mb-3">
+            <div class="btn-group w-100" role="group">
+                <input type="radio" class="btn-check" name="filterMode" id="filter-all" value="all" checked>
+                <label class="btn btn-outline-secondary btn-sm" for="filter-all">全部</label>
+
+                <input type="radio" class="btn-check" name="filterMode" id="filter-nearby" value="nearby">
+                <label class="btn btn-outline-secondary btn-sm" for="filter-nearby">附近</label>
+            </div>
+        </div>
+
+        <!-- 目的地列表 -->
+        <div class="destination-list" id="destination-list">
+            {% for d in destinations %}
+            <div class="destination-item"
+                 data-name="{{ d.name }}"
+                 data-lng="{{ d.longitude }}"
+                 data-lat="{{ d.latitude }}"
+                 data-address="{{ d.address }}">
+                <div class="dest-name">{{ d.name }}</div>
+                <div class="dest-address">{{ d.address }}</div>
+                <span class="dest-distance" id="dist-{{ loop.index0 }}">-- km</span>
+            </div>
+            {% endfor %}
+        </div>
+
+        <!-- 图例 -->
+        <div class="legend mt-3">
+            <div class="legend-item"><span class="legend-dot start"></span> 我的位置</div>
+            <div class="legend-item"><span class="legend-dot dest"></span> 目的地</div>
+        </div>
+    </div>
+</div>
+
+<!-- 地图容器 -->
+<div id="map-container"></div>
+
+<!-- 目的地数据注入为 JS 全局变量 -->
+<script>
+    var GAODE_DESTINATIONS = {{ destinations | tojson }};
+    var GAODE_API_KEY = "{{ config.GAODE_API_KEY }}";
+</script>
+
+<!-- 加载高德 JS API 2.0（同步加载，确保在 gaode_map.js 之前可用） -->
+<script src="https://webapi.amap.com/maps?v=2.0&key={{ config.GAODE_API_KEY }}"></script>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/gaode_map.js') }}"></script>
+{% endblock %}

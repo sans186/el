@@ -1,17 +1,24 @@
 import sys
 import os
 from flask import Flask, render_template, get_flashed_messages, session
+from dotenv import load_dotenv
 
 # 添加项目根目录到 Python 路径
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, BASE_DIR)
 
-app = Flask(__name__, 
+# 加载 .env 文件中的环境变量
+load_dotenv(os.path.join(BASE_DIR, '.env'))
+
+app = Flask(__name__,
             template_folder=os.path.join(BASE_DIR, 'templates'),
             static_folder=os.path.join(BASE_DIR, 'static'))
 
 # 配置 secret_key（用于 session）
 app.config['SECRET_KEY'] = os.environ.get('SECRET_KEY', 'dev-secret-key-change-in-production')
+
+# 高德地图 API 配置（仅 API Key 暴露给前端；Secret Key 仅在 proxy 路由中后端使用）
+app.config['GAODE_API_KEY'] = os.environ.get('GAODE_API_KEY', '')
 
 @app.before_request
 def handle_flash_messages():
@@ -37,11 +44,13 @@ def register_blueprint(app):
     from blueprints.user import user_bp
     from blueprints.lost import lost_bp
     from blueprints.goods import goods_bp
+    from GaoDe_Map.views import gaode_bp
 
     app.register_blueprint(auth_bp, url_prefix='/auth')
     app.register_blueprint(user_bp, url_prefix='/user')
     app.register_blueprint(lost_bp, url_prefix='/lost')
     app.register_blueprint(goods_bp, url_prefix='/goods')
+    app.register_blueprint(gaode_bp, url_prefix='/gaode')
 
 @app.route('/')
 def index():
