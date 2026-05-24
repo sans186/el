@@ -63,7 +63,7 @@ class MySQL:
             conn = self.connect()
             with conn.cursor(pymysql.cursors.DictCursor) as cur:
                 cur.execute(
-                    f"SELECT * FROM user WHERE {field} = %s",
+                    f"SELECT * FROM account WHERE {field} = %s",
                     (value,)
                 )
                 result = cur.fetchone()
@@ -92,7 +92,7 @@ class MySQL:
             conn = self.connect()
             with conn.cursor() as cur:
                 cur.execute(
-                    "INSERT INTO user (phone_number, password, answer) VALUES (%s, %s, %s)",
+                    "INSERT INTO account (phone_number, password, answer) VALUES (%s, %s, %s)",
                     (phone_number, hashed_password, hashed_answer)
                 )
                 uid = cur.lastrowid
