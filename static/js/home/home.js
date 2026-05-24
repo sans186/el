@@ -321,8 +321,6 @@ async function uploadPhotosToServer() {
   const uid = getCurrentUserId(); // 获取当前用户ID
   const logId = generateLogId(); // 生成日志ID
   
-  console.log('[模拟] 照片上传开始, uid:', uid, ', logId:', logId);
-  
   // 开发阶段直接返回模拟数据，不调用后端API
   await new Promise(resolve => setTimeout(resolve, 800));
   
@@ -338,7 +336,6 @@ async function uploadPhotosToServer() {
 // 调用后端AI分析接口
 async function callAIAnalysisAPI(uid, logId) {
   // 开发阶段直接返回模拟数据，不调用后端API
-  console.log('[模拟] AI识别开始, uid:', uid, ', logId:', logId);
   
   // 模拟网络延迟
   await new Promise(resolve => setTimeout(resolve, 1500));
@@ -393,19 +390,12 @@ function showAIResult(result) {
   const aiBadge = document.getElementById('aiBadge');
   const pubForm = document.getElementById('pubForm');
   
-  console.log('=== AI识别结果调试 ===');
-  console.log('result对象:', result);
-  console.log('result.success:', result?.success);
-  console.log('result.result:', result?.result);
-  console.log('pubForm元素:', pubForm);
-  
   if (!result || !result.success) {
     showToast('AI识别失败', 'error');
     return;
   }
   
   const data = result.result;
-  console.log('data对象:', data);
   
   // 更新AI徽章显示
   if (aiBadge) {
@@ -417,9 +407,7 @@ function showAIResult(result) {
   }
   
   // 创建或更新发布表单
-  console.log('准备调用createOrUpdatePublishForm, data:', data);
   createOrUpdatePublishForm(data);
-  console.log('createOrUpdatePublishForm调用完成');
   
   // ✅ "AI智能识别"按钮始终保持显示（只要有照片），用于重新识别
   
@@ -439,17 +427,11 @@ function showAIResult(result) {
 function createOrUpdatePublishForm(aiData) {
   const pubForm = document.getElementById('pubForm');
   
-  console.log('=== createOrUpdatePublishForm调试 ===');
-  console.log('aiData:', aiData);
-  console.log('pubForm元素:', pubForm);
-  
   if (!pubForm) {
-    console.error('未找到表单容器 #pubForm');
     return;
   }
   
   // 填充表单内容 - AI识别的数据自动填充
-  console.log('开始填充表单HTML...');
   pubForm.innerHTML = `
     <div style="margin-bottom: 12px;">
       <label style="display: block; font-size: 13px; color: #666; margin-bottom: 4px;">物品类别</label>
@@ -502,11 +484,8 @@ function createOrUpdatePublishForm(aiData) {
     </div>
   `;
   
-  console.log('表单HTML填充完成,设置display:block');
   // 显示表单
   pubForm.style.display = 'block';
-  console.log('表单显示状态:', pubForm.style.display);
-  console.log('=== createOrUpdatePublishForm结束 ===');
 }
 
 // 更新照片栏显示
