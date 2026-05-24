@@ -7,30 +7,37 @@ jfoot/
 ├── static/
 │   ├── css/                          # 样式文件目录
 │   │   ├── auth/                     # 认证页面样式
-│   │   │   └── auth.css              # 登录、注册、找回密码等认证页面样式 (102行)
+│   │   │   ├── auth.css              # 登录、注册、找回密码等认证页面样式 (107行)
+│   │   │   └── entry.css             # 入口页面样式 (151行)
 │   │   ├── base/                     # 基础样式
-│   │   │   └── base.css              # 字体、变量、重置、应用外壳 (87行)
+│   │   │   └── base.css              # 字体、变量、重置、应用外壳、全局背景图片 (105行)
 │   │   ├── components/               # 通用组件样式
-│   │   │   └── components.css        # 标签、弹窗、Toast、空状态等 (108行)
+│   │   │   └── components.css        # 返回按钮、标签、弹窗、Toast、空状态等 (135行)
 │   │   ├── features/                 # 功能模块样式
-│   │   │   └── features.css          # 相机、详情、市场、个人中心等 (358行)
+│   │   │   └── features.css          # 相机、详情、市场、个人中心等 (345行)
 │   │   ├── home/                     # 首页相关样式
-│   │   │   └── home.css              # Hero区、快捷网格、信息流卡片 (163行)
+│   │   │   └── home.css              # Hero区、快捷网格、信息流卡片 (168行)
 │   │   ├── layout/                   # 布局组件样式
-│   │   │   └── layout.css            # 顶部栏、主内容区、底部标签栏 (129行)
-│   │   └── gaode_map.css             # 高德地图样式 (3.7KB)
+│   │   │   └── layout.css            # 顶部栏、主内容区、底部标签栏 (140行)
+│   │   └── gaode_map.css             # 高德地图样式 (216行)
 │   │
-│   └── js/                           # JavaScript 文件目录
-│       ├── auth/                     # 认证相关脚本
-│       │   ├── login.js              # 登录页面交互逻辑
-│       │   ├── register.js           # 注册页面交互逻辑
-│       │   └── logout.js             # 登出功能
-│       ├── home/                     # 首页功能脚本
-│       │   └── home.js               # 失物招领、二手市场、个人中心等功能
-│       ├── base.js                   # 基础功能模块 (11.7KB)
-│       │                             # - Mock数据、工具函数、认证状态管理
-│       │                             # - 路由系统、全局事件绑定
-│       └── gaode_map.js              # 高德地图功能 (16.0KB)
+│   ├── images/                       # 图片资源目录
+│   │   ├── default_avatar.jpg        # 默认头像
+│   │   └── 南京大学校园风景图_4K/     # 背景图片集 (22张)
+│   │
+│   ├── js/                           # JavaScript 文件目录
+│   │   ├── auth/                     # 认证相关脚本
+│   │   │   ├── login.js              # 登录页面交互逻辑
+│   │   │   ├── register.js           # 注册页面验证与提交
+│   │   │   └── logout.js             # 登出功能
+│   │   ├── home/                     # 首页功能脚本
+│   │   │   └── home.js               # 失物招领、二手市场、个人中心等功能 (14.4KB)
+│   │   ├── base.js                   # 基础功能模块 (11.9KB)
+│   │   │                             # - Mock数据、工具函数、认证状态管理
+│   │   │                             # - 路由系统、全局事件绑定
+│   │   └── gaode_map.js              # 高德地图功能 (16.0KB)
+│   │
+│   └── users/                        # 用户上传文件目录
 │
 └── templates/                        # HTML 模板目录
     ├── layouts/                      # 布局模板
@@ -47,10 +54,16 @@ jfoot/
     │   └── change_pwd.html           # 修改密码页面
     │                                 # 额外引用: auth.css
     │
-    └── index.html                    # SPA 主入口页面
-                                      # 引用: base.css + layout.css + home.css 
-                                      #       + components.css + features.css
-                                      #       + base.js + home/home.js + auth/logout.js
+    ├── entry.html                    # 入口页面（未登录用户访问根路径显示）
+    │                                 # 引用: base.css + auth/entry.css
+    │
+    ├── index.html                    # SPA 主入口页面（已登录用户访问根路径显示）
+    │                                 # 引用: base.css + layout.css + home.css 
+    │                                 #       + components.css + features.css
+    │                                 #       + base.js + home/home.js + auth/logout.js
+    │
+    └── gaode_map.html                # 高德地图页面
+                                      # 引用: gaode_map.css + gaode_map.js
 ```
 
 ## 📋 文件说明

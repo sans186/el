@@ -3,6 +3,18 @@
    通用组件: Chips, Tabs, Badges, Toast, Modal, Empty State
    ======================================== */
 
+/* ---------- Back Button ---------- */
+.btn-back {
+  display: flex; align-items: center; gap: 6px;
+  padding: 8px 12px; border-radius: var(--radius-sm);
+  font-size: 14px; font-weight: 600; color: var(--text-secondary);
+  background: transparent; border: none; cursor: pointer;
+  transition: all var(--transition);
+}
+.btn-back:hover { color: var(--primary); background: var(--primary-light); }
+.btn-back:active { transform: scale(0.95); }
+.btn-back svg { flex-shrink: 0; }
+
 /* ---------- Chips ---------- */
 .chip-scroll {
   display: flex; gap: 8px; overflow-x: auto;
