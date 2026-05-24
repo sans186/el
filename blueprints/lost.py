@@ -60,7 +60,7 @@ def delete_report(report_id):
     try:
         lost_db.delete_lost_item(report_id)
         flash('寻物启事已删除', 'success')
-        return redirect(url_for('index'))
+        return redirect(url_for('home'))
     except Exception as e:
         flash(f'删除失败: {e}', 'error')
-        return redirect(url_for('index'))
+        return redirect(url_for('home'))

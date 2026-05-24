@@ -1,9 +1,11 @@
 from os import environ
 
+# MySQL 数据库连接配置
+# 注意：请确保 MySQL 服务已启动，并修改以下配置为您的实际数据库信息
 CONNECTION_INFO = {
     'host': "localhost",
     'user': "root",
-    'password': environ.get("MYSQL_PASSWORD"),
+    'password': environ.get("MYSQL_PASSWORD", ""),  # 从环境变量读取，默认为空
     'database': "ourproject",
     'charset': "utf8mb4"
 }

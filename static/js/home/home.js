@@ -1,0 +1,971 @@
+/* ========================================
+   404 Has Found — Home Page Logic
+   渲染 · 交互 · 事件绑定
+   ======================================== */
+
+// ─── Render: Home ─────────────────────────────────
+function renderHome() {
+  // Render home feed
+  const homeFeedList = document.getElementById('homeFeedList');
+  if (homeFeedList) {
+    homeFeedList.innerHTML = Store.lostItems.slice(0, 3).map(item => `
+      <div class="feed-card" onclick="Router.goTo('detail',{id:${item.id}})">
+        <div class="feed-card-img">${getItemImage(item)}</div>
+        <div class="feed-card-body">
+          <div class="feed-card-title">${item.title}</div>
+          <div class="feed-card-meta">📍 ${item.place} · 🕐 ${item.time}</div>
+          <div class="feed-card-footer">${tagHTML(item.status)}</div>
+        </div>
+      </div>
+    `).join('');
+  }
+
+  // Render market preview
+  const homeMarketList = document.getElementById('homeMarketList');
+  if (homeMarketList) {
+    homeMarketList.innerHTML = Store.secondhandItems.slice(0, 2).map(item => `
+      <div class="market-card" onclick="showToast('已联系 ${item.isTrusted ? '诚信用户' : '卖家'}')">
+        <div class="market-card-img">${getItemImage(item)}</div>
+        <div class="market-card-body">
+          <div style="font-size:13px;font-weight:700;">${item.title}</div>
+          <div class="market-price">¥${item.price}</div>
+          <div class="market-meta">${item.condition} ${item.isTrusted ? '<span class="tag tag-green" style="font-size:10px;">诚信</span>' : ''}</div>
+        </div>
+      </div>
+    `).join('');
+  }
+}
+
+// ─── Render: Lost List (Split: 招领 + 寻物) ────────
+let currentLostTab = 'found';
+
+function renderLostList(filters = {}) {
+  const cat = filters.cat || 'all';
+  const status = filters.status || 'all';
+  
+  let items = currentLostTab === 'found' ? [...Store.lostItems] : [...Store.seekingItems];
+  
+  // Filter by category
+  if (cat !== 'all') {
+    const catMap = { cert: '证件', digital: '数码', book: '书籍', daily: '生活用品', other: '其他' };
+    items = items.filter(i => i.category === (catMap[cat] || cat));
+  }
+  
+  // Filter by status
+  if (status !== 'all') {
+    items = items.filter(i => i.status === status);
+  }
+  
+  const lostFeedList = document.getElementById('lostFeedList');
+  if (lostFeedList) {
+    lostFeedList.innerHTML = items.map(item => `
+      <div class="feed-card" onclick="Router.goTo('detail',{id:${item.id}})">
+        <div class="feed-card-img">${getItemImage(item)}</div>
+        <div class="feed-card-body">
+          <div class="feed-card-title">${item.title}</div>
+          <div class="feed-card-meta">📍 ${item.place} · 🕐 ${item.time}</div>
+          <div class="feed-card-footer">${tagHTML(item.status)}</div>
+        </div>
+      </div>
+    `).join('');
+    
+    const empty = document.getElementById('lostEmpty');
+    if (empty) empty.style.display = items.length === 0 ? 'block' : 'none';
+  }
+}
+
+// ─── Render: Camera ───────────────────────────────
+function renderCamera() {
+  // 每次进入拍照页面时，确保UI状态与数据状态一致
+  updateCamUI();
+}
+
+function updateCamUI() {
+  const steps = $$('.cam-step');
+  steps.forEach((s, i) => {
+    s.classList.toggle('active', i === camState.step);
+    s.classList.toggle('done', i < camState.step);
+  });
+  
+  const pubBtn = document.getElementById('pubBtn');
+  if (pubBtn) {
+    // 如果有照片，显示"发布"并启用按钮；否则显示"拍照"并禁用
+    if (camState.photos.length > 0) {
+      pubBtn.textContent = '发 布';
+      pubBtn.disabled = false;
+    } else {
+      pubBtn.textContent = '拍 照';
+      pubBtn.disabled = true;
+    }
+  }
+}
+
+function updateSteps() {
+  const steps = $$('.cam-step');
+  steps.forEach((s, i) => {
+    s.classList.toggle('active', i === camState.step);
+    s.classList.toggle('done', i < camState.step);
+  });
+}
+
+function handleCamClick() {
+  // ✅ 任何时候点击相机区域都可以重新开启摄像头（无论是否有照片、是否已AI识别）
+  if (!camState.stream) {
+    // 摄像头未开启，开启摄像头
+    initCamera();
+  } else {
+    // 摄像头已开启但未拍照，提示用户点击拍照按钮
+    showToast('请点击下方的拍照按钮');
+  }
+}
+
+function resetCameraPage() {
+  // 关闭摄像头流
+  if (camState.stream) {
+    camState.stream.getTracks().forEach(track => track.stop());
+    camState.stream = null;
+  }
+  
+  // 清空所有状态
+  camState.photos = [];
+  camState.aiResult = null;
+  camState.step = 0;
+  
+  // 重置UI元素
+  const video = document.getElementById('cameraVideo');
+  const canvas = document.getElementById('cameraCanvas');
+  const captureBtn = document.getElementById('captureBtn');
+  const exitCameraBtn = document.getElementById('exitCameraBtn');
+  const cameraFrame = document.getElementById('cameraFrame');
+  const aiBadge = document.getElementById('aiBadge');
+  const pubForm = document.getElementById('pubForm');
+  const photoGallery = document.getElementById('photoGallery');
+  const aiAnalyzeBtn = document.getElementById('aiAnalyzeBtn');
+  
+  if (video) video.style.display = 'none';
+  if (canvas) canvas.style.display = 'none';
+  if (captureBtn) captureBtn.style.display = 'none';
+  if (exitCameraBtn) exitCameraBtn.style.display = 'none';
+  if (cameraFrame) cameraFrame.style.display = 'block';
+  if (aiBadge) aiBadge.style.display = 'none';
+  if (pubForm) {
+    pubForm.style.display = 'none';
+    pubForm.innerHTML = ''; // 清空表单内容
+  }
+  if (photoGallery) photoGallery.style.display = 'none';
+  if (aiAnalyzeBtn) aiAnalyzeBtn.style.display = 'none';
+  
+  // 更新步骤指示器
+  updateSteps();
+  
+  // 更新按钮文本
+  const pubBtn = document.getElementById('pubBtn');
+  if (pubBtn) {
+    pubBtn.textContent = '拍 照';
+    pubBtn.disabled = true;
+  }
+  
+  console.log('拍照页面已重置到初始状态');
+}
+
+// 初始化摄像头
+async function initCamera() {
+  const video = document.getElementById('cameraVideo');
+  const cameraFrame = document.getElementById('cameraFrame');
+  const captureBtn = document.getElementById('captureBtn');
+  const exitCameraBtn = document.getElementById('exitCameraBtn');
+  
+  if (!video) return;
+  
+  try {
+    // 请求摄像头权限
+    const stream = await navigator.mediaDevices.getUserMedia({ 
+      video: { 
+        facingMode: 'environment', // 后置摄像头(移动端)
+        width: { ideal: 1280 },
+        height: { ideal: 720 }
+      } 
+    });
+    
+    camState.stream = stream;
+    video.srcObject = stream;
+    video.style.display = 'block';
+    cameraFrame.style.display = 'none';
+    captureBtn.style.display = 'flex';
+    exitCameraBtn.style.display = 'flex'; // 显示退出按钮
+    
+    showToast('摄像头已开启');
+  } catch (err) {
+    console.error('摄像头访问失败:', err);
+    showToast('无法访问摄像头，请检查权限设置', 'error');
+  }
+}
+
+// 退出摄像头功能
+function exitCamera() {
+  const video = document.getElementById('cameraVideo');
+  const cameraFrame = document.getElementById('cameraFrame');
+  const captureBtn = document.getElementById('captureBtn');
+  const exitCameraBtn = document.getElementById('exitCameraBtn');
+  const canvas = document.getElementById('cameraCanvas');
+  
+  // 关闭摄像头流
+  if (camState.stream) {
+    camState.stream.getTracks().forEach(track => track.stop());
+    camState.stream = null;
+  }
+  
+  // 只重置摄像头相关显示状态，不影响照片栏和AI结果
+  if (video) video.style.display = 'none';
+  if (canvas) canvas.style.display = 'none';
+  if (captureBtn) captureBtn.style.display = 'none';
+  if (exitCameraBtn) exitCameraBtn.style.display = 'none';
+  if (cameraFrame) cameraFrame.style.display = 'block';
+  
+  // ✅ 完全保留：照片数组、AI结果、表单、按钮等所有其他元素状态不变
+  
+  showToast('摄像头已关闭，可点击相机区域重新开启');
+}
+
+// 拍照功能
+function capturePhoto() {
+  const video = document.getElementById('cameraVideo');
+  const canvas = document.getElementById('cameraCanvas');
+  const captureBtn = document.getElementById('captureBtn');
+  const aiBadge = document.getElementById('aiBadge');
+  
+  if (!video || !canvas) return;
+  
+  // 设置canvas尺寸与视频一致
+  canvas.width = video.videoWidth;
+  canvas.height = video.videoHeight;
+  
+  // 将视频帧绘制到canvas
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+  
+  // 转换为base64并添加到照片数组
+  const photoData = canvas.toDataURL('image/jpeg', 0.85);
+  camState.photos.push({
+    id: Date.now(),
+    data: photoData,
+    timestamp: new Date().toLocaleTimeString()
+  });
+  
+  // 更新照片栏显示
+  updatePhotoGallery();
+  
+  // 重置为可以继续拍照的状态
+  canvas.style.display = 'none';
+  video.style.display = 'block';
+  captureBtn.style.display = 'flex';
+  aiBadge.style.display = 'none';
+  
+  showToast(`已拍摄 ${camState.photos.length} 张照片`);
+}
+
+// AI识别照片
+async function analyzePhotosWithAI() {
+  if (camState.photos.length === 0) {
+    showToast('请先拍摄照片', 'error');
+    return;
+  }
+  
+  // 显示加载状态
+  showToast('AI正在识别中...');
+  
+  try {
+    // 1. 上传照片到服务器
+    const uploadResult = await uploadPhotosToServer();
+    
+    if (!uploadResult.success) {
+      throw new Error(uploadResult.message || '照片上传失败');
+    }
+    
+    console.log('照片上传成功:', uploadResult);
+    
+    // 2. 调用后端AI分析接口
+    const aiResult = await callAIAnalysisAPI(uploadResult.uid, uploadResult.log_id);
+    
+    if (!aiResult.success) {
+      throw new Error(aiResult.detail || 'AI识别失败');
+    }
+    
+    // 3. 保存AI识别结果
+    camState.aiResult = aiResult;
+    
+    // 4. 显示AI识别结果
+    showAIResult(aiResult);
+    
+    showToast('AI识别完成！');
+  } catch (error) {
+    console.error('AI识别失败:', error);
+    showToast(`AI识别失败：${error.message}`, 'error');
+  }
+}
+
+// 上传照片到服务器
+async function uploadPhotosToServer() {
+  // TODO: 实际项目中需要实现以下逻辑
+  // 1. 生成唯一的log_id
+  // 2. 将base64照片转换为Blob
+  // 3. 使用FormData上传到后端指定目录
+  
+  const uid = getCurrentUserId(); // 获取当前用户ID
+  const logId = generateLogId(); // 生成日志ID
+  
+  const formData = new FormData();
+  formData.append('uid', uid);
+  formData.append('log_id', logId);
+  
+  // 添加所有照片
+  camState.photos.forEach((photo, index) => {
+    const blob = base64ToBlob(photo.data);
+    formData.append(`image_${index}`, blob, `photo_${index}.jpg`);
+  });
+  
+  try {
+    const response = await fetch('/api/upload/find-photos', {
+      method: 'POST',
+      body: formData
+    });
+    
+    if (!response.ok) {
+      throw new Error(`上传失败: ${response.status}`);
+    }
+    
+    return await response.json();
+  } catch (error) {
+    console.error('照片上传错误:', error);
+    // 开发阶段返回模拟数据
+    return {
+      success: true,
+      uid: uid,
+      log_id: logId,
+      message: '模拟上传成功（待后端实现）'
+    };
+  }
+}
+
+// 调用后端AI分析接口
+async function callAIAnalysisAPI(uid, logId) {
+  try {
+    const response = await fetch('/api/ai/lost-item/analyze', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        uid: uid,
+        log_id: logId
+      })
+    });
+    
+    if (!response.ok) {
+      throw new Error(`AI分析请求失败: ${response.status}`);
+    }
+    
+    const result = await response.json();
+    console.log('AI分析结果:', result);
+    
+    return result;
+  } catch (error) {
+    console.error('AI分析调用错误:', error);
+    // 开发阶段返回模拟数据
+    return {
+      success: true,
+      uid: uid,
+      log_id: logId,
+      image_count: camState.photos.length,
+      result: {
+        category: "待识别",
+        colors: [],
+        brand_or_text: null,
+        material: null,
+        size_estimate: null,
+        unique_details: null,
+        condition: "未知",
+        summary: "等待后端AI接口实现"
+      },
+      message: '模拟AI识别（待后端实现）'
+    };
+  }
+}
+
+// 辅助函数：获取当前用户ID
+function getCurrentUserId() {
+  // TODO: 从登录状态或localStorage中获取
+  return localStorage.getItem('userId') || '1';
+}
+
+// 辅助函数：生成日志ID
+function generateLogId() {
+  return Date.now().toString(36) + Math.random().toString(36).substr(2);
+}
+
+// 辅助函数：base64转Blob
+function base64ToBlob(base64Data) {
+  const parts = base64Data.split(';base64,');
+  const contentType = parts[0].split(':')[1];
+  const raw = window.atob(parts[1]);
+  const rawLength = raw.length;
+  const uInt8Array = new Uint8Array(rawLength);
+  
+  for (let i = 0; i < rawLength; ++i) {
+    uInt8Array[i] = raw.charCodeAt(i);
+  }
+  
+  return new Blob([uInt8Array], { type: contentType });
+}
+
+// 显示AI识别结果
+function showAIResult(result) {
+  const aiBadge = document.getElementById('aiBadge');
+  const pubForm = document.getElementById('pubForm');
+  
+  if (!result || !result.success) {
+    showToast('AI识别失败', 'error');
+    return;
+  }
+  
+  const data = result.result;
+  
+  // 更新AI徽章显示
+  if (aiBadge) {
+    aiBadge.innerHTML = `
+      <span class="ai-dot"></span>
+      <span>AI 已识别：${data.category} · ${data.colors?.join('、') || ''}</span>
+    `;
+    aiBadge.style.display = 'flex';
+  }
+  
+  // 创建或更新发布表单
+  createOrUpdatePublishForm(data);
+  
+  // ✅ "AI智能识别"按钮始终保持显示（只要有照片），用于重新识别
+  
+  // 进入第二步：确认信息
+  camState.step = 1;
+  updateSteps();
+  
+  // 更新按钮文本
+  const pubBtn = document.getElementById('pubBtn');
+  if (pubBtn) {
+    pubBtn.textContent = '发 布';
+    pubBtn.disabled = false;
+  }
+}
+
+// 创建或更新发布表单
+function createOrUpdatePublishForm(aiData) {
+  const pubForm = document.getElementById('pubForm');
+  
+  if (!pubForm) {
+    console.error('未找到表单容器 #pubForm');
+    return;
+  }
+  
+  // 填充表单内容 - AI识别的数据自动填充
+  pubForm.innerHTML = `
+    <div style="margin-bottom: 12px;">
+      <label style="display: block; font-size: 13px; color: #666; margin-bottom: 4px;">物品类别</label>
+      <input type="text" id="itemCategory" value="${aiData.category || ''}" 
+             style="width: 100%; padding: 10px; border: 1px solid #ddd; border-radius: 8px; font-size: 14px;">
+    </div>
+    <div style="margin-bottom: 12px;">
+      <label style="display: block; font-size: 13px; color: #666; margin-bottom: 4px;">颜色</label>
+      <input type="text" id="itemColors" value="${aiData.colors?.join('、') || ''}" 
+             style="width: 100%; padding: 10px; border: 1px solid #ddd; border-radius: 8px; font-size: 14px;">
+    </div>
+    <div style="margin-bottom: 12px;">
+      <label style="display: block; font-size: 13px; color: #666; margin-bottom: 4px;">品牌/文字</label>
+      <input type="text" id="itemBrand" value="${aiData.brand_or_text || ''}" 
+             style="width: 100%; padding: 10px; border: 1px solid #ddd; border-radius: 8px; font-size: 14px;">
+    </div>
+    <div style="margin-bottom: 12px;">
+      <label style="display: block; font-size: 13px; color: #666; margin-bottom: 4px;">材质</label>
+      <input type="text" id="itemMaterial" value="${aiData.material || ''}" 
+             style="width: 100%; padding: 10px; border: 1px solid #ddd; border-radius: 8px; font-size: 14px;">
+    </div>
+    <div style="margin-bottom: 12px;">
+      <label style="display: block; font-size: 13px; color: #666; margin-bottom: 4px;">尺寸估计</label>
+      <input type="text" id="itemSize" value="${aiData.size_estimate || ''}" 
+             style="width: 100%; padding: 10px; border: 1px solid #ddd; border-radius: 8px; font-size: 14px;">
+    </div>
+    <div style="margin-bottom: 12px;">
+      <label style="display: block; font-size: 13px; color: #666; margin-bottom: 4px;">独特特征</label>
+      <textarea id="itemDetails" rows="2" 
+                style="width: 100%; padding: 10px; border: 1px solid #ddd; border-radius: 8px; font-size: 14px; resize: vertical;">${aiData.unique_details || ''}</textarea>
+    </div>
+    <div style="margin-bottom: 12px;">
+      <label style="display: block; font-size: 13px; color: #666; margin-bottom: 4px;">成色</label>
+      <select id="itemCondition" style="width: 100%; padding: 10px; border: 1px solid #ddd; border-radius: 8px; font-size: 14px;">
+        <option value="全新" ${aiData.condition === '全新' ? 'selected' : ''}>全新</option>
+        <option value="轻度使用" ${aiData.condition === '轻度使用' ? 'selected' : ''}>轻度使用</option>
+        <option value="明显磨损" ${aiData.condition === '明显磨损' ? 'selected' : ''}>明显磨损</option>
+        <option value="破损" ${aiData.condition === '破损' ? 'selected' : ''}>破损</option>
+      </select>
+    </div>
+    <div style="margin-bottom: 12px;">
+      <label style="display: block; font-size: 13px; color: #666; margin-bottom: 4px;">发现地点</label>
+      <input type="text" id="foundPlace" placeholder="请输入发现地点" 
+             style="width: 100%; padding: 10px; border: 1px solid #ddd; border-radius: 8px; font-size: 14px;">
+    </div>
+    <div style="margin-bottom: 12px;">
+      <label style="display: block; font-size: 13px; color: #666; margin-bottom: 4px;">备注说明</label>
+      <textarea id="itemNote" rows="2" placeholder="其他补充说明..." 
+                style="width: 100%; padding: 10px; border: 1px solid #ddd; border-radius: 8px; font-size: 14px; resize: vertical;"></textarea>
+    </div>
+  `;
+  
+  // 显示表单
+  pubForm.style.display = 'block';
+}
+
+// 更新照片栏显示
+function updatePhotoGallery() {
+  const photoGallery = document.getElementById('photoGallery');
+  const photoList = document.getElementById('photoList');
+  const photoCount = document.getElementById('photoCount');
+  const aiAnalyzeBtn = document.getElementById('aiAnalyzeBtn');
+  
+  if (!photoGallery || !photoList || !photoCount) return;
+  
+  // 如果有照片，显示照片栏和AI识别按钮
+  if (camState.photos.length > 0) {
+    photoGallery.style.display = 'block';
+    photoCount.textContent = camState.photos.length;
+    
+    // ✅ 只要有照片，就显示"AI智能识别"按钮（无论是否已识别过）
+    if (aiAnalyzeBtn) {
+      aiAnalyzeBtn.style.display = 'block';
+    }
+    
+    // 渲染照片列表
+    photoList.innerHTML = camState.photos.map(photo => `
+      <div class="photo-item" data-photo-id="${photo.id}">
+        <img src="${photo.data}" alt="拍摄的照片">
+        <button class="photo-delete" onclick="deletePhoto(${photo.id})" title="删除此照片">
+          <svg viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+    `).join('');
+  } else {
+    photoGallery.style.display = 'none';
+    // 隐藏AI识别按钮
+    if (aiAnalyzeBtn) {
+      aiAnalyzeBtn.style.display = 'none';
+    }
+  }
+}
+
+// 删除照片
+function deletePhoto(photoId) {
+  const index = camState.photos.findIndex(p => p.id === photoId);
+  if (index !== -1) {
+    camState.photos.splice(index, 1);
+    
+    // ✅ 删除照片不影响AI识别结果，只更新照片栏显示
+    updatePhotoGallery();
+    showToast('照片已删除');
+    
+    // 如果所有照片都被删除，重置所有状态
+    if (camState.photos.length === 0) {
+      // 清空AI结果
+      camState.aiResult = null;
+      
+      // 隐藏AI相关元素
+      const aiBadge = document.getElementById('aiBadge');
+      const pubForm = document.getElementById('pubForm');
+      const aiAnalyzeBtn = document.getElementById('aiAnalyzeBtn');
+      
+      if (aiBadge) aiBadge.style.display = 'none';
+      if (pubForm) {
+        pubForm.style.display = 'none';
+        pubForm.innerHTML = '';
+      }
+      if (aiAnalyzeBtn) aiAnalyzeBtn.style.display = 'none';
+      
+      // 重置步骤和按钮
+      camState.step = 0;
+      updateSteps();
+      
+      const pubBtn = document.getElementById('pubBtn');
+      if (pubBtn) {
+        pubBtn.textContent = '拍 照';
+        pubBtn.disabled = true;
+      }
+    } else {
+      // ✅ 还有照片时，保持AI识别结果不变，用户可以选择重新识别
+      updatePhotoGallery();
+    }
+  }
+}
+
+// 重新拍照
+function retakePhoto() {
+  const video = document.getElementById('cameraVideo');
+  const canvas = document.getElementById('cameraCanvas');
+  const captureBtn = document.getElementById('captureBtn');
+  const cameraFrame = document.getElementById('cameraFrame');
+  const aiBadge = document.getElementById('aiBadge');
+  const pubForm = document.getElementById('pubForm');
+  const aiAnalyzeBtn = document.getElementById('aiAnalyzeBtn');
+  
+  if (!video) return;
+  
+  // 重置显示
+  canvas.style.display = 'none';
+  video.style.display = 'block';
+  captureBtn.style.display = 'flex';
+  cameraFrame.style.display = 'none';
+  aiBadge.style.display = 'none';
+  if (pubForm) {
+    pubForm.style.display = 'none';
+    pubForm.innerHTML = '';
+  }
+  if (aiAnalyzeBtn) aiAnalyzeBtn.style.display = 'none';
+  
+  // 清空照片数组和AI结果
+  camState.photos = [];
+  camState.aiResult = null;
+  updatePhotoGallery();
+  
+  // 重置步骤
+  camState.step = 0;
+  updateSteps();
+  
+  // 更新按钮
+  const pubBtn = document.getElementById('pubBtn');
+  if (pubBtn) {
+    pubBtn.textContent = '拍 照';
+    pubBtn.disabled = true;
+  }
+}
+
+function updateSteps() {
+  const steps = $$('.cam-step');
+  steps.forEach((s, i) => {
+    s.classList.toggle('active', i === camState.step);
+    s.classList.toggle('done', i < camState.step);
+  });
+}
+
+function handleCamClick() {
+  // ✅ 任何时候点击相机区域都可以重新开启摄像头（无论是否有照片、是否已AI识别）
+  if (!camState.stream) {
+    // 摄像头未开启，开启摄像头
+    initCamera();
+  } else {
+    // 摄像头已开启但未拍照，提示用户点击拍照按钮
+    showToast('请点击下方的拍照按钮');
+  }
+}
+
+// 收集表单数据
+function collectFormData() {
+  const data = {
+    category: document.getElementById('itemCategory')?.value || '',
+    colors: document.getElementById('itemColors')?.value || '',
+    brand_or_text: document.getElementById('itemBrand')?.value || '',
+    material: document.getElementById('itemMaterial')?.value || '',
+    size_estimate: document.getElementById('itemSize')?.value || '',
+    unique_details: document.getElementById('itemDetails')?.value || '',
+    condition: document.getElementById('itemCondition')?.value || '',
+    found_place: document.getElementById('foundPlace')?.value || '',
+    note: document.getElementById('itemNote')?.value || ''
+  };
+  
+  return data;
+}
+
+// ─── Render: Detail ───────────────────────────────
+function renderDetail() {
+  const id = Router.params?.id;
+  if (!id) return;
+  
+  const item = [...Store.lostItems, ...Store.seekingItems].find(i => i.id === id);
+  if (!item) return;
+  
+  const detailContent = document.getElementById('detailContent');
+  if (detailContent) {
+    detailContent.innerHTML = `
+      <div class="detail-hero">
+        <div class="detail-icon">${getItemImage(item)}</div>
+        <h2>${item.title}</h2>
+        <div style="margin-top:8px">${tagHTML(item.status)}</div>
+      </div>
+      <div class="detail-info">
+        <div class="detail-row"><span class="detail-label">分类</span><span>${item.category}</span></div>
+        <div class="detail-row"><span class="detail-label">地点</span><span>📍 ${item.place}</span></div>
+        <div class="detail-row"><span class="detail-label">时间</span><span>🕐 ${item.time}</span></div>
+        ${item.finder ? `<div class="detail-row"><span class="detail-label">拾取人</span><span>${item.finder}</span></div>` : ''}
+        ${item.confirmer ? `<div class="detail-row"><span class="detail-label">确认人</span><span>${item.confirmer}</span></div>` : ''}
+        ${item.reward ? `<div class="detail-row"><span class="detail-label">奖励积分</span><span style="color:#E8734A;font-weight:700">+${item.reward}</span></div>` : ''}
+      </div>
+      <div class="detail-desc">
+        <h3>详情描述</h3>
+        <p>${item.detail || '暂无详细描述'}</p>
+      </div>
+      <button class="btn-primary-full" style="margin-top:16px" onclick="showToast('已联系发布者')">联系发布者</button>
+    `;
+  }
+}
+
+// ─── Render: Market ───────────────────────────────
+function renderMarket(filters = {}) {
+  const cat = filters.cat || 'all';
+  let items = [...Store.secondhandItems];
+  
+  if (cat !== 'all') {
+    const catMap = { digital: '数码', book: '书籍', daily: '生活', cloth: '服饰', sport: '运动' };
+    items = items.filter(i => i.category === (catMap[cat] || cat));
+  }
+  
+  const marketGrid = document.getElementById('marketGrid');
+  if (marketGrid) {
+    marketGrid.innerHTML = items.map(item => `
+      <div class="market-card" onclick="showToast('已联系 ${item.isTrusted ? '诚信用户' : '卖家'}')">
+        <div class="market-card-img">${getItemImage(item)}</div>
+        <div class="market-card-body">
+          <div style="font-size:13px;font-weight:700;">${item.title}</div>
+          <div class="market-price">¥${item.price}</div>
+          <div class="market-meta">${item.condition} ${item.isTrusted ? '<span class="tag tag-green" style="font-size:10px;">诚信</span>' : ''}</div>
+        </div>
+      </div>
+    `).join('');
+  }
+}
+
+// ─── Render: Profile ──────────────────────────────
+function renderProfile() {
+  if (!MAuth.isLoggedIn) {
+    Router.navigate('login');
+    return;
+  }
+  
+  // Render credit log
+  const creditList = document.getElementById('creditTimeline') || document.getElementById('creditTimeline2');
+  if (creditList) {
+    creditList.innerHTML = Store.creditLog.map(log => `
+      <div class="log-item">
+        <div class="log-dot ${log.type}">${log.type === 'plus' ? '+' : '-'}</div>
+        <div class="log-info">
+          <div class="log-title">${log.title}</div>
+          <div class="log-time">${log.time}</div>
+        </div>
+        <div class="log-pts ${log.type}">${log.type === 'plus' ? '+' : '-'}${log.points}</div>
+      </div>
+    `).join('');
+  }
+  
+  // Render medals
+  const medalScroll = document.getElementById('medalScroll');
+  if (medalScroll) {
+    medalScroll.innerHTML = Store.medals.map(medal => `
+      <div class="medal-item ${medal.earned ? 'earned' : ''}">
+        <div class="medal-item-icon">${medal.icon}</div>
+        <div class="medal-item-name">${medal.name}</div>
+        <div class="medal-item-desc">${medal.desc}</div>
+      </div>
+    `).join('');
+  }
+}
+
+// ─── Home Page Event Bindings ─────────────────────
+function bindHomeEvents() {
+  // Lost tabs (招领 / 寻物)
+  const lostTabs = document.getElementById('lostTabs');
+  if (lostTabs) {
+    lostTabs.addEventListener('click', e => {
+      const tab = e.target.closest('.lost-tab');
+      if (!tab) return;
+      $$('#lostTabs .lost-tab').forEach(t => t.classList.remove('active'));
+      tab.classList.add('active');
+      currentLostTab = tab.dataset.lostTab;
+      // Reset filters
+      $$('#lostChips .chip').forEach(c => c.classList.remove('active'));
+      const allChip = document.querySelector('#lostChips .chip[data-filter="all"]');
+      if (allChip) allChip.classList.add('active');
+      $$('#lostStatusChips .chip-sm').forEach(c => c.classList.remove('active'));
+      const allStatus = document.querySelector('#lostStatusChips .chip-sm[data-status="all"]');
+      if (allStatus) allStatus.classList.add('active');
+      renderLostList({ cat: 'all', status: 'all' });
+    });
+  }
+
+  // Filter chips: Lost
+  const lostChips = document.getElementById('lostChips');
+  if (lostChips) {
+    lostChips.addEventListener('click', e => {
+      const chip = e.target.closest('.chip');
+      if (!chip) return;
+      $$('#lostChips .chip').forEach(c => c.classList.remove('active'));
+      chip.classList.add('active');
+      const statusActive = document.querySelector('#lostStatusChips .chip-sm.active');
+      renderLostList({ cat: chip.dataset.filter, status: statusActive ? statusActive.dataset.status : 'all' });
+    });
+  }
+
+  // Status chips
+  const lostStatusChips = document.getElementById('lostStatusChips');
+  if (lostStatusChips) {
+    lostStatusChips.addEventListener('click', e => {
+      const chip = e.target.closest('.chip-sm');
+      if (!chip) return;
+      $$('#lostStatusChips .chip-sm').forEach(c => c.classList.remove('active'));
+      chip.classList.add('active');
+      const catActive = document.querySelector('#lostChips .chip.active');
+      renderLostList({ cat: catActive ? catActive.dataset.filter : 'all', status: chip.dataset.status });
+    });
+  }
+
+  // Market filter chips
+  const marketChips = document.getElementById('marketChips');
+  if (marketChips) {
+    marketChips.addEventListener('click', e => {
+      const chip = e.target.closest('.chip');
+      if (!chip) return;
+      $$('#marketChips .chip').forEach(c => c.classList.remove('active'));
+      chip.classList.add('active');
+      renderMarket({ cat: chip.dataset.filter });
+    });
+  }
+
+  // Market search
+  const marketSearch = document.getElementById('marketSearch');
+  if (marketSearch) {
+    marketSearch.addEventListener('input', (e) => {
+      const q = e.target.value.toLowerCase();
+      const activeChip = document.querySelector('#marketChips .chip.active');
+      const cat = activeChip ? activeChip.dataset.filter : 'all';
+      let items = [...Store.secondhandItems];
+      const catMap = { digital: '数码', book: '书籍', daily: '生活', cloth: '服饰', sport: '运动' };
+      if (cat !== 'all') items = items.filter(i => i.category === (catMap[cat] || cat));
+      if (q) items = items.filter(i => i.title.toLowerCase().includes(q));
+      const grid = document.getElementById('marketGrid');
+      if (grid) {
+        grid.innerHTML = items.map(item => `
+          <div class="market-card" onclick="showToast('已联系 ${item.isTrusted ? '诚信用户' : '卖家'}')">
+            <div class="market-card-img">${getItemImage(item)}</div>
+            <div class="market-card-body">
+              <div style="font-size:13px;font-weight:700;">${item.title}</div>
+              <div class="market-price">¥${item.price}</div>
+              <div class="market-meta">${item.condition} ${item.isTrusted ? '<span class="tag tag-green" style="font-size:10px;">诚信</span>' : ''}</div>
+            </div>
+          </div>
+        `).join('');
+      }
+    });
+  }
+
+  // Home search -> navigate to lost
+  const homeSearch = document.getElementById('homeSearch');
+  if (homeSearch) {
+    homeSearch.addEventListener('keydown', e => {
+      if (e.key === 'Enter') {
+        Router.navigate('lost');
+        const q = e.target.value.toLowerCase();
+        if (q) {
+          setTimeout(() => {
+            const items = Store.lostItems.filter(i =>
+              i.title.toLowerCase().includes(q) || i.place.includes(q) || i.category.includes(q)
+            );
+            const feed = document.getElementById('lostFeedList');
+            if (feed) {
+              feed.innerHTML = items.map(item => `
+                <div class="feed-card" onclick="Router.goTo('detail',{id:${item.id}})">
+                  <div class="feed-card-img" style="width:110px;height:110px;">${getItemImage(item)}</div>
+                  <div class="feed-card-body">
+                    <div class="feed-card-title">${item.title}</div>
+                    <div class="feed-card-meta">📍 ${item.place} · 🕐 ${item.time}</div>
+                    <div class="feed-card-footer">${tagHTML(item.status)}</div>
+                  </div>
+                </div>
+              `).join('');
+              const empty = document.getElementById('lostEmpty');
+              if (empty) empty.style.display = items.length === 0 ? 'block' : 'none';
+            }
+          }, 100);
+        }
+      }
+    });
+  }
+
+  // Camera zone click - 点击区域开启摄像头
+  const cameraZone = document.getElementById('cameraZone');
+  if (cameraZone) {
+    cameraZone.addEventListener('click', (e) => { 
+      // 如果点击的是拍照按钮、退出按钮或canvas，不触发
+      if (e.target.id === 'captureBtn' || e.target.id === 'exitCameraBtn' || e.target.tagName === 'CANVAS') return;
+      // ✅ 任何时候都可以点击相机区域开启摄像头（移除step限制）
+      handleCamClick(); 
+    });
+  }
+
+  // Exit camera button - 退出摄像头按钮
+  const exitCameraBtn = document.getElementById('exitCameraBtn');
+  if (exitCameraBtn) {
+    exitCameraBtn.addEventListener('click', (e) => {
+      e.stopPropagation(); // 阻止事件冒泡
+      exitCamera();
+    });
+  }
+
+  // Capture button - 拍照按钮
+  const captureBtn = document.getElementById('captureBtn');
+  if (captureBtn) {
+    captureBtn.addEventListener('click', (e) => {
+      e.stopPropagation(); // 阻止事件冒泡
+      capturePhoto();
+    });
+  }
+
+  // Canvas click - 点击预览图重新拍照
+  const canvas = document.getElementById('cameraCanvas');
+  if (canvas) {
+    canvas.addEventListener('click', () => {
+      if (camState.step === 1) {
+        retakePhoto();
+      }
+    });
+  }
+
+  // Publish button
+  const pubBtn = document.getElementById('pubBtn');
+  if (pubBtn) {
+    pubBtn.addEventListener('click', handleCamClick);
+  }
+
+  // Mode selection
+  document.addEventListener('click', e => {
+    const modeCard = e.target.closest('.mode-card');
+    if (!modeCard) return;
+    $$('.mode-card').forEach(m => m.classList.remove('selected'));
+    modeCard.classList.add('selected');
+    camState.mode = modeCard.dataset.mode;
+  });
+}
+
+// ─── Init Home Page ───────────────────────────────
+document.addEventListener('DOMContentLoaded', () => {
+  // Only run on pages that have home content
+  if (document.getElementById('screen-home') || 
+      document.getElementById('screen-lost') ||
+      document.getElementById('screen-camera') ||
+      document.getElementById('screen-market') ||
+      document.getElementById('screen-profile')) {
+    bindHomeEvents();
+  }
+});
+
+// 页面离开时关闭摄像头
+window.addEventListener('beforeunload', () => {
+  if (camState.stream) {
+    camState.stream.getTracks().forEach(track => track.stop());
+    camState.stream = null;
+  }
+});

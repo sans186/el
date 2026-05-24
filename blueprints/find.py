@@ -40,7 +40,7 @@ def report_found_item():
         try:
             find_db.report_found_item(session["uid"], found_time, location, description, images)
             flash('发布成功', 'success')
-            return redirect(url_for('index'))
+            return redirect(url_for('home'))
         except Exception as e:
             flash(f'发布失败:{e},请重试', 'error')
             return render_template('find_upload.html')
@@ -54,7 +54,7 @@ def delete_report(report_id):
     try:
         find_db.delete_found_item(report_id)
         flash('寻物启事已删除', 'success')
-        return redirect(url_for('index'))
+        return redirect(url_for('home'))
     except Exception as e:
         flash(f'删除失败:{e},请重试', 'error')
-        return redirect(url_for('index'))
+        return redirect(url_for('home'))

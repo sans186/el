@@ -4,22 +4,13 @@ import os
 
 
 class User_tool:
-<<<<<<< HEAD
     def __init__(self, uid):
         self.uid = uid
-        _file_dir = Path(__file__).resolve().parent  # src/tools/
-        _project_root = _file_dir.parent.parent       # 项目根目录
-        self.path = _project_root / "static" / "users" / str(uid)
-
-=======
-    def __init__(self,uid):
-        self.uid=uid
         # 使用绝对路径，基于当前文件位置计算项目根目录
         base_dir = Path(__file__).resolve().parent.parent.parent
         self.path = base_dir / "static" / "users" / str(uid)
         self.default_avatar = base_dir / "static" / "images" / "default_avatar.jpg"
-        
->>>>>>> origin/bear
+
     def init_user_dir(self):
         try:
             upload = self.path / "upload"
@@ -29,24 +20,15 @@ class User_tool:
         except Exception as e:
             print(f"创建用户目录失败: {e}")
             raise e
-<<<<<<< HEAD
 
-=======
-            
->>>>>>> origin/bear
     def init_avatar(self):
         try:
             avatar = self.path / "avatar.jpg"
             if not avatar.exists():
-<<<<<<< HEAD
-                shutil.copy(self.path.parent.parent / "images" / "default_avatar.jpg", avatar)
-=======
                 shutil.copy(str(self.default_avatar), str(avatar))
->>>>>>> origin/bear
         except Exception as e:
             print(f"创建用户头像失败: {e}")
             raise e
-
 
     """ *创建用户基本目录和默认头像* """
     def new_user(self):
