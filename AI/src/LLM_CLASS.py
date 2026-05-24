@@ -127,9 +127,11 @@ class LLM:
         }
         params.update(kwargs)  # 剩余参数（如 top_p 等）透传给 API
         return self.client.chat.completions.create(**params)
+def get_glm():
+    return LLM(
+        model="glm-4.6v",
+        api_key=os.environ.get("GLM_API_KEY"),
+        url="https://open.bigmodel.cn/api/paas/v4/"
+    )
 
-glm=LLM(
-    model="glm-4.6v",
-    api_key=os.environ.get("GLM_API_KEY"),
-    url="https://open.bigmodel.cn/api/paas/v4/"
-)
+current_llm=get_glm()

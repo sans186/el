@@ -20,6 +20,7 @@ app.config['SECRET_KEY'] = os.environ.get('SECRET_KEY', 'dev-secret-key-change-i
 # 高德地图 API 配置（仅 API Key 暴露给前端；Secret Key 仅在 proxy 路由中后端使用）
 app.config['GAODE_API_KEY'] = os.environ.get('GAODE_API_KEY', '')
 
+
 @app.before_request
 def handle_flash_messages():
     """将 Flask flash 消息转换为 session['_flash'] 格式"""
@@ -32,12 +33,13 @@ def handle_flash_messages():
             category, message = last_message
         else:
             category, message = 'info', last_message[0]
-        
+
         # 存储到 session 中供前端使用
         session['_flash'] = {
             'message': message,
             'category': category
         }
+
 
 def register_blueprint(app):
     from blueprints.auth import auth_bp
@@ -52,6 +54,7 @@ def register_blueprint(app):
     app.register_blueprint(goods_bp, url_prefix='/goods')
     app.register_blueprint(gaode_bp, url_prefix='/gaode')
 
+
 @app.route('/')
 def index():
     """首页路由 - 根据登录状态显示不同页面"""
@@ -61,6 +64,7 @@ def index():
     else:
         # 未登录，显示入口页面
         return render_template('entry.html')
+
 
 @app.route('/home')
 def home():
@@ -73,6 +77,7 @@ def home():
         # 未登录，重定向到入口页面
         return redirect(url_for('index'))
 
+
 @app.route('/clear_flash', methods=['POST'])
 def clear_flash():
     """清除 session 中的 flash 消息"""
@@ -81,8 +86,10 @@ def clear_flash():
         session.pop('_flash', None)
     return '', 204
 
+
 if __name__ == "__main__":
     register_blueprint(app)
     from SQL.main import mysql_db
+
     mysql_db.create_table()
     app.run(host='0.0.0.0', port=8080, debug=True)

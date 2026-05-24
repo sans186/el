@@ -1,5 +1,4 @@
-from LLM_CLASS import glm
-
+from LLM_CLASS import current_llm
 
 def get_image_conclusion(llm,image_path):
     response = llm.image_resp(image_path)
@@ -36,8 +35,7 @@ def chat(llm):
         else:
             print(reply.content)
 def main():
-    llm=glm
-    print(get_image_conclusion(llm,r"C:\Users\29488\Desktop\1764901804.jpg"))
+    pass
 
 def call():
     main()
