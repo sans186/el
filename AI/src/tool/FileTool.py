@@ -1,8 +1,6 @@
 from pathlib import Path
 import json
 
-from click import open_file
-
 def func_log(f):
     def wrapper(*args, **kwargs):
         print(f"调用了 {f.__name__} 函数,参数: {kwargs}")

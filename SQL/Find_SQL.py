@@ -8,25 +8,29 @@ class Find_SQL(MySQL):
     def __init__(self):
         super().__init__()
 
-    def report_found_item(self, finder_uid, found_time, location, description, images=None):
+    def report_found_item(self, finder_uid, found_time, location, description, found_id=None):
         """
         捡到失物上报，支持图片，同时增加 finder 的 found_reported_count。
+        found_id 可选，传入时使用该值作为记录 ID（与文件系统目录 ID 保持一致）。
         """
         conn = None
         try:
             conn = self.connect()
             with conn.cursor() as cur:
-                cur.execute(
-                    "INSERT INTO found_item (finder_uid, found_time, found_location, description) "
-                    "VALUES (%s, %s, %s, %s)",
-                    (finder_uid, found_time, location, description)
-                )
-                found_id = cur.lastrowid
+                if found_id is not None:
+                    cur.execute(
+                        "INSERT INTO found_item (found_id, finder_uid, found_time, found_location, description) "
+                        "VALUES (%s, %s, %s, %s, %s)",
+                        (found_id, finder_uid, found_time, location, description)
+                    )
+                else:
+                    cur.execute(
+                        "INSERT INTO found_item (finder_uid, found_time, found_location, description) "
+                        "VALUES (%s, %s, %s, %s)",
+                        (finder_uid, found_time, location, description)
+                    )
+                    found_id = cur.lastrowid
                 self._change_user_stat(finder_uid, "found_reported_count", 1, conn)
-
-                user_tool = User_tool(finder_uid)
-                if images:
-                    user_tool.insert_found_images(found_id, images)
 
                 conn.commit()
                 print(f"失物招领 {found_id} 已登记")
@@ -80,6 +84,63 @@ class Find_SQL(MySQL):
             if conn:
                 conn.rollback()
             print(f"删除失败: {e}")
+            raise
+        finally:
+            if conn:
+                conn.close()
+
+    # -------------------- 查询方法 --------------------
+
+    def get_user_found_items(self, uid):
+        """获取用户上报的所有 found_item（我发现的失物）"""
+        conn = None
+        try:
+            conn = self.connect()
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT fi.found_id, fi.found_time, fi.found_location, fi.description, "
+                    "fi.status, fi.create_time, "
+                    "COUNT(cr.request_id) AS claim_count "
+                    "FROM found_item fi "
+                    "LEFT JOIN claim_request cr ON fi.found_id = cr.found_id "
+                    "WHERE fi.finder_uid = %s "
+                    "GROUP BY fi.found_id "
+                    "ORDER BY fi.create_time DESC",
+                    (uid,)
+                )
+                return cur.fetchall()
+        except Exception as e:
+            print(f"查询用户 found_item 失败: {e}")
+            raise
+        finally:
+            if conn:
+                conn.close()
+
+    def get_found_library(self, status='pending', campus=None, limit=50, offset=0):
+        """获取发现者失物库（所有 found_item），可按状态/校区筛选"""
+        conn = None
+        try:
+            conn = self.connect()
+            with conn.cursor() as cur:
+                conditions = ["fi.status = %s"]
+                params = [status]
+                if campus is not None:
+                    conditions.append("u.campus = %s")
+                    params.append(campus)
+                where = " AND ".join(conditions)
+                cur.execute(
+                    f"SELECT fi.found_id, fi.finder_uid, fi.found_time, fi.found_location, "
+                    f"fi.description, fi.status, fi.create_time, u.username, u.campus "
+                    f"FROM found_item fi "
+                    f"JOIN user u ON fi.finder_uid = u.uid "
+                    f"WHERE {where} "
+                    f"ORDER BY fi.create_time DESC "
+                    f"LIMIT %s OFFSET %s",
+                    params + [limit, offset]
+                )
+                return cur.fetchall()
+        except Exception as e:
+            print(f"查询 found_item 库失败: {e}")
             raise
         finally:
             if conn:

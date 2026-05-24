@@ -1,37 +1,37 @@
-from pathlib import Path
 import shutil
-import os
+from pathlib import Path
+
+from src.tools.File_tool import FileTool, FindFileTool, LostFileTool
 
 
 class User_tool:
+    """用户文件管理工具 —— 管理用户目录、头像、及 find/lost 图片"""
+
     def __init__(self, uid):
         self.uid = uid
-        # 使用绝对路径，基于当前文件位置计算项目根目录
         base_dir = Path(__file__).resolve().parent.parent.parent
         self.path = base_dir / "static" / "users" / str(uid)
         self.default_avatar = base_dir / "static" / "images" / "default_avatar.jpg"
+        self.config_path = self.path / "upload" / "config.json"
+
+    # ==================== 用户初始化 ====================
 
     def init_user_dir(self):
-        try:
-            upload = self.path / "upload"
-            paths = [self.path, upload, upload / "find", upload / "goods", upload / "lost"]
-            for path in paths:
-                path.mkdir(parents=True, exist_ok=True)
-        except Exception as e:
-            print(f"创建用户目录失败: {e}")
-            raise e
+        """创建用户目录结构并初始化 config.json"""
+        upload = self.path / "upload"
+        dirs = [self.path, upload, upload / "find", upload / "goods", upload / "lost"]
+        for d in dirs:
+            d.mkdir(parents=True, exist_ok=True)
+        FileTool.init_json(self.config_path, {"find_number": 0, "lost_number": 0})
 
     def init_avatar(self):
-        try:
-            avatar = self.path / "avatar.jpg"
-            if not avatar.exists():
-                shutil.copy(str(self.default_avatar), str(avatar))
-        except Exception as e:
-            print(f"创建用户头像失败: {e}")
-            raise e
+        """复制默认头像（如尚未设置）"""
+        avatar = self.path / "avatar.jpg"
+        if not avatar.exists():
+            shutil.copy(str(self.default_avatar), str(avatar))
 
-    """ *创建用户基本目录和默认头像* """
     def new_user(self):
+        """创建新用户：初始化目录 + 默认头像"""
         try:
             self.init_user_dir()
             self.init_avatar()
@@ -41,44 +41,30 @@ class User_tool:
         print(f"用户 {self.uid} 创建成功")
         return True
 
-    # -------------------- 失物图片（lost_item） --------------------
+    # ==================== find 图片操作 ====================
+
+    def get_next_find_id(self):
+        """从 config.json 获取下一个 find ID 并自动递增"""
+        return FindFileTool.get_next_id(self.uid)
+
+    def insert_find_images(self, find_id, images):
+        """保存 find 图片至 static/users/{uid}/upload/find/{find_id}/"""
+        return FindFileTool.save_images(self.uid, find_id, images)
+
+    def delete_find_images(self, find_id):
+        """删除 find 图片目录"""
+        FindFileTool.delete_images(self.uid, find_id)
+
+    # ==================== lost 图片操作 ====================
+
+    def get_next_lost_id(self):
+        """从 config.json 获取下一个 lost ID 并自动递增"""
+        return LostFileTool.get_next_id(self.uid)
+
     def insert_lost_images(self, lost_id, images):
-        """保存寻物启事图片至 static/users/{uid}/upload/lost/{lost_id}/"""
-        image_dir = self.path / "upload" / "lost" / str(lost_id)
-        self._save_images(image_dir, images)
+        """保存 lost 图片至 static/users/{uid}/upload/lost/{lost_id}/"""
+        return LostFileTool.save_images(self.uid, lost_id, images)
 
     def delete_lost_images(self, lost_id):
-        """删除寻物启事关联的所有图片"""
-        image_dir = self.path / "upload" / "lost" / str(lost_id)
-        self._remove_dir(image_dir)
-
-    # -------------------- 捡到物品图片（found_item） --------------------
-    def insert_found_images(self, found_id, images):
-        """保存捡到物品图片至 static/users/{uid}/upload/find/{found_id}/"""
-        image_dir = self.path / "upload" / "find" / str(found_id)
-        self._save_images(image_dir, images)
-
-    def delete_found_images(self, found_id):
-        """删除捡到物品关联的所有图片"""
-        image_dir = self.path / "upload" / "find" / str(found_id)
-        self._remove_dir(image_dir)
-
-    # -------------------- 内部辅助 --------------------
-    def _save_images(self, image_dir, images):
-        """将图片列表保存到指定目录"""
-        image_dir.mkdir(parents=True, exist_ok=True)
-        for image in images:
-            if image and image.filename:
-                try:
-                    image_path = image_dir / image.filename
-                    image.save(image_path)
-                except Exception as e:
-                    print(f"保存图片失败: {e}")
-            else:
-                print("未选择图片")
-
-    def _remove_dir(self, dir_path):
-        """删除目录及其所有内容"""
-        if dir_path.exists():
-            shutil.rmtree(dir_path)
-            print(f"删除图片目录成功: {dir_path}")
+        """删除 lost 图片目录"""
+        LostFileTool.delete_images(self.uid, lost_id)

@@ -45,13 +45,17 @@ def register_blueprint(app):
     from blueprints.auth import auth_bp
     from blueprints.user import user_bp
     from blueprints.lost import lost_bp
+    from blueprints.find import find_bp
     from blueprints.goods import goods_bp
+    from blueprints.home import home_bp
     from GaoDe_Map.views import gaode_bp
 
     app.register_blueprint(auth_bp, url_prefix='/auth')
     app.register_blueprint(user_bp, url_prefix='/user')
     app.register_blueprint(lost_bp, url_prefix='/lost')
+    app.register_blueprint(find_bp, url_prefix='/find')
     app.register_blueprint(goods_bp, url_prefix='/goods')
+    app.register_blueprint(home_bp, url_prefix='/api/home')
     app.register_blueprint(gaode_bp, url_prefix='/gaode')
 
 

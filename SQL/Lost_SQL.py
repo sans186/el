@@ -38,6 +38,62 @@ class Lost_SQL(MySQL):
             if conn:
                 conn.close()
 
+    # -------------------- 查询方法 --------------------
+
+    def get_user_lost_items(self, uid):
+        """获取用户发布的所有 lost_item（我遗失的物品）"""
+        conn = None
+        try:
+            conn = self.connect()
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT li.lost_id, li.last_seen_time, li.last_seen_location, "
+                    "li.description, li.status, li.create_time "
+                    "FROM lost_item li "
+                    "WHERE li.owner_uid = %s "
+                    "ORDER BY li.create_time DESC",
+                    (uid,)
+                )
+                return cur.fetchall()
+        except Exception as e:
+            print(f"查询用户 lost_item 失败: {e}")
+            raise
+        finally:
+            if conn:
+                conn.close()
+
+    def get_lost_library(self, status='searching', campus=None, limit=50, offset=0):
+        """获取失主失物库（所有 lost_item），可按状态/校区筛选"""
+        conn = None
+        try:
+            conn = self.connect()
+            with conn.cursor() as cur:
+                conditions = ["li.status = %s"]
+                params = [status]
+                if campus is not None:
+                    conditions.append("u.campus = %s")
+                    params.append(campus)
+                where = " AND ".join(conditions)
+                cur.execute(
+                    f"SELECT li.lost_id, li.owner_uid, li.last_seen_time, li.last_seen_location, "
+                    f"li.description, li.status, li.create_time, u.username, u.campus "
+                    f"FROM lost_item li "
+                    f"JOIN user u ON li.owner_uid = u.uid "
+                    f"WHERE {where} "
+                    f"ORDER BY li.create_time DESC "
+                    f"LIMIT %s OFFSET %s",
+                    params + [limit, offset]
+                )
+                return cur.fetchall()
+        except Exception as e:
+            print(f"查询 lost_item 库失败: {e}")
+            raise
+        finally:
+            if conn:
+                conn.close()
+
+    # -------------------- 删除 --------------------
+
     def delete_lost_item(self, lost_id):
         """删除失物招领，同时减少 owner 的 lost_posted_count 并删除关联图片"""
         conn = None

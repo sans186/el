@@ -250,6 +250,148 @@ class Both_find_and_lost(MySQL):
             if conn:
                 conn.close()
 
+    # ==================== 跨库连接查询 ====================
+
+    def get_user_dashboard_connections(self, uid):
+        """获取用户首页的两库连接数据
+
+        返回:
+            1. my_found_claims: 我发现的物品被谁认领了
+            2. my_lost_claims: 我遗失的物品我向哪些 found_item 发起了认领
+        """
+        conn = None
+        try:
+            conn = self.connect()
+            with conn.cursor() as cur:
+                # 我发现的物品 → 他人的认领请求
+                cur.execute(
+                    "SELECT cr.request_id, cr.found_id, cr.lost_id, cr.status, "
+                    "cr.created_at, cr.owner_uid, u.username AS claimant_name, "
+                    "fi.description AS found_desc "
+                    "FROM claim_request cr "
+                    "JOIN found_item fi ON cr.found_id = fi.found_id "
+                    "JOIN user u ON cr.owner_uid = u.uid "
+                    "WHERE fi.finder_uid = %s "
+                    "ORDER BY cr.created_at DESC",
+                    (uid,)
+                )
+                my_found_claims = cur.fetchall()
+
+                # 我发出的认领请求 → 对应他人发现的物品
+                cur.execute(
+                    "SELECT cr.request_id, cr.found_id, cr.lost_id, cr.status, "
+                    "cr.created_at, fi.finder_uid, u.username AS finder_name, "
+                    "fi.description AS found_desc, fi.found_location "
+                    "FROM claim_request cr "
+                    "JOIN found_item fi ON cr.found_id = fi.found_id "
+                    "JOIN user u ON fi.finder_uid = u.uid "
+                    "WHERE cr.owner_uid = %s "
+                    "ORDER BY cr.created_at DESC",
+                    (uid,)
+                )
+                my_lost_claims = cur.fetchall()
+
+                return {
+                    "my_found_claims": my_found_claims,
+                    "my_lost_claims": my_lost_claims
+                }
+        except Exception as e:
+            print(f"查询首页连接数据失败: {e}")
+            raise
+        finally:
+            if conn:
+                conn.close()
+
+    def get_found_item_with_claims(self, found_id):
+        """获取某个 found_item 详情及其所有认领请求"""
+        conn = None
+        try:
+            conn = self.connect()
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT fi.found_id, fi.finder_uid, fi.found_time, fi.found_location, "
+                    "fi.description, fi.status, fi.create_time, u.username AS finder_name "
+                    "FROM found_item fi "
+                    "JOIN user u ON fi.finder_uid = u.uid "
+                    "WHERE fi.found_id = %s",
+                    (found_id,)
+                )
+                item = cur.fetchone()
+                if not item:
+                    return None
+
+                cur.execute(
+                    "SELECT cr.request_id, cr.owner_uid, cr.lost_id, cr.status, "
+                    "cr.created_at, u.username "
+                    "FROM claim_request cr "
+                    "JOIN user u ON cr.owner_uid = u.uid "
+                    "WHERE cr.found_id = %s "
+                    "ORDER BY cr.created_at ASC",
+                    (found_id,)
+                )
+                claims = cur.fetchall()
+
+                return {"item": item, "claims": claims}
+        except Exception as e:
+            print(f"查询 found_item 详情失败: {e}")
+            raise
+        finally:
+            if conn:
+                conn.close()
+
+    def get_lost_item_matches(self, lost_id):
+        """获取某个 lost_item 及可能匹配的 found_item 列表
+        匹配规则：同校区 + found_time 在 last_seen_time 之后
+        """
+        conn = None
+        try:
+            conn = self.connect()
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT li.lost_id, li.owner_uid, li.last_seen_time, li.last_seen_location, "
+                    "li.description, li.status, li.create_time, u.username, u.campus "
+                    "FROM lost_item li "
+                    "JOIN user u ON li.owner_uid = u.uid "
+                    "WHERE li.lost_id = %s",
+                    (lost_id,)
+                )
+                item = cur.fetchone()
+                if not item:
+                    return None
+
+                # 查找可能匹配的 found_item（同校区、时间合理、状态 pending）
+                cur.execute(
+                    "SELECT fi.found_id, fi.finder_uid, fi.found_time, fi.found_location, "
+                    "fi.description, fi.create_time, u2.username AS finder_name "
+                    "FROM found_item fi "
+                    "JOIN user u2 ON fi.finder_uid = u2.uid "
+                    "JOIN user u1 ON u1.uid = %s "
+                    "WHERE fi.status = 'pending' "
+                    "AND u2.campus = u1.campus "
+                    "AND fi.found_time >= %s "
+                    "ORDER BY fi.create_time DESC "
+                    "LIMIT 20",
+                    (item[1], item[2])  # owner_uid, last_seen_time
+                )
+                matches = cur.fetchall()
+
+                # 查询该 lost_item 已发起的认领请求
+                cur.execute(
+                    "SELECT cr.request_id, cr.found_id, cr.status, cr.created_at "
+                    "FROM claim_request cr "
+                    "WHERE cr.lost_id = %s",
+                    (lost_id,)
+                )
+                claims = cur.fetchall()
+
+                return {"item": item, "matches": matches, "claims": claims}
+        except Exception as e:
+            print(f"查询 lost_item 匹配失败: {e}")
+            raise
+        finally:
+            if conn:
+                conn.close()
+
     # ==================== 自动匹配（预留接口） ====================
 
     def try_match_lost_found(self, lost_id):
