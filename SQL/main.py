@@ -1,29 +1,33 @@
-import pymysql
+import os
 from datetime import datetime, timedelta
 from .SQL_config import CONNECTION_INFO, TABLES
 from src.tools.user_tool import User_tool
 
-# ============================================================
-# 临时兼容层：使用 pymysql 替代 pymysqlpool
-# ============================================================
-class SimpleConnectionPool:
-    """简单的连接池实现，使用 pymysql"""
-    def __init__(self, size=5, name="pool", **kwargs):
-        self.size = size
-        self.name = name
-        self.kwargs = kwargs
-        print(f"简单连接池创建成功: {name}")
+USE_SQLITE = os.environ.get("USE_SQLITE", "").lower() == "true"
 
-    def get_connection(self):
-        """获取数据库连接"""
-        return pymysql.connect(**self.kwargs)
+if USE_SQLITE:
+    from .sqlite_backend import SQLitePool
+    _pool = SQLitePool(size=5, name="main_pool")
+    DictCursor = None  # SQLiteCursor always returns dicts
+else:
+    import pymysql
+    DictCursor = pymysql.cursors.DictCursor
 
-# 创建全局连接池实例
-_pool = SimpleConnectionPool(
-    size=5,
-    name="main_pool",
-    **CONNECTION_INFO
-)
+    class SimpleConnectionPool:
+        """简单的连接池实现，使用 pymysql"""
+        def __init__(self, size=5, name="pool", **kwargs):
+            self.size = size
+            self.name = name
+            self.kwargs = kwargs
+
+        def get_connection(self):
+            return pymysql.connect(**self.kwargs)
+
+    _pool = SimpleConnectionPool(
+        size=5,
+        name="main_pool",
+        **CONNECTION_INFO
+    )
 print("连接池创建成功")
 
 
@@ -61,7 +65,7 @@ class MySQL:
         conn = None
         try:
             conn = self.connect()
-            with conn.cursor(pymysql.cursors.DictCursor) as cur:
+            with conn.cursor(DictCursor) as cur:
                 cur.execute(
                     f"SELECT * FROM account WHERE {field} = %s",
                     (value,)
@@ -116,6 +120,15 @@ class MySQL:
             conn = self.connect()
             with conn.cursor() as cur:
                 for table_name, ddl in TABLES.items():
+                    if USE_SQLITE:
+                        import re as _re
+                        ddl = ddl.replace("ENGINE=InnoDB DEFAULT CHARSET=utf8mb4", "")
+                        ddl = ddl.replace("AUTO_INCREMENT", "")
+                        ddl = ddl.replace("ON UPDATE CURRENT_TIMESTAMP", "")
+                        # UNIQUE KEY name (cols) → UNIQUE (cols)
+                        ddl = _re.sub(r'UNIQUE KEY \w+ \(', 'UNIQUE (', ddl)
+                        # 移除 COMMENT 'xxx' 注释
+                        ddl = _re.sub(r"COMMENT\s+'[^']*'", "", ddl)
                     cur.execute(ddl)
                     print(f"{table_name} 表创建成功")
                 conn.commit()

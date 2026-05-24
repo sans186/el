@@ -13,6 +13,7 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='css/base/base.css') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/features/features.css') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/auth/auth.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/transitions/meteor-tear.css') }}">
 </head>
 <body>
 
@@ -66,6 +67,8 @@
   </div>
 </section>
 
+<script>window._toastTimer=null;function showToast(m){var t=document.getElementById('toast');if(!t){t=document.createElement('div');t.id='toast';t.style.cssText='position:fixed;bottom:80px;left:50%;transform:translateX(-50%);background:rgba(0,0,0,.85);color:#fff;padding:12px 24px;border-radius:24px;font-size:14px;z-index:99999;pointer-events:none;opacity:0;transition:opacity .3s';document.body.appendChild(t)}t.textContent=m;t.classList.add('show');t.style.opacity='1';clearTimeout(window._toastTimer);window._toastTimer=setTimeout(function(){t.style.opacity='0';t.classList.remove('show')},2000)}</script>
+<script src="{{ url_for('static', filename='js/transitions/meteor-tear.js') }}"></script>
 <script src="{{ url_for('static', filename='js/auth/login.js') }}"></script>
 </body>
 </html>
