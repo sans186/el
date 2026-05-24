@@ -3,7 +3,8 @@ from os import environ
 # MySQL 数据库连接配置
 # 注意：请确保 MySQL 服务已启动，并修改以下配置为您的实际数据库信息
 CONNECTION_INFO = {
-    'host': "localhost",
+    'host': environ.get("MYSQL_HOST"),
+    'port': int(environ.get("MYSQL_PORT",3306)),
     'user': "root",
     'password': environ.get("MYSQL_PASSWORD", ""),  # 从环境变量读取，默认为空
     'database': "ourproject",
@@ -108,7 +109,7 @@ user 表：用户个人资料与行为统计
 - username                : 用户昵称
 - age                     : 年龄
 - gender                  : 性别
-- campus                  : 校区 1,2,3,4分别鼓楼，仙林，苏州，浦口
+- campus                  : 校区 1,2,3,4分别鼓楼，仙林，苏州，浦口。0表示未设置
 - lost_posted_count       : 发布失物总数（用户发过的寻物启事数量）
 - found_reported_count    : 发现失物总数（用户上传捡到物品的次数）
 - handover_success_count  : 成功移交失物总数（捡到物品成功归还次数）

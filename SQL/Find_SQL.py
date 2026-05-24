@@ -1,3 +1,4 @@
+from datetime import datetime, timedelta
 from .main import MySQL
 from src.tools.user_tool import User_tool
 
@@ -83,3 +84,46 @@ class Find_SQL(MySQL):
         finally:
             if conn:
                 conn.close()
+
+    # -------------------- 过期处理 --------------------
+    def expire_found_items(self, days=7):
+        """将超时 pending 的 found_item 及关联 claim_request 标记为 expired。"""
+        conn = None
+        try:
+            conn = self.connect()
+            with conn.cursor() as cur:
+                expiry_date = datetime.now() - timedelta(days=days)
+
+                cur.execute(
+                    "UPDATE found_item SET status = 'expired' "
+                    "WHERE status = 'pending' AND create_time <= %s",
+                    (expiry_date,)
+                )
+                expired_items = cur.rowcount
+
+                cur.execute(
+                    "UPDATE claim_request SET status = 'expired' "
+                    "WHERE status = 'pending' "
+                    "AND found_id IN ("
+                    "  SELECT found_id FROM found_item WHERE status = 'expired'"
+                    ")"
+                )
+                expired_requests = cur.rowcount
+
+                conn.commit()
+                if expired_items:
+                    print(f"过期处理: {expired_items} 个 found_item, "
+                          f"{expired_requests} 个认领请求 标记为 expired")
+                return expired_items, expired_requests
+        except Exception as e:
+            if conn:
+                conn.rollback()
+            print(f"过期处理失败: {e}")
+            raise
+        finally:
+            if conn:
+                conn.close()
+
+    @staticmethod
+    def is_expired(create_time, days=7):
+        return datetime.now() - create_time > timedelta(days=days)

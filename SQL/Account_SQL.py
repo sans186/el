@@ -2,6 +2,17 @@ from .main import MySQL
 from src.tools.user_tool import User_tool
 
 
+class Account:
+    """账户信息对象 —— 支持属性访问。"""
+    __slots__ = ('uid', 'password', 'phone_number', 'answer')
+
+    def __init__(self, uid, password, phone_number, answer):
+        self.uid = uid
+        self.password = password
+        self.phone_number = phone_number
+        self.answer = answer
+
+
 class Account_SQL(MySQL):
     """处理账户业务"""
     def __init__(self):
@@ -39,7 +50,7 @@ class Account_SQL(MySQL):
                 cur.execute(
                     "INSERT INTO user(uid, username, age, gender, campus) "
                     "VALUES (%s, %s, %s, %s, %s)",
-                    (uid, "用户名", 0, "未设置", "未设置")
+                    (uid, "用户名", 0, "未设置", 0)
                 )
                 print(f"用户 {uid} 资料初始化成功")
             tool = User_tool(uid)
@@ -50,8 +61,8 @@ class Account_SQL(MySQL):
 
     def find_account(self, key, value):
         """
-        根据字段查找账户，返回 dict 或 None
-        key 必须为 'uid' 或 'phone_number'
+        根据字段查找账户，返回 Account 对象或 None。
+        key: 'uid' | 'phone_number'，value: 对应值。
         """
         if key not in ("phone_number", "uid"):
             raise ValueError("查询字段只能为 'uid' 或 'phone_number'")
@@ -65,12 +76,7 @@ class Account_SQL(MySQL):
                 )
                 row = cur.fetchone()
                 if row:
-                    return {
-                        "uid": row[0],
-                        "password": row[1],
-                        "phone_number": row[2],
-                        "answer": row[3]
-                    }
+                    return Account(row[0], row[1], row[2], row[3])
                 return None
         except Exception as e:
             print(f"账号查找失败: {e}")

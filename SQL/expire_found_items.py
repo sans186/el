@@ -34,13 +34,15 @@ import os
 # 确保项目根目录在 sys.path
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from SQL.main import mysql_db
+from SQL.Find_SQL import Find_SQL
+
+find_db = Find_SQL()
 
 
 def run_once():
     """执行一次过期检查"""
     try:
-        expired_items, expired_requests = mysql_db.expire_found_items(days=7)
+        expired_items, expired_requests = find_db.expire_found_items(days=7)
         print(f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] "
               f"expired items: {expired_items}, expired requests: {expired_requests}")
     except Exception as e:

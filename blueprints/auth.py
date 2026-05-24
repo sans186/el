@@ -1,17 +1,20 @@
-from flask.blueprints import Blueprint
-from flask import render_template,request,redirect,url_for,flash,session
+from flask import Blueprint, render_template, request, redirect, url_for, flash, session
 import re
 import bcrypt
 
-from SQL.main import mysql_db
-auth_bp=Blueprint("auth",__name__)
+from SQL.Account_SQL import Account_SQL
 
-class Tools():
+auth_bp = Blueprint("auth", __name__)
+account_db = Account_SQL()
+
+
+class Tools:
     @staticmethod
     def get_hash_answer(answer):
         salt = bcrypt.gensalt()
         hashed = bcrypt.hashpw(answer.encode('utf-8'), salt)
         return hashed.decode('utf-8')
+
     @staticmethod
     def get_hash_password(password):
         salt = bcrypt.gensalt()
@@ -21,88 +24,105 @@ class Tools():
     @staticmethod
     def check_phone_number(phone_number):
         return re.match(r"^1[3-9]\d{9}$", phone_number)
+
     @staticmethod
     def check_password(password):
-        return re.match(r"^[a-zA-Z0-9]{6,20}$",password)
+        return re.match(r"^[a-zA-Z0-9]{6,20}$", password)
+
     @staticmethod
-    def verify_password(stored_password,password):
+    def verify_password(stored_password, password):
         return bcrypt.checkpw(password.encode(), stored_password.encode())
 
-@auth_bp.route("/login",methods=["GET","POST"])
-def login():
-    if request.method=="POST":
-        phone_number=request.form.get("phone_number")
-        password=request.form.get("password")
-        db=mysql_db
 
-        account=db.find_account("phone_number",phone_number)
-        if not account:
-            flash("用户不存在","error")
+@auth_bp.route("/login", methods=["GET", "POST"])
+def login():
+    if request.method == "POST":
+        phone_number = request.form.get("phone_number")
+        password = request.form.get("password")
+        db = account_db
+
+        # 增加手机号格式校验（可选，但更友好）
+        if not Tools.check_phone_number(phone_number):
+            flash("手机号格式错误", "error")
             return render_template("auth/login.html")
-        if Tools.verify_password(account.password,password):
+
+        account = db.find_account("phone_number", phone_number)
+        if not account:
+            flash("用户不存在", "error")
+            return render_template("auth/login.html")
+
+        if Tools.verify_password(account.password, password):
             try:
-                session["phone_number"]=phone_number
-                session["uid"]=account.uid
-                session["login"]= True
-                flash("登录成功","success")
-                return redirect("/")
+                session["phone_number"] = phone_number
+                session["uid"] = account.uid
+                session["login"] = True
+                flash("登录成功", "success")
+                return redirect(url_for("index"))
             except Exception as e:
-                flash("登录失败",f"error{e}")
+                flash(f"登录失败: {e}", "error")   # 修正类别错误
                 print(e)
         else:
-            flash("密码错误","error")
-            return render_template("auth/login.html")
+            flash("密码错误", "error")
+            return render_template("auth/login.html")   # 修正：原为 url_for
     return render_template("auth/login.html")
 
-@auth_bp.route("/register",methods=["GET","POST"])
+
+@auth_bp.route("/register", methods=["GET", "POST"])
 def register():
-    if request.method=="POST":
-        phone_number=request.form.get("phone_number")
-        password=request.form.get("password")
-        password_again=request.form.get("password_again")
-        answer=request.form.get("answer")
-        db=mysql_db
-        account=db.find_account("phone_number",phone_number)
+    if request.method == "POST":
+        phone_number = request.form.get("phone_number")
+        password = request.form.get("password")
+        password_again = request.form.get("password_again")
+        answer = request.form.get("answer")
+        db = account_db
 
         if not Tools.check_phone_number(phone_number):
-            flash("手机号格式错误","error")
+            flash("手机号格式错误", "error")
             return render_template("auth/register.html")
         if not Tools.check_password(password):
-            flash("密码格式错误","error")
+            flash("密码格式错误（6-20位字母或数字）", "error")
             return render_template("auth/register.html")
-        if password!=password_again:
-            flash("密码不一致","error")
+        if password != password_again:
+            flash("两次密码不一致", "error")
             return render_template("auth/register.html")
+        # 增加密保答案非空校验
+        if not answer or not answer.strip():
+            flash("密保答案不能为空", "error")
+            return render_template("auth/register.html")
+
+        account = db.find_account("phone_number", phone_number)
         if account:
-            flash("用户已存在","error")
+            flash("用户已存在", "error")
             return render_template("auth/register.html")
 
-        hashed_pwd=Tools.get_hash_password(password)
-        hashed_ans=Tools.get_hash_answer(answer)
+        hashed_pwd = Tools.get_hash_password(password)
+        hashed_ans = Tools.get_hash_answer(answer)
 
-        db.create_account(phone_number,hashed_pwd,hashed_ans)
-        flash("注册成功","success")
+        db.create_account(phone_number, hashed_pwd, hashed_ans)
+        flash("注册成功", "success")
         return redirect(url_for("auth.login"))
     return render_template("auth/register.html")
+
 
 @auth_bp.route("/logout")
 def logout():
     session.clear()
     return redirect(url_for("index"))
 
+
 @auth_bp.route("/find_pwd", methods=["GET", "POST"])
 def find_pwd():
     if request.method == "POST":
         phone_number = request.form.get("phone_number")
         answer = request.form.get("answer")
-        db = mysql_db
+        db = account_db
         account = db.find_account("phone_number", phone_number)
         if not account:
             flash("用户不存在", "error")
             return render_template("auth/find_pwd.html")
         if Tools.verify_password(account.answer, answer):
             session["reset_phone"] = phone_number
-            return redirect(url_for("auth.reset_pwd"))   # 重定向
+            return redirect(url_for("auth.change_pwd"))   # 函数名已同步修改
         else:
             flash("答案错误", "error")
             return render_template("auth/find_pwd.html")
@@ -110,7 +130,7 @@ def find_pwd():
 
 
 @auth_bp.route("/change_pwd", methods=["GET", "POST"])
-def reset_pwd():
+def change_pwd():   # 函数名与路由保持一致
     reset_phone = session.get("reset_phone")
     if not reset_phone:
         flash("请先验证密保问题", "error")
@@ -120,16 +140,22 @@ def reset_pwd():
         password = request.form.get("password")
         password_again = request.form.get("password_again")
         if not Tools.check_password(password):
-            flash("密码格式错误", "error")
+            flash("密码格式错误（6-20位字母或数字）", "error")
             return render_template("auth/change_pwd.html")
         if password != password_again:
-            flash("密码不一致", "error")
+            flash("两次密码不一致", "error")
             return render_template("auth/change_pwd.html")
 
-        db = mysql_db
-        db.change_pwd(reset_phone, Tools.get_hash_password(password))
-        session.pop("reset_phone", None)   # 销毁标记
-        flash("修改成功，请重新登录", "success")
-        return redirect(url_for("auth.login"))
+        db = account_db
+        account = db.find_account("phone_number", reset_phone)
+        if account:
+            db.change_pwd(account.uid, Tools.get_hash_password(password))
+            session.pop("reset_phone", None)
+            flash("修改成功，请重新登录", "success")
+            return redirect(url_for("auth.login"))
+        else:
+            flash("账户异常，请重新验证", "error")
+            session.pop("reset_phone", None)
+            return redirect(url_for("auth.find_pwd"))
 
-    return render_template("auth/change_pwd.html")   # 统一模板名
+    return render_template("auth/change_pwd.html")
