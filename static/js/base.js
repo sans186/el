@@ -145,6 +145,14 @@ const Router = {
       renderHome();
     } else if (route === 'lost' && typeof renderLostList === 'function') {
       renderLostList();
+    } else if (route === 'camera') {
+      // camera页面需要先渲染UI，再绑定事件
+      if (typeof renderCamera === 'function') {
+        renderCamera();
+      }
+      if (typeof bindHomeEvents === 'function') {
+        bindHomeEvents();
+      }
     }
     
     // 渲染完成后再恢复滚动位置（避免DOM重建导致位置失效）
