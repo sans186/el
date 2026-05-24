@@ -104,6 +104,7 @@ function updateTopbarForAuth() {
 const Router = {
   currentRoute: 'home',
   lostTab: 'found',
+  scrollPositions: {}, // 存储各页面的滚动位置
   init() {
     // Load session
     MAuth.loadSession();
@@ -117,6 +118,12 @@ const Router = {
     this.navigate(hash);
   },
   navigate(route) {
+    // 保存当前页面的滚动位置
+    const mainContent = document.getElementById('mainContent');
+    if (mainContent && this.currentRoute) {
+      this.scrollPositions[this.currentRoute] = mainContent.scrollTop;
+    }
+    
     this.currentRoute = route;
     
     // Hide all screens
@@ -133,15 +140,20 @@ const Router = {
     const activeTab = $(`.tab[data-route="${route}"]`);
     if (activeTab) activeTab.classList.add('active');
     
-    // Scroll to top
-    const mainContent = document.getElementById('mainContent');
-    if (mainContent) mainContent.scrollTop = 0;
-    
-    // Render content based on route
+    // 先渲染内容（确保DOM已更新）
     if (route === 'home' && typeof renderHome === 'function') {
       renderHome();
     } else if (route === 'lost' && typeof renderLostList === 'function') {
       renderLostList();
+    }
+    
+    // 渲染完成后再恢复滚动位置（避免DOM重建导致位置失效）
+    if (mainContent) {
+      const savedScroll = this.scrollPositions[route];
+      // 使用 setTimeout 确保 DOM 完全渲染后再设置滚动位置
+      setTimeout(() => {
+        mainContent.scrollTop = savedScroll !== undefined ? savedScroll : 0;
+      }, 0);
     }
   },
   goTo(route, params) {
