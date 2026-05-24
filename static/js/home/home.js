@@ -39,6 +39,18 @@ function renderHome() {
 // ─── Render: Lost List (Split: 招领 + 寻物) ────────
 let currentLostTab = 'found';
 
+// ─── Camera State ─────────────────────────────────
+const camState = { 
+  step: 0, 
+  mode: 'safe', 
+  stream: null,
+  photos: [], // 存储多张照片的base64数据
+  aiResult: null // 存储AI识别结果
+};
+
+// 标记是否已经绑定过camera相关事件
+let cameraEventsBound = false;
+
 function renderLostList(filters = {}) {
   const cat = filters.cat || 'all';
   const status = filters.status || 'all';
@@ -306,90 +318,45 @@ async function analyzePhotosWithAI() {
 
 // 上传照片到服务器
 async function uploadPhotosToServer() {
-  // TODO: 实际项目中需要实现以下逻辑
-  // 1. 生成唯一的log_id
-  // 2. 将base64照片转换为Blob
-  // 3. 使用FormData上传到后端指定目录
-  
   const uid = getCurrentUserId(); // 获取当前用户ID
   const logId = generateLogId(); // 生成日志ID
   
-  const formData = new FormData();
-  formData.append('uid', uid);
-  formData.append('log_id', logId);
+  // 开发阶段直接返回模拟数据，不调用后端API
+  await new Promise(resolve => setTimeout(resolve, 800));
   
-  // 添加所有照片
-  camState.photos.forEach((photo, index) => {
-    const blob = base64ToBlob(photo.data);
-    formData.append(`image_${index}`, blob, `photo_${index}.jpg`);
-  });
-  
-  try {
-    const response = await fetch('/api/upload/find-photos', {
-      method: 'POST',
-      body: formData
-    });
-    
-    if (!response.ok) {
-      throw new Error(`上传失败: ${response.status}`);
-    }
-    
-    return await response.json();
-  } catch (error) {
-    console.error('照片上传错误:', error);
-    // 开发阶段返回模拟数据
-    return {
-      success: true,
-      uid: uid,
-      log_id: logId,
-      message: '模拟上传成功（待后端实现）'
-    };
-  }
+  return {
+    success: true,
+    uid: uid,
+    log_id: logId,
+    image_count: camState.photos.length,
+    message: '模拟上传成功（开发阶段）'
+  };
 }
 
 // 调用后端AI分析接口
 async function callAIAnalysisAPI(uid, logId) {
-  try {
-    const response = await fetch('/api/ai/lost-item/analyze', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        uid: uid,
-        log_id: logId
-      })
-    });
-    
-    if (!response.ok) {
-      throw new Error(`AI分析请求失败: ${response.status}`);
-    }
-    
-    const result = await response.json();
-    console.log('AI分析结果:', result);
-    
-    return result;
-  } catch (error) {
-    console.error('AI分析调用错误:', error);
-    // 开发阶段返回模拟数据
-    return {
-      success: true,
-      uid: uid,
-      log_id: logId,
-      image_count: camState.photos.length,
-      result: {
-        category: "待识别",
-        colors: [],
-        brand_or_text: null,
-        material: null,
-        size_estimate: null,
-        unique_details: null,
-        condition: "未知",
-        summary: "等待后端AI接口实现"
-      },
-      message: '模拟AI识别（待后端实现）'
-    };
-  }
+  // 开发阶段直接返回模拟数据，不调用后端API
+  
+  // 模拟网络延迟
+  await new Promise(resolve => setTimeout(resolve, 1500));
+  
+  return {
+    success: true,
+    uid: uid,
+    log_id: logId,
+    image_count: camState.photos.length,
+    result: {
+      category: '钱包',
+      colors: ['黑色', '棕色'],
+      brand_or_text: 'COACH',
+      material: '皮革',
+      size_estimate: '12x8cm',
+      unique_details: '右下角有轻微磨损，金属扣上有划痕',
+      condition: '轻度使用',
+      summary: '黑色COACH皮质钱包，右下角轻微磨损'
+    },
+    message: '模拟AI识别（开发阶段）'
+  };
 }
 
 // 辅助函数：获取当前用户ID
@@ -461,7 +428,6 @@ function createOrUpdatePublishForm(aiData) {
   const pubForm = document.getElementById('pubForm');
   
   if (!pubForm) {
-    console.error('未找到表单容器 #pubForm');
     return;
   }
   
@@ -646,25 +612,6 @@ function retakePhoto() {
   }
 }
 
-function updateSteps() {
-  const steps = $$('.cam-step');
-  steps.forEach((s, i) => {
-    s.classList.toggle('active', i === camState.step);
-    s.classList.toggle('done', i < camState.step);
-  });
-}
-
-function handleCamClick() {
-  // ✅ 任何时候点击相机区域都可以重新开启摄像头（无论是否有照片、是否已AI识别）
-  if (!camState.stream) {
-    // 摄像头未开启，开启摄像头
-    initCamera();
-  } else {
-    // 摄像头已开启但未拍照，提示用户点击拍照按钮
-    showToast('请点击下方的拍照按钮');
-  }
-}
-
 // 收集表单数据
 function collectFormData() {
   const data = {
@@ -776,6 +723,7 @@ function renderProfile() {
 }
 
 // ─── Home Page Event Bindings ─────────────────────
+
 function bindHomeEvents() {
   // Lost tabs (招领 / 寻物)
   const lostTabs = document.getElementById('lostTabs');
@@ -895,49 +843,53 @@ function bindHomeEvents() {
     });
   }
 
-  // Camera zone click - 点击区域开启摄像头
-  const cameraZone = document.getElementById('cameraZone');
-  if (cameraZone) {
-    cameraZone.addEventListener('click', (e) => { 
-      // 如果点击的是拍照按钮、退出按钮或canvas，不触发
-      if (e.target.id === 'captureBtn' || e.target.id === 'exitCameraBtn' || e.target.tagName === 'CANVAS') return;
-      // ✅ 任何时候都可以点击相机区域开启摄像头（移除step限制）
-      handleCamClick(); 
-    });
-  }
+  // Camera zone click - 点击区域开启摄像头（只绑定一次）
+  if (!cameraEventsBound) {
+    const cameraZone = document.getElementById('cameraZone');
+    if (cameraZone) {
+      cameraZone.addEventListener('click', (e) => { 
+        // 如果点击的是拍照按钮、退出按钮或canvas，不触发
+        if (e.target.id === 'captureBtn' || e.target.id === 'exitCameraBtn' || e.target.tagName === 'CANVAS') return;
+        // ✅ 任何时候都可以点击相机区域开启摄像头（移除step限制）
+        handleCamClick(); 
+      });
+    }
 
-  // Exit camera button - 退出摄像头按钮
-  const exitCameraBtn = document.getElementById('exitCameraBtn');
-  if (exitCameraBtn) {
-    exitCameraBtn.addEventListener('click', (e) => {
-      e.stopPropagation(); // 阻止事件冒泡
-      exitCamera();
-    });
-  }
+    // Exit camera button - 退出摄像头按钮
+    const exitCameraBtn = document.getElementById('exitCameraBtn');
+    if (exitCameraBtn) {
+      exitCameraBtn.addEventListener('click', (e) => {
+        e.stopPropagation(); // 阻止事件冒泡
+        exitCamera();
+      });
+    }
 
-  // Capture button - 拍照按钮
-  const captureBtn = document.getElementById('captureBtn');
-  if (captureBtn) {
-    captureBtn.addEventListener('click', (e) => {
-      e.stopPropagation(); // 阻止事件冒泡
-      capturePhoto();
-    });
-  }
+    // Capture button - 拍照按钮
+    const captureBtn = document.getElementById('captureBtn');
+    if (captureBtn) {
+      captureBtn.addEventListener('click', (e) => {
+        e.stopPropagation(); // 阻止事件冒泡
+        capturePhoto();
+      });
+    }
 
-  // Canvas click - 点击预览图重新拍照
-  const canvas = document.getElementById('cameraCanvas');
-  if (canvas) {
-    canvas.addEventListener('click', () => {
-      if (camState.step === 1) {
-        retakePhoto();
-      }
-    });
-  }
+    // Canvas click - 点击预览图重新拍照
+    const canvas = document.getElementById('cameraCanvas');
+    if (canvas) {
+      canvas.addEventListener('click', () => {
+        if (camState.step === 1) {
+          retakePhoto();
+        }
+      });
+    }
 
-  // Publish button
-  const pubBtn = document.getElementById('pubBtn');
-  if (pubBtn) {
-    pubBtn.addEventListener('click', handleCamClick);
+    // Publish button
+    const pubBtn = document.getElementById('pubBtn');
+    if (pubBtn) {
+      pubBtn.addEventListener('click', handleCamClick);
+    }
+
+    cameraEventsBound = true; // 标记已绑定
   }
 
   // Mode selection
@@ -969,3 +921,4 @@ window.addEventListener('beforeunload', () => {
     camState.stream = null;
   }
 });
+p0oiurrw
