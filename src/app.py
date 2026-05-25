@@ -93,7 +93,4 @@ def clear_flash():
 
 if __name__ == "__main__":
     register_blueprint(app)
-    from SQL.main import mysql_db
-
-    mysql_db.create_table()
     app.run(host='0.0.0.0', port=8080, debug=True)

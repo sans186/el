@@ -5,6 +5,7 @@ from .Lost_SQL import Lost_SQL
 from .Find_SQL import Find_SQL
 from .Goods_SQL import Goods
 from .Both_find_and_lost import Both_find_and_lost
+from .Feedback_SQL import Feedback_SQL
 
 # 从 MySQL 类上获取静态方法，使顶层可用
 pool_status = MySQL.pool_status
@@ -18,4 +19,5 @@ __all__ = [
     "Find_SQL",
     "Goods",
     "Both_find_and_lost",
+    "Feedback_SQL",
 ]

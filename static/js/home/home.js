@@ -121,6 +121,11 @@ function updateSteps() {
 }
 
 function handleCamClick() {
+  // 最多3张照片
+  if (camState.photos.length >= 3) {
+    showToast('已达到3张上限，请先删除照片再拍摄');
+    return;
+  }
   // ✅ 任何时候点击相机区域都可以重新开启摄像头（无论是否有照片、是否已AI识别）
   if (!camState.stream) {
     // 摄像头未开启，开启摄像头
@@ -128,6 +133,19 @@ function handleCamClick() {
   } else {
     // 摄像头已开启但未拍照，提示用户点击拍照按钮
     showToast('请点击下方的拍照按钮');
+  }
+}
+
+function handlePubClick() {
+  // 如果已有照片和AI结果 → 执行发布
+  if (camState.photos.length > 0 && camState.aiResult) {
+    publishFoundItem();
+  } else if (camState.photos.length > 0) {
+    // 有照片但还没AI识别 → 提示先识别
+    showToast('请先点击"AI 智能识别"按钮');
+  } else {
+    // 没有照片 → 开启摄像头
+    handleCamClick();
   }
 }
 
@@ -245,17 +263,23 @@ function capturePhoto() {
   const canvas = document.getElementById('cameraCanvas');
   const captureBtn = document.getElementById('captureBtn');
   const aiBadge = document.getElementById('aiBadge');
-  
+
   if (!video || !canvas) return;
-  
+
+  // 限制最多3张照片
+  if (camState.photos.length >= 3) {
+    showToast('最多拍摄3张照片', 'error');
+    return;
+  }
+
   // 设置canvas尺寸与视频一致
   canvas.width = video.videoWidth;
   canvas.height = video.videoHeight;
-  
+
   // 将视频帧绘制到canvas
   const ctx = canvas.getContext('2d');
   ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-  
+
   // 转换为base64并添加到照片数组
   const photoData = canvas.toDataURL('image/jpeg', 0.85);
   camState.photos.push({
@@ -263,111 +287,78 @@ function capturePhoto() {
     data: photoData,
     timestamp: new Date().toLocaleTimeString()
   });
-  
+
   // 更新照片栏显示
   updatePhotoGallery();
-  
-  // 重置为可以继续拍照的状态
-  canvas.style.display = 'none';
-  video.style.display = 'block';
-  captureBtn.style.display = 'flex';
+
+  // 如果已满3张，自动关闭摄像头
+  if (camState.photos.length >= 3) {
+    if (camState.stream) {
+      camState.stream.getTracks().forEach(track => track.stop());
+      camState.stream = null;
+    }
+    video.style.display = 'none';
+    captureBtn.style.display = 'none';
+    const exitCameraBtn = document.getElementById('exitCameraBtn');
+    if (exitCameraBtn) exitCameraBtn.style.display = 'none';
+    const cameraFrame = document.getElementById('cameraFrame');
+    if (cameraFrame) cameraFrame.style.display = 'block';
+    showToast('已拍摄3张照片，可点击AI识别');
+  } else {
+    // 重置为可以继续拍照的状态
+    canvas.style.display = 'none';
+    video.style.display = 'block';
+    captureBtn.style.display = 'flex';
+  }
   aiBadge.style.display = 'none';
-  
-  showToast(`已拍摄 ${camState.photos.length} 张照片`);
+
+  showToast(`已拍摄 ${camState.photos.length}/3 张照片`);
 }
 
-// AI识别照片
+// AI识别照片（调用后端真实API）
 async function analyzePhotosWithAI() {
   if (camState.photos.length === 0) {
     showToast('请先拍摄照片', 'error');
     return;
   }
-  
-  // 显示加载状态
+
+  const aiAnalyzeBtn = document.getElementById('aiAnalyzeBtn');
+  if (aiAnalyzeBtn) {
+    aiAnalyzeBtn.disabled = true;
+    aiAnalyzeBtn.textContent = 'AI 识别中...';
+  }
   showToast('AI正在识别中...');
-  
+
   try {
-    // 1. 上传照片到服务器
-    const uploadResult = await uploadPhotosToServer();
-    
-    if (!uploadResult.success) {
-      throw new Error(uploadResult.message || '照片上传失败');
+    const formData = new FormData();
+    for (const photo of camState.photos) {
+      const blob = base64ToBlob(photo.data);
+      formData.append('images', blob, `photo_${photo.id}.jpg`);
     }
-    
-    console.log('照片上传成功:', uploadResult);
-    
-    // 2. 调用后端AI分析接口
-    const aiResult = await callAIAnalysisAPI(uploadResult.uid, uploadResult.log_id);
-    
-    if (!aiResult.success) {
-      throw new Error(aiResult.detail || 'AI识别失败');
+
+    const resp = await fetch('/api/home/analyze-image', {
+      method: 'POST',
+      body: formData
+    });
+
+    const data = await resp.json();
+
+    if (!data.success) {
+      throw new Error(data.detail || 'AI识别失败');
     }
-    
-    // 3. 保存AI识别结果
-    camState.aiResult = aiResult;
-    
-    // 4. 显示AI识别结果
-    showAIResult(aiResult);
-    
+
+    camState.aiResult = data.result;
+    showAIResult(data.result);
     showToast('AI识别完成！');
   } catch (error) {
     console.error('AI识别失败:', error);
     showToast(`AI识别失败：${error.message}`, 'error');
+  } finally {
+    if (aiAnalyzeBtn) {
+      aiAnalyzeBtn.disabled = false;
+      aiAnalyzeBtn.textContent = 'AI 智能识别';
+    }
   }
-}
-
-// 上传照片到服务器
-async function uploadPhotosToServer() {
-  const uid = getCurrentUserId(); // 获取当前用户ID
-  const logId = generateLogId(); // 生成日志ID
-  
-  // 开发阶段直接返回模拟数据，不调用后端API
-  await new Promise(resolve => setTimeout(resolve, 800));
-  
-  return {
-    success: true,
-    uid: uid,
-    log_id: logId,
-    image_count: camState.photos.length,
-    message: '模拟上传成功（开发阶段）'
-  };
-}
-
-// 调用后端AI分析接口
-async function callAIAnalysisAPI(uid, logId) {
-  // 开发阶段直接返回模拟数据，不调用后端API
-  
-  // 模拟网络延迟
-  await new Promise(resolve => setTimeout(resolve, 1500));
-  
-  return {
-    success: true,
-    uid: uid,
-    log_id: logId,
-    image_count: camState.photos.length,
-    result: {
-      category: '钱包',
-      colors: ['黑色', '棕色'],
-      brand_or_text: 'COACH',
-      material: '皮革',
-      size_estimate: '12x8cm',
-      unique_details: '右下角有轻微磨损，金属扣上有划痕',
-      condition: '轻度使用',
-      summary: '黑色COACH皮质钱包，右下角轻微磨损'
-    },
-    message: '模拟AI识别（开发阶段）'
-  };
-}
-
-// 辅助函数：获取当前用户ID
-function getCurrentUserId() {
-  // TODO: 从登录状态或localStorage中获取
-  return localStorage.getItem('userId') || '1';
-}
-
-// 辅助函数：生成日志ID
-function generateLogId() {
-  return Date.now().toString(36) + Math.random().toString(36).substr(2);
 }
 
 // 辅助函数：base64转Blob
@@ -386,35 +377,32 @@ function base64ToBlob(base64Data) {
 }
 
 // 显示AI识别结果
-function showAIResult(result) {
+function showAIResult(data) {
   const aiBadge = document.getElementById('aiBadge');
   const pubForm = document.getElementById('pubForm');
-  
-  if (!result || !result.success) {
-    showToast('AI识别失败', 'error');
+
+  if (!data || !data.category) {
+    showToast('AI识别结果不完整，请重试', 'error');
     return;
   }
-  
-  const data = result.result;
-  
+
   // 更新AI徽章显示
   if (aiBadge) {
+    const colorsText = Array.isArray(data.colors) ? data.colors.join('、') : (data.colors || '');
     aiBadge.innerHTML = `
       <span class="ai-dot"></span>
-      <span>AI 已识别：${data.category} · ${data.colors?.join('、') || ''}</span>
+      <span>AI 已识别：${data.category || ''} · ${colorsText}</span>
     `;
     aiBadge.style.display = 'flex';
   }
-  
+
   // 创建或更新发布表单
   createOrUpdatePublishForm(data);
-  
-  // ✅ "AI智能识别"按钮始终保持显示（只要有照片），用于重新识别
-  
+
   // 进入第二步：确认信息
   camState.step = 1;
   updateSteps();
-  
+
   // 更新按钮文本
   const pubBtn = document.getElementById('pubBtn');
   if (pubBtn) {
@@ -625,8 +613,68 @@ function collectFormData() {
     found_place: document.getElementById('foundPlace')?.value || '',
     note: document.getElementById('itemNote')?.value || ''
   };
-  
+
   return data;
+}
+
+// 发布失物
+async function publishFoundItem() {
+  if (camState.photos.length === 0) {
+    showToast('请先拍摄照片', 'error');
+    return;
+  }
+
+  const formData = collectFormData();
+
+  const pubBtn = document.getElementById('pubBtn');
+  if (pubBtn) {
+    pubBtn.disabled = true;
+    pubBtn.textContent = '发布中...';
+  }
+
+  try {
+    const fd = new FormData();
+    // 添加图片
+    for (const photo of camState.photos) {
+      const blob = base64ToBlob(photo.data);
+      fd.append('images', blob, `photo_${photo.id}.jpg`);
+    }
+    // 添加表单字段
+    fd.append('category', formData.category);
+    fd.append('colors', formData.colors);
+    fd.append('brand_or_text', formData.brand_or_text);
+    fd.append('material', formData.material);
+    fd.append('size_estimate', formData.size_estimate);
+    fd.append('unique_details', formData.unique_details);
+    fd.append('condition', formData.condition);
+    fd.append('location', formData.found_place);
+    fd.append('note', formData.note);
+
+    const resp = await fetch('/api/home/publish-found', {
+      method: 'POST',
+      body: fd
+    });
+
+    const data = await resp.json();
+
+    if (!data.success) {
+      throw new Error(data.message || '发布失败');
+    }
+
+    showToast('发布成功！');
+
+    // 重置页面状态并返回首页
+    resetCameraPage();
+    Router.navigate('home');
+
+  } catch (error) {
+    console.error('发布失败:', error);
+    showToast(`发布失败：${error.message}`, 'error');
+    if (pubBtn) {
+      pubBtn.disabled = false;
+      pubBtn.textContent = '发 布';
+    }
+  }
 }
 
 // ─── Render: Detail ───────────────────────────────
@@ -886,7 +934,7 @@ function bindHomeEvents() {
     // Publish button
     const pubBtn = document.getElementById('pubBtn');
     if (pubBtn) {
-      pubBtn.addEventListener('click', handleCamClick);
+      pubBtn.addEventListener('click', handlePubClick);
     }
 
     cameraEventsBound = true; // 标记已绑定
@@ -921,4 +969,111 @@ window.addEventListener('beforeunload', () => {
     camState.stream = null;
   }
 });
-p0oiurrw
+
+// ─── Settings & Feedback ──────────────────────────────
+let fbCurrentType = 'bug';
+let settingsEventsBound = false;
+
+function bindSettingsEvents() {
+  if (settingsEventsBound) return;
+  settingsEventsBound = true;
+
+  // Feedback type selector
+  const fbTypeRow = document.getElementById('fbTypeRow');
+  if (fbTypeRow) {
+    fbTypeRow.addEventListener('click', (e) => {
+      const btn = e.target.closest('.fb-type-btn');
+      if (!btn) return;
+      $$('.fb-type-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      fbCurrentType = btn.dataset.fbType;
+    });
+  }
+}
+
+function showFeedbackForm() {
+  // Reset form
+  const fbTitle = document.getElementById('fbTitle');
+  const fbContent = document.getElementById('fbContent');
+  if (fbTitle) fbTitle.value = '';
+  if (fbContent) fbContent.value = '';
+
+  // Reset type buttons
+  $$('.fb-type-btn').forEach(b => b.classList.remove('active'));
+  const defaultTypeBtn = document.querySelector('.fb-type-btn[data-fb-type="bug"]');
+  if (defaultTypeBtn) defaultTypeBtn.classList.add('active');
+  fbCurrentType = 'bug';
+
+  // Show form
+  const formCard = document.getElementById('feedbackFormCard');
+  if (formCard) formCard.style.display = 'block';
+
+  // Scroll to form
+  setTimeout(() => {
+    if (formCard) formCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, 100);
+}
+
+function closeFeedbackForm() {
+  const formCard = document.getElementById('feedbackFormCard');
+  if (formCard) formCard.style.display = 'none';
+}
+
+async function submitFeedback() {
+  // Check login
+  if (!MAuth.isLoggedIn) {
+    showToast('请先登录', 'error');
+    Router.navigate('login');
+    return;
+  }
+
+  const fbTitle = document.getElementById('fbTitle');
+  const fbContent = document.getElementById('fbContent');
+  const submitBtn = document.getElementById('fbSubmitBtn');
+
+  const title = (fbTitle?.value || '').trim();
+  const content = (fbContent?.value || '').trim();
+
+  if (!title) {
+    showToast('请输入反馈标题');
+    return;
+  }
+  if (!content) {
+    showToast('请输入反馈内容');
+    return;
+  }
+
+  if (submitBtn) {
+    submitBtn.disabled = true;
+    submitBtn.textContent = '提交中...';
+  }
+
+  try {
+    const resp = await fetch('/api/home/feedback', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title, content, type: fbCurrentType })
+    });
+    const data = await resp.json();
+
+    if (!data.success) {
+      throw new Error(data.message || '提交失败');
+    }
+
+    showToast('反馈提交成功，感谢你的反馈！');
+
+    // Clear and hide form
+    if (fbTitle) fbTitle.value = '';
+    if (fbContent) fbContent.value = '';
+    closeFeedbackForm();
+
+  } catch (error) {
+    console.error('提交反馈失败:', error);
+    showToast(`提交失败：${error.message}`);
+  } finally {
+    if (submitBtn) {
+      submitBtn.disabled = false;
+      submitBtn.textContent = '提交反馈';
+    }
+  }
+}

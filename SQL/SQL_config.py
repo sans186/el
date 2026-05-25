@@ -74,6 +74,19 @@ TABLES = {
             FOREIGN KEY (owner_uid) REFERENCES user(uid) ON DELETE CASCADE
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
     """,
+    "feedback": """
+        CREATE TABLE IF NOT EXISTS feedback(
+            feedback_id INT AUTO_INCREMENT PRIMARY KEY,
+            uid INT NOT NULL COMMENT '反馈用户uid',
+            title VARCHAR(255) NOT NULL COMMENT '反馈标题',
+            content TEXT NOT NULL COMMENT '反馈内容',
+            type VARCHAR(50) NOT NULL DEFAULT 'other' COMMENT '反馈类型: bug(问题反馈), suggestion(建议), complaint(投诉), other(其他)',
+            status VARCHAR(50) NOT NULL DEFAULT 'pending' COMMENT '处理状态: pending(待处理), processing(处理中), resolved(已解决)',
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            FOREIGN KEY (uid) REFERENCES user(uid) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+    """,
     "claim_request": """
         CREATE TABLE IF NOT EXISTS claim_request(
             request_id INT AUTO_INCREMENT PRIMARY KEY,

@@ -153,6 +153,15 @@ const Router = {
       if (typeof bindHomeEvents === 'function') {
         bindHomeEvents();
       }
+    } else if (route === 'personal' && typeof renderProfile === 'function') {
+      renderProfile();
+    } else if (route === 'settings') {
+      // 隐藏反馈表单（每次进入设置页重置）
+      const fbForm = document.getElementById('feedbackFormCard');
+      if (fbForm) fbForm.style.display = 'none';
+      if (typeof bindSettingsEvents === 'function') {
+        bindSettingsEvents();
+      }
     }
     
     // 渲染完成后再恢复滚动位置（避免DOM重建导致位置失效）

@@ -1,9 +1,19 @@
+import os
+import tempfile
+from datetime import datetime
+from pathlib import Path
+
 from flask import Blueprint, jsonify, session, request
 
 from src.tools.home_tool import HomeTool
+from src.tools.ai_tool import AITool
+from src.tools.user_tool import User_tool
+from SQL.Find_SQL import Find_SQL
+from SQL.Feedback_SQL import Feedback_SQL
 
 home_bp = Blueprint("home", __name__)
 home_tool = HomeTool()
+find_db = Find_SQL()
 
 
 def required_login(func):
@@ -106,3 +116,306 @@ def item_detail(item_type, item_id):
     if not data:
         return jsonify({"error": f"{item_type} item {item_id} 不存在"}), 404
     return jsonify(data)
+
+
+@home_bp.route("/analyze-image", methods=["POST"])
+def analyze_image():
+    """AI 分析失物图片（1-3张），返回结构化 JSON 结果
+
+    POST /api/home/analyze-image
+    Content-Type: multipart/form-data
+    参数: images（文件，最多3张，每张不超过20MB）
+
+    返回:
+    {
+        "success": true,
+        "result": {
+            "category": "钱包",
+            "colors": ["黑色", "棕色"],
+            "brand_or_text": "COACH",
+            "material": "皮革",
+            "size_estimate": "12x8cm",
+            "unique_details": "右下角有轻微磨损",
+            "condition": "轻度使用",
+            "summary": "黑色COACH皮质钱包，右下角轻微磨损"
+        }
+    }
+    """
+    images = request.files.getlist('images')
+    if not images or not any(img.filename for img in images):
+        return jsonify({"success": False, "detail": "请上传至少一张图片"}), 400
+
+    # 过滤掉空文件
+    valid_images = [img for img in images if img.filename]
+    if len(valid_images) > 3:
+        return jsonify({"success": False, "detail": "最多上传3张图片"}), 400
+
+    saved_paths = []
+    temp_dir = None
+    try:
+        # 保存到临时目录供 AI 分析
+        temp_dir = tempfile.mkdtemp(prefix="jfoot_ai_")
+        for img in valid_images:
+            # 安全文件名
+            safe_name = Path(img.filename).name
+            img_path = os.path.join(temp_dir, safe_name)
+            img.save(img_path)
+            saved_paths.append(img_path)
+
+        # 调用 AI 结构化分析（多张图片迭代优化）
+        result = AITool.analyze_images_structured(saved_paths)
+
+        if not result:
+            return jsonify({"success": False, "detail": "AI 分析失败，请重试"}), 500
+
+        return jsonify({"success": True, "result": result})
+
+    except Exception as e:
+        print(f"AI 分析接口异常: {e}")
+        return jsonify({"success": False, "detail": f"AI 分析异常: {str(e)}"}), 500
+
+    finally:
+        # 清理临时文件
+        if temp_dir and os.path.isdir(temp_dir):
+            import shutil
+            shutil.rmtree(temp_dir, ignore_errors=True)
+
+
+@home_bp.route("/publish-found", methods=["POST"])
+@required_login
+def publish_found():
+    """发布发现者失物（捡到物品上报）
+
+    POST /api/home/publish-found
+    Content-Type: multipart/form-data
+    参数:
+        images (文件, 1-3张)
+        found_time (string, 可选，默认当前时间)
+        location (string, 可选，默认"未知")
+        category (string)
+        colors (string)
+        brand_or_text (string)
+        material (string)
+        size_estimate (string)
+        unique_details (string)
+        condition (string)
+        note (string, 可选)
+
+    返回:
+    {
+        "success": true,
+        "found_id": 5,
+        "message": "发布成功"
+    }
+    """
+    uid = session.get("uid")
+    user_tool = User_tool(uid)
+
+    images = request.files.getlist('images')
+    if not images or not any(img.filename for img in images):
+        return jsonify({"success": False, "message": "请上传至少一张图片"}), 400
+
+    valid_images = [img for img in images if img.filename]
+    if len(valid_images) > 3:
+        return jsonify({"success": False, "message": "最多上传3张图片"}), 400
+
+    found_time = request.form.get('found_time')
+    location = request.form.get('location')
+    category = request.form.get('category', '')
+    colors = request.form.get('colors', '')
+    brand_or_text = request.form.get('brand_or_text', '')
+    material = request.form.get('material', '')
+    size_estimate = request.form.get('size_estimate', '')
+    unique_details = request.form.get('unique_details', '')
+    condition = request.form.get('condition', '')
+    note = request.form.get('note', '')
+
+    # 拼接完整描述
+    desc_parts = []
+    if category:
+        desc_parts.append(f"【类别】{category}")
+    if colors:
+        desc_parts.append(f"【颜色】{colors}")
+    if brand_or_text and brand_or_text != 'null':
+        desc_parts.append(f"【品牌/标识】{brand_or_text}")
+    if material and material != 'null':
+        desc_parts.append(f"【材质】{material}")
+    if size_estimate and size_estimate != 'null':
+        desc_parts.append(f"【尺寸】{size_estimate}")
+    if unique_details and unique_details != 'null':
+        desc_parts.append(f"【特征】{unique_details}")
+    if condition:
+        desc_parts.append(f"【成色】{condition}")
+    if note:
+        desc_parts.append(f"【备注】{note}")
+
+    description = "；".join(desc_parts) if desc_parts else "无描述"
+
+    if not found_time:
+        found_time = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+    if not location:
+        location = "未知"
+
+    try:
+        # 1. 获取下一个 find ID（与文件目录 ID 保持一致）
+        find_id = user_tool.get_next_find_id()
+
+        # 2. 保存图片至 static/users/{uid}/upload/find/{find_id}/
+        user_tool.insert_find_images(find_id, valid_images)
+
+        # 3. 写入数据库
+        find_db.report_found_item(uid, found_time, location, description, find_id)
+
+        return jsonify({
+            "success": True,
+            "found_id": find_id,
+            "message": "发布成功"
+        })
+
+    except Exception as e:
+        print(f"发布失物失败: {e}")
+        return jsonify({"success": False, "message": f"发布失败: {str(e)}"}), 500
+
+
+# ==================== 用户反馈 ====================
+
+feedback_db = Feedback_SQL()
+
+
+@home_bp.route("/feedback", methods=["POST"])
+@required_login
+def submit_feedback():
+    """提交用户反馈/建议/投诉
+
+    POST /api/home/feedback
+    Content-Type: application/json
+
+    请求体 JSON:
+    {
+        "title": "反馈标题",
+        "content": "反馈内容详情",
+        "type": "bug"           // 可选: bug(问题反馈), suggestion(建议), complaint(投诉), other(其他)，默认 other
+    }
+
+    返回:
+    {
+        "success": true,
+        "feedback_id": 1,
+        "message": "反馈提交成功"
+    }
+    """
+    uid = session.get("uid")
+    data = request.get_json(silent=True)
+
+    if not data:
+        return jsonify({"success": False, "message": "请提供反馈内容"}), 400
+
+    title = (data.get("title") or "").strip()
+    content = (data.get("content") or "").strip()
+    fb_type = (data.get("type") or "other").strip()
+
+    if not title:
+        return jsonify({"success": False, "message": "反馈标题不能为空"}), 400
+    if not content:
+        return jsonify({"success": False, "message": "反馈内容不能为空"}), 400
+    if fb_type not in ("bug", "suggestion", "complaint", "other"):
+        return jsonify({"success": False, "message": "type 必须为 bug / suggestion / complaint / other"}), 400
+
+    try:
+        feedback_id = feedback_db.submit_feedback(uid, title, content, fb_type)
+        return jsonify({
+            "success": True,
+            "feedback_id": feedback_id,
+            "message": "反馈提交成功"
+        })
+    except Exception as e:
+        print(f"提交反馈失败: {e}")
+        return jsonify({"success": False, "message": f"提交失败: {str(e)}"}), 500
+
+
+@home_bp.route("/feedback", methods=["GET"])
+@required_login
+def list_feedbacks():
+    """获取当前用户的反馈列表
+
+    GET /api/home/feedback?limit=20&offset=0
+
+    返回:
+    {
+        "success": true,
+        "feedbacks": [
+            {
+                "feedback_id": 1,
+                "title": "无法上传图片",
+                "content": "点击上传按钮没反应...",
+                "type": "bug",
+                "status": "pending",
+                "created_at": "2026-05-25 10:30:00",
+                "updated_at": "2026-05-25 10:30:00"
+            }
+        ],
+        "count": 1
+    }
+    """
+    uid = session.get("uid")
+    limit = request.args.get("limit", 20, type=int)
+    offset = request.args.get("offset", 0, type=int)
+
+    rows = feedback_db.get_user_feedbacks(uid, limit=limit, offset=offset)
+
+    feedbacks = [
+        {
+            "feedback_id": r[0],
+            "title": r[1],
+            "content": r[2],
+            "type": r[3],
+            "status": r[4],
+            "created_at": str(r[5]) if r[5] else None,
+            "updated_at": str(r[6]) if r[6] else None,
+        }
+        for r in rows
+    ]
+
+    return jsonify({"success": True, "feedbacks": feedbacks, "count": len(feedbacks)})
+
+
+@home_bp.route("/feedback/<int:feedback_id>", methods=["GET"])
+@required_login
+def feedback_detail(feedback_id):
+    """获取单条反馈详情
+
+    GET /api/home/feedback/1
+
+    返回:
+    {
+        "success": true,
+        "feedback": {
+            "feedback_id": 1,
+            "uid": 5,
+            "username": "张三",
+            "title": "无法上传图片",
+            "content": "点击上传按钮没反应...",
+            "type": "bug",
+            "status": "pending",
+            "created_at": "2026-05-25 10:30:00",
+            "updated_at": "2026-05-25 10:30:00"
+        }
+    }
+    """
+    row = feedback_db.get_feedback_detail(feedback_id)
+    if not row:
+        return jsonify({"success": False, "message": "反馈记录不存在"}), 404
+
+    feedback = {
+        "feedback_id": row[0],
+        "uid": row[1],
+        "username": row[2],
+        "title": row[3],
+        "content": row[4],
+        "type": row[5],
+        "status": row[6],
+        "created_at": str(row[7]) if row[7] else None,
+        "updated_at": str(row[8]) if row[8] else None,
+    }
+
+    return jsonify({"success": True, "feedback": feedback})
