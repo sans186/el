@@ -57,6 +57,13 @@ def report_found_item():
         try:
             # 4. 写入数据库（传入 find_id 使 DB 记录与文件目录 ID 一致）
             find_db.report_found_item(uid, found_time, location, description, find_id)
+            # 5. 自动匹配失主失物库
+            matches = cross_db.try_match_found_lost(find_id)
+            session['match_results'] = {
+                'source_type': 'found',
+                'source_id': find_id,
+                'matches': matches,
+            }
             flash('发布成功', 'success')
             return redirect(url_for('home'))
         except Exception as e:

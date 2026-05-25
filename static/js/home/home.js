@@ -34,6 +34,11 @@ function renderHome() {
       </div>
     `).join('');
   }
+
+  // 检查传统表单流程中暂存的匹配结果
+  if (typeof checkPendingMatches === 'function') {
+    checkPendingMatches();
+  }
 }
 
 // ─── Render: Lost List (Split: 招领 + 寻物) ────────
@@ -661,7 +666,16 @@ async function publishFoundItem() {
       throw new Error(data.message || '发布失败');
     }
 
-    showToast('发布成功！');
+    // 检查是否有匹配结果
+    if (data.matches && data.matches.length > 0) {
+      showMatchModal({
+        sourceType: 'found',
+        sourceId: data.found_id,
+        matches: data.matches,
+      });
+    } else {
+      showToast('发布成功！');
+    }
 
     // 重置页面状态并返回首页
     resetCameraPage();
@@ -1075,5 +1089,139 @@ async function submitFeedback() {
       submitBtn.disabled = false;
       submitBtn.textContent = '提交反馈';
     }
+  }
+}
+
+// ─── Match Result Handling ──────────────────────────────
+
+/**
+ * 显示匹配结果弹窗
+ * matchData: { sourceType: 'found'|'lost', sourceId: number, matches: [...] }
+ */
+function showMatchModal(matchData) {
+  var matches = matchData.matches;
+  var sourceType = matchData.sourceType;
+  var sourceId = matchData.sourceId;
+  var typeLabel = sourceType === 'found' ? '失主发布的寻物启事' : '发现者发布的失物招领';
+
+  var itemsHtml = matches.map(function(m, i) {
+    var itemId = m.lost_id || m.found_id;
+    var desc = (m.description || '').substring(0, 100);
+    var scorePercent = Math.round((m.score || 0) * 100);
+    var reason = m.match_reason || '';
+    var location = m.last_seen_location || m.found_location || '';
+    var time = m.last_seen_time || m.found_time || '';
+
+    return '<div class="match-item" style="border:1px solid #eee;border-radius:12px;padding:12px;margin-bottom:10px;cursor:pointer;transition:all 0.2s;" ' +
+           'onmouseenter="this.style.borderColor=\'#E8734A\';this.style.boxShadow=\'0 2px 12px rgba(232,115,74,0.12)\'" ' +
+           'onmouseleave="this.style.borderColor=\'#e5e7eb\';this.style.boxShadow=\'none\'">' +
+           '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">' +
+             '<span style="font-weight:700;font-size:14px;color:#1a1a1a;">' + reason + '</span>' +
+             '<span style="font-size:12px;font-weight:700;color:#E8734A;">匹配度 ' + scorePercent + '%</span>' +
+           '</div>' +
+           '<div style="font-size:13px;color:#666;line-height:1.5;margin-bottom:6px;">' + desc + '</div>' +
+           '<div style="font-size:12px;color:#999;">📍 ' + (location || '未知') + ' · 🕐 ' + (time || '未知') + '</div>' +
+           '<button class="match-confirm-btn" data-match-id="' + itemId + '" ' +
+           'style="margin-top:8px;width:100%;padding:8px;background:#E8734A;color:white;border:none;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer;" ' +
+           'onclick="event.stopPropagation();handleMatchDecision(\'' + sourceType + '\',' + sourceId + ',' + itemId + ',this)">' +
+           '这就是我的物品 ✓</button>' +
+         '</div>';
+  }).join('');
+
+  var modalBody = document.getElementById('modalBody');
+  var modalFoot = document.getElementById('modalFoot');
+  var modalMask = document.getElementById('modalMask');
+
+  if (modalBody) {
+    modalBody.innerHTML = '' +
+      '<div style="text-align:center;margin-bottom:16px;">' +
+        '<div style="width:56px;height:56px;background:linear-gradient(135deg,#FFF0EB,#FFE0D5);border-radius:50%;display:flex;align-items:center;justify-content:center;margin:0 auto 8px;">' +
+          '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#E8734A" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>' +
+        '</div>' +
+        '<h2 style="font-size:18px;font-weight:700;color:#1a1a1a;margin-bottom:4px;">找到 ' + matches.length + ' 个可能的匹配</h2>' +
+        '<p style="font-size:13px;color:#8B6B6B;">以下是' + typeLabel + '，可能与你的物品匹配</p>' +
+      '</div>' +
+      '<div style="max-height:50vh;overflow-y:auto;padding-right:4px;">' + itemsHtml + '</div>';
+  }
+
+  if (modalFoot) {
+    modalFoot.innerHTML = '' +
+      '<button class="btn-primary-full" style="background:#f5f5f5;color:#666;" onclick="handleMatchDecision(\'' + sourceType + '\',' + sourceId + ',null,null);closeModal();">' +
+        '都不是，正常入库</button>';
+  }
+
+  if (modalMask) {
+    modalMask.classList.add('show');
+  }
+}
+
+/**
+ * 处理用户的匹配决策
+ * action: confirm (用户认为匹配) 或 reject (用户认为不匹配)
+ */
+async function handleMatchDecision(sourceType, sourceId, matchId, btnEl) {
+  var action = matchId ? 'confirm' : 'reject';
+
+  if (action === 'confirm' && btnEl) {
+    btnEl.disabled = true;
+    btnEl.textContent = '处理中...';
+  }
+
+  try {
+    var resp = await fetch('/api/home/match-decision', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: action,
+        source_type: sourceType,
+        source_id: sourceId,
+        match_id: matchId || 0
+      })
+    });
+
+    var data = await resp.json();
+
+    if (!data.success) {
+      throw new Error(data.message || '操作失败');
+    }
+
+    if (action === 'confirm') {
+      showToast('匹配确认成功！已发起认领请求');
+    } else {
+      showToast('物品已正常入库');
+    }
+    closeModal();
+
+  } catch (error) {
+    console.error('匹配决策失败:', error);
+    showToast('操作失败：' + error.message, 'error');
+    if (btnEl) {
+      btnEl.disabled = false;
+      btnEl.textContent = '这就是我的物品 ✓';
+    }
+  }
+}
+
+/**
+ * 检查传统表单流程中暂存在 session 的匹配结果
+ * 在首页加载时调用
+ */
+async function checkPendingMatches() {
+  try {
+    var resp = await fetch('/api/home/pending-matches');
+    var data = await resp.json();
+
+    if (data.success && data.matches && data.matches.length > 0) {
+      // 延迟一下，确保首页已渲染
+      setTimeout(function() {
+        showMatchModal({
+          sourceType: data.source_type,
+          sourceId: data.source_id,
+          matches: data.matches
+        });
+      }, 500);
+    }
+  } catch (e) {
+    console.error('检查待处理匹配失败:', e);
   }
 }

@@ -1,3 +1,4 @@
+import re
 from .main import MySQL
 
 
@@ -392,65 +393,262 @@ class Both_find_and_lost(MySQL):
             if conn:
                 conn.close()
 
-    # ==================== 自动匹配（预留接口） ====================
+    # ==================== 自动匹配 ====================
 
-    def try_match_lost_found(self, lost_id):
+    SIMILARITY_THRESHOLD = 0.12  # 匹配相似度阈值，高于此分视为潜在匹配
+    MAX_MATCHES = 10  # 最多返回的匹配数量
+
+    # --- 文本相似度计算 ---
+
+    @staticmethod
+    def _char_bigrams(text):
+        """提取中文文本的字符级 bigram 集合"""
+        if not text:
+            return set()
+        cleaned = re.sub(r'[^一-鿿\w]', '', str(text))
+        if len(cleaned) < 2:
+            return {cleaned} if cleaned else set()
+        return {cleaned[i:i + 2] for i in range(len(cleaned) - 1)}
+
+    @staticmethod
+    def _text_similarity(text1, text2):
+        """计算两段文本的 Jaccard 相似度（基于字符 bigram）"""
+        if not text1 or not text2:
+            return 0.0
+        b1 = Both_find_and_lost._char_bigrams(text1)
+        b2 = Both_find_and_lost._char_bigrams(text2)
+        if not b1 or not b2:
+            return 0.0
+        intersection = b1 & b2
+        union = b1 | b2
+        return len(intersection) / len(union) if union else 0.0
+
+    @staticmethod
+    def _parse_structured_desc(description):
+        """从结构化描述中提取字段字典（支持【字段名】值 格式）"""
+        fields = {}
+        if not description:
+            return fields
+        pattern = re.compile(r'【(.+?)】\s*(.+?)(?=；|;|，|。|$)', re.DOTALL)
+        for match in pattern.finditer(str(description)):
+            key = match.group(1).strip()
+            value = match.group(2).strip()
+            if value and value != 'null':
+                fields[key] = value
+        return fields
+
+    @staticmethod
+    def _field_match_score(fields1, fields2):
+        """计算两个结构化字段字典的匹配得分 (0~1)"""
+        if not fields1 or not fields2:
+            return 0.0
+        weights = {
+            '类别': 0.25, '颜色': 0.20, '品牌/标识': 0.20,
+            '材质': 0.15, '特征': 0.10, '尺寸': 0.05, '成色': 0.05,
+        }
+        total_weight = 0.0
+        score = 0.0
+        for key, weight in weights.items():
+            v1 = fields1.get(key, '')
+            v2 = fields2.get(key, '')
+            total_weight += weight
+            if v1 and v2:
+                sim = Both_find_and_lost._text_similarity(v1, v2)
+                score += sim * weight
+        # 归一化
+        return score / total_weight if total_weight > 0 else 0.0
+
+    @staticmethod
+    def _calculate_match_score(source_desc, target_desc):
+        """综合计算两条描述的匹配得分 (0~1)
+
+        结合结构化字段匹配和全文 bigram 相似度。
         """
-        【预留接口】当失主发布新 lost_item 后调用，尝试匹配已有的 found_item。
+        # 结构化字段匹配
+        src_fields = Both_find_and_lost._parse_structured_desc(source_desc)
+        tgt_fields = Both_find_and_lost._parse_structured_desc(target_desc)
+        field_score = Both_find_and_lost._field_match_score(src_fields, tgt_fields)
 
-        将来实现思路：
-        1. 查询 lost_item 的 last_seen_time、last_seen_location、description。
-        2. 在 found_item 中查找状态为 'pending' 且满足以下相似条件者：
-           - found_time 在 last_seen_time 之后（合理窗口内）
-           - found_location 与 last_seen_location 在同一校区或相近区域
-           - description 通过关键词/文本相似度匹配（TF-IDF / embedding）
-        3. 对匹配度高于阈值的 found_item，自动执行：
-           - 通知失主："可能有你的物品，点击查看并发起认领"
-           - 通知发现者："有人可能丢了这件物品"
-        4. 若匹配度极高（同一物品几乎可以确定），可选自动创建 claim_request。
+        # 全文 bigram 相似度
+        text_score = Both_find_and_lost._text_similarity(source_desc, target_desc)
 
-        参数:
-            lost_id: 新发布的 lost_item ID
-        返回:
-            暂无（返回空列表，供将来返回匹配结果）
-        """
-        # TODO: 实现匹配算法
-        # conn = self.connect()
-        # try:
-        #     with conn.cursor() as cur:
-        #         cur.execute("SELECT * FROM lost_item WHERE lost_id = %s", (lost_id,))
-        #         lost = cur.fetchone()
-        #         if not lost:
-        #             return []
-        #         # 匹配逻辑...
-        # finally:
-        #     if conn:
-        #         conn.close()
-        print(f"[预留] try_match_lost_found({lost_id}) 暂未实现匹配算法")
-        return []
+        # 如果两边都是结构化描述，偏重字段匹配；否则偏重文本相似度
+        if src_fields and tgt_fields:
+            return field_score * 0.7 + text_score * 0.3
+        else:
+            return field_score * 0.3 + text_score * 0.7
+
+    # --- 匹配主流程 ---
 
     def try_match_found_lost(self, found_id):
-        """
-        【预留接口】当发现者发布新 found_item 后调用，尝试匹配已有的 lost_item。
+        """当发现者发布新 found_item 后调用，在 lost_item 库中查找可能匹配的失物。
 
-        将来实现思路：
-        1. 查询 found_item 的 found_time、found_location、description。
-        2. 在 lost_item 中查找状态为 'searching' 且满足条件者：
-           - last_seen_time 在 found_time 之前（合理窗口内）
-           - last_seen_location 与 found_location 相近
-           - description 文本相似度高
-        3. 对匹配上的 lost_item：
-           - 通知失主："有捡到物品可能属于你，去看看吧"
-           - 通知发现者："物品可能是某人丢失的，建议关注相关寻物启事"
-
-        参数:
-            found_id: 新发布的 found_item ID
-        返回:
-            暂无（返回空列表，供将来返回匹配结果）
+        返回: [{lost_id, owner_uid, owner_name, last_seen_time, last_seen_location,
+                description, campus, score, match_reason}, ...]
         """
-        # TODO: 实现匹配算法
-        print(f"[预留] try_match_found_lost({found_id}) 暂未实现匹配算法")
-        return []
+        conn = None
+        try:
+            conn = self.connect()
+            with conn.cursor() as cur:
+                # 查询新发布的 found_item
+                cur.execute(
+                    "SELECT fi.found_id, fi.finder_uid, fi.found_time, fi.found_location, "
+                    "fi.description, u.campus "
+                    "FROM found_item fi "
+                    "JOIN user u ON fi.finder_uid = u.uid "
+                    "WHERE fi.found_id = %s",
+                    (found_id,)
+                )
+                found_row = cur.fetchone()
+                if not found_row:
+                    return []
+                found_id_val, finder_uid, found_time, found_location, found_desc, campus = found_row
+
+                # 查找同校区、状态为 searching 的 lost_item
+                cur.execute(
+                    "SELECT li.lost_id, li.owner_uid, li.last_seen_time, li.last_seen_location, "
+                    "li.description, u.username, u.campus "
+                    "FROM lost_item li "
+                    "JOIN user u ON li.owner_uid = u.uid "
+                    "WHERE li.status = 'searching' AND u.campus = %s AND li.owner_uid != %s "
+                    "AND li.last_seen_time <= %s "
+                    "ORDER BY li.create_time DESC "
+                    "LIMIT 100",
+                    (campus, finder_uid, found_time or '1970-01-01')
+                )
+                candidates = cur.fetchall()
+
+                matches = []
+                for row in candidates:
+                    lost_id_val, owner_uid, last_time, last_loc, lost_desc, owner_name, lost_campus = row
+                    score = self._calculate_match_score(found_desc, lost_desc)
+
+                    if score >= self.SIMILARITY_THRESHOLD:
+                        # 构建匹配理由
+                        reason = self._build_match_reason(found_desc, lost_desc, score)
+                        matches.append({
+                            "lost_id": lost_id_val,
+                            "owner_uid": owner_uid,
+                            "owner_name": owner_name,
+                            "last_seen_time": str(last_time) if last_time else None,
+                            "last_seen_location": last_loc,
+                            "description": lost_desc,
+                            "campus": lost_campus,
+                            "score": round(score, 4),
+                            "match_reason": reason,
+                        })
+
+                matches.sort(key=lambda x: x["score"], reverse=True)
+                result = matches[:self.MAX_MATCHES]
+                if result:
+                    print(f"found_id={found_id} 匹配到 {len(result)} 个 lost_item: "
+                          f"{[m['lost_id'] for m in result]}")
+                return result
+        except Exception as e:
+            print(f"try_match_found_lost 失败: {e}")
+            raise
+        finally:
+            if conn:
+                conn.close()
+
+    def try_match_lost_found(self, lost_id):
+        """当失主发布新 lost_item 后调用，在 found_item 库中查找可能匹配的招领物品。
+
+        返回: [{found_id, finder_uid, finder_name, found_time, found_location,
+                description, campus, score, match_reason}, ...]
+        """
+        conn = None
+        try:
+            conn = self.connect()
+            with conn.cursor() as cur:
+                # 查询新发布的 lost_item
+                cur.execute(
+                    "SELECT li.lost_id, li.owner_uid, li.last_seen_time, li.last_seen_location, "
+                    "li.description, u.campus "
+                    "FROM lost_item li "
+                    "JOIN user u ON li.owner_uid = u.uid "
+                    "WHERE li.lost_id = %s",
+                    (lost_id,)
+                )
+                lost_row = cur.fetchone()
+                if not lost_row:
+                    return []
+                lost_id_val, owner_uid, last_time, last_loc, lost_desc, campus = lost_row
+
+                # 查找同校区、状态为 pending、时间在 last_seen_time 之后的 found_item
+                cur.execute(
+                    "SELECT fi.found_id, fi.finder_uid, fi.found_time, fi.found_location, "
+                    "fi.description, u.username, u.campus "
+                    "FROM found_item fi "
+                    "JOIN user u ON fi.finder_uid = u.uid "
+                    "WHERE fi.status = 'pending' AND u.campus = %s AND fi.finder_uid != %s "
+                    "AND fi.found_time >= %s "
+                    "ORDER BY fi.create_time DESC "
+                    "LIMIT 100",
+                    (campus, owner_uid, last_time or '1970-01-01')
+                )
+                candidates = cur.fetchall()
+
+                matches = []
+                for row in candidates:
+                    fid, finder_uid, found_time, found_location, found_desc, finder_name, f_campus = row
+                    score = self._calculate_match_score(lost_desc, found_desc)
+
+                    if score >= self.SIMILARITY_THRESHOLD:
+                        reason = self._build_match_reason(lost_desc, found_desc, score)
+                        matches.append({
+                            "found_id": fid,
+                            "finder_uid": finder_uid,
+                            "finder_name": finder_name,
+                            "found_time": str(found_time) if found_time else None,
+                            "found_location": found_location,
+                            "description": found_desc,
+                            "campus": f_campus,
+                            "score": round(score, 4),
+                            "match_reason": reason,
+                        })
+
+                matches.sort(key=lambda x: x["score"], reverse=True)
+                result = matches[:self.MAX_MATCHES]
+                if result:
+                    print(f"lost_id={lost_id} 匹配到 {len(result)} 个 found_item: "
+                          f"{[m['found_id'] for m in result]}")
+                return result
+        except Exception as e:
+            print(f"try_match_lost_found 失败: {e}")
+            raise
+        finally:
+            if conn:
+                conn.close()
+
+    @staticmethod
+    def _build_match_reason(desc1, desc2, score):
+        """根据描述中的共同关键词构建可读的匹配理由"""
+        fields1 = Both_find_and_lost._parse_structured_desc(desc1)
+        fields2 = Both_find_and_lost._parse_structured_desc(desc2)
+
+        matched = []
+        for key in ('类别', '颜色', '品牌/标识', '材质'):
+            v1 = fields1.get(key, '')
+            v2 = fields2.get(key, '')
+            if v1 and v2 and v1 == v2:
+                matched.append(f"{key}相同({v1})")
+            elif v1 and v2:
+                sim = Both_find_and_lost._text_similarity(v1, v2)
+                if sim > 0.3:
+                    matched.append(f"{key}相似")
+
+        if score >= 0.6:
+            level = "高度相似"
+        elif score >= 0.3:
+            level = "较相似"
+        elif score >= 0.12:
+            level = "可能匹配"
+        else:
+            level = "低匹配"
+
+        detail = "、".join(matched[:3]) if matched else "描述有交集"
+        return f"{level}（{detail}）"
 
     # ==================== 旧接口兼容 ====================
 

@@ -42,11 +42,18 @@ def upload():
 
         try:
             # 使用 Lost_SQL 实例发布寻物启事
-            lost_db.report_lost_item(
+            lost_id = lost_db.report_lost_item(
                 session.get("uid"), last_seen_dt, last_seen_location, description, images
             )
+            # 自动匹配发现者失物库
+            matches = cross_db.try_match_lost_found(lost_id)
+            session['match_results'] = {
+                'source_type': 'lost',
+                'source_id': lost_id,
+                'matches': matches,
+            }
             flash('寻物启事发布成功', 'success')
-            return redirect(url_for('lost.upload'))
+            return redirect(url_for('home'))
         except Exception as e:
             flash(f'发布失败: {e}', 'error')
             return render_template('lost_upload.html')

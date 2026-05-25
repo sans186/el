@@ -10,10 +10,12 @@ from src.tools.ai_tool import AITool
 from src.tools.user_tool import User_tool
 from SQL.Find_SQL import Find_SQL
 from SQL.Feedback_SQL import Feedback_SQL
+from SQL.Both_find_and_lost import Both_find_and_lost
 
 home_bp = Blueprint("home", __name__)
 home_tool = HomeTool()
 find_db = Find_SQL()
+cross_db = Both_find_and_lost()
 
 
 def required_login(func):
@@ -266,15 +268,135 @@ def publish_found():
         # 3. 写入数据库
         find_db.report_found_item(uid, found_time, location, description, find_id)
 
+        # 4. 自动匹配失主发布的失物库
+        matches = cross_db.try_match_found_lost(find_id)
+
         return jsonify({
             "success": True,
             "found_id": find_id,
-            "message": "发布成功"
+            "message": "发布成功",
+            "matches": matches,
+            "match_count": len(matches),
         })
 
     except Exception as e:
         print(f"发布失物失败: {e}")
         return jsonify({"success": False, "message": f"发布失败: {str(e)}"}), 500
+
+
+@home_bp.route("/match-decision", methods=["POST"])
+@required_login
+def match_decision():
+    """发布者对待匹配结果的确认/拒绝
+
+    POST /api/home/match-decision
+    Content-Type: application/json
+
+    请求体 JSON:
+    {
+        "action": "confirm",       // "confirm" 确认匹配 或 "reject" 不是同一物品
+        "source_type": "found",    // "found" 发现者发布 或 "lost" 失主发布
+        "source_id": 5,            // 刚发布的物品 ID（found_id 或 lost_id）
+        "match_id": 3              // 匹配到的物品 ID（lost_id 或 found_id）
+    }
+
+    当 action="confirm" 时，自动创建 claim_request 连接双方。
+    当 action="reject" 时，仅记录，物品已入库。
+
+    返回:
+    {
+        "success": true,
+        "claim_request_id": 1,     // 仅 confirm 时返回
+        "message": "已关联成功"
+    }
+    """
+    uid = session.get("uid")
+    data = request.get_json(silent=True)
+
+    if not data:
+        return jsonify({"success": False, "message": "请提供操作数据"}), 400
+
+    action = (data.get("action") or "").strip()
+    source_type = (data.get("source_type") or "").strip()
+    source_id = data.get("source_id")
+    match_id = data.get("match_id")
+
+    if not all([action, source_type, source_id, match_id]):
+        return jsonify({"success": False, "message": "参数不完整"}), 400
+
+    if action not in ("confirm", "reject"):
+        return jsonify({"success": False, "message": "action 必须为 confirm 或 reject"}), 400
+
+    if source_type not in ("found", "lost"):
+        return jsonify({"success": False, "message": "source_type 必须为 found 或 lost"}), 400
+
+    if action == "reject":
+        print(f"用户 {uid} 拒绝了匹配: source_type={source_type} "
+              f"source_id={source_id} match_id={match_id}")
+        return jsonify({
+            "success": True,
+            "message": "已确认不匹配，物品已正常入库",
+        })
+
+    # action == "confirm": 创建 claim_request 关联双方
+    try:
+        if source_type == "found":
+            # 发现者确认匹配 → owner_uid 来自 lost_item, found_id = source_id
+            lost_id = match_id
+            found_id = source_id
+            # 查找 lost_item 的 owner_uid
+            conn = cross_db.connect()
+            try:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        "SELECT owner_uid FROM lost_item WHERE lost_id = %s",
+                        (lost_id,)
+                    )
+                    row = cur.fetchone()
+                    if not row:
+                        return jsonify({"success": False, "message": f"失物记录 {lost_id} 不存在"}), 404
+                    owner_uid = row[0]
+            finally:
+                conn.close()
+
+            request_id = cross_db.create_claim_request(owner_uid, found_id, lost_id)
+
+        else:  # source_type == "lost"
+            # 失主确认匹配 → found_id = match_id, owner_uid = uid, lost_id = source_id
+            found_id = match_id
+            lost_id = source_id
+            request_id = cross_db.create_claim_request(uid, found_id, lost_id)
+
+        return jsonify({
+            "success": True,
+            "claim_request_id": request_id,
+            "message": "匹配确认成功，已发起认领请求，等待对方确认",
+        })
+
+    except ValueError as e:
+        return jsonify({"success": False, "message": str(e)}), 400
+    except Exception as e:
+        print(f"匹配确认失败: {e}")
+        return jsonify({"success": False, "message": f"操作失败: {str(e)}"}), 500
+
+
+@home_bp.route("/pending-matches")
+def pending_matches():
+    """获取当前会话中待处理的匹配结果（传统表单流程使用）
+
+    失主/发现者通过传统表单发布物品后，匹配结果暂存 session，
+    前端加载首页时调用此接口获取并清除。
+    """
+    match_results = session.pop('match_results', None)
+    if match_results and match_results.get('matches'):
+        return jsonify({
+            "success": True,
+            "source_type": match_results['source_type'],
+            "source_id": match_results['source_id'],
+            "matches": match_results['matches'],
+            "match_count": len(match_results['matches']),
+        })
+    return jsonify({"success": True, "matches": [], "match_count": 0})
 
 
 # ==================== 用户反馈 ====================
