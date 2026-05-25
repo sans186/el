@@ -12,6 +12,12 @@ lost_db = Lost_SQL()
 cross_db = Both_find_and_lost()
 
 
+@lost_bp.route("/page")
+def lost_page():
+    """失物招领页面"""
+    return render_template('lost.html', active_tab='lost', default_route='lost')
+
+
 def required_login(func):
     def wrapper(*args, **kwargs):
         if session.get("login") and session.get("uid"):

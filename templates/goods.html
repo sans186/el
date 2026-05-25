@@ -1,0 +1,44 @@
+{% extends "layouts/base.html" %}
+{% block title %}二手市场 — 404 Has Found{% endblock %}
+
+{% block content %}
+
+<!-- Secondhand Market View -->
+<section class="screen active" id="screen-market">
+  <div class="view-header">
+    <button type="button" class="btn-back" onclick="location.href='{{ url_for('index') }}'">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="15 18 9 12 15 6"/></svg>
+      <span>返回</span>
+    </button>
+    <h1 class="view-title">二手市场</h1>
+  </div>
+  <div class="search-box" style="margin:0 0 16px">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+    <input type="text" class="search-input" placeholder="搜索二手物品..." id="marketSearch">
+  </div>
+  <div class="chip-scroll" id="marketChips">
+    <button class="chip active" data-filter="all">全部</button>
+    <button class="chip" data-filter="digital">数码</button>
+    <button class="chip" data-filter="book">书籍</button>
+    <button class="chip" data-filter="daily">生活</button>
+    <button class="chip" data-filter="cloth">服饰</button>
+    <button class="chip" data-filter="sport">运动</button>
+  </div>
+  <div class="market-grid" id="marketGrid"></div>
+  <div class="section-bottom-spacer"></div>
+</section>
+
+<!-- Detail View -->
+<section class="screen" id="screen-detail">
+  <div class="view-header">
+    <button type="button" class="btn-back" onclick="Router.navigate('market')">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="15 18 9 12 15 6"/></svg>
+      <span>返回</span>
+    </button>
+    <h1 class="view-title">物品详情</h1>
+  </div>
+  <div class="detail-content" id="detailContent"></div>
+  <div class="section-bottom-spacer"></div>
+</section>
+
+{% endblock %}

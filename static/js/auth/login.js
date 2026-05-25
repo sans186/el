@@ -2,7 +2,13 @@
    404 Has Found — Login Page Logic
    ======================================== */
 
-// ─── Shared submit logic ─────────────────────────
+// ─── Mobile Login Handler (SPA inline form) ──────
+function mHandleLogin() {
+  const phone = document.getElementById('mLoginId')?.value.trim();
+  const pwd = document.getElementById('mLoginPwd')?.value.trim();
+  doLogin(phone, pwd);
+}
+
 function doLogin(phone, pwd) {
   if (!phone) { showToast('请输入手机号'); return; }
   if (!/^1[3-9]\d{9}$/.test(phone)) { showToast('手机号格式错误（应为11位）'); return; }
@@ -16,9 +22,18 @@ function doLogin(phone, pwd) {
   fetch('/auth/login', { method: 'POST', body: formData })
     .then(response => {
       if (response.redirected) {
-        triggerMeteorTransition(response.url);
+        window.location.href = response.url;
       } else {
-        window.location.reload();
+        return response.text().then(html => {
+          const parser = new DOMParser();
+          const doc = parser.parseFromString(html, 'text/html');
+          const flashEl = doc.querySelector('.flash-message, .alert');
+          if (flashEl) {
+            showToast(flashEl.textContent.trim(), 'error');
+          } else {
+            showToast('登录失败，请检查手机号和密码', 'error');
+          }
+        });
       }
     })
     .catch(error => {
@@ -26,22 +41,3 @@ function doLogin(phone, pwd) {
       showToast('网络错误，请重试');
     });
 }
-
-// ─── Mobile Login Handler (SPA inline form) ──────
-function mHandleLogin() {
-  const phone = document.getElementById('mLoginId')?.value.trim();
-  const pwd = document.getElementById('mLoginPwd')?.value.trim();
-  doLogin(phone, pwd);
-}
-
-// ─── Standalone form interceptor ─────────────────
-document.addEventListener('DOMContentLoaded', function () {
-  const form = document.querySelector('form[action*="auth/login"]');
-  if (!form) return;
-  form.addEventListener('submit', function (e) {
-    e.preventDefault();
-    const phone = form.querySelector('input[name="phone_number"]')?.value.trim();
-    const pwd = form.querySelector('input[name="password"]')?.value.trim();
-    doLogin(phone, pwd);
-  });
-});

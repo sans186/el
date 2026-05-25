@@ -63,22 +63,18 @@ def register_blueprint(app):
 def index():
     """首页路由 - 根据登录状态显示不同页面"""
     if session.get('login'):
-        # 已登录，显示 SPA 主页面
-        return render_template('index.html')
+        return render_template('home.html', active_tab='home', default_route='home')
     else:
-        # 未登录，显示入口页面
         return render_template('entry.html')
 
 
 @app.route('/home')
 def home():
-    """主页路由 - SPA 应用主页面（需要登录）"""
+    """主页路由 - 首页（需要登录）"""
     from flask import session, redirect, url_for
     if session.get('login'):
-        # 已登录，显示 SPA 主页面
-        return render_template('index.html')
+        return render_template('home.html', active_tab='home', default_route='home')
     else:
-        # 未登录，重定向到入口页面
         return redirect(url_for('index'))
 
 
