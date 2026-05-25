@@ -6,7 +6,32 @@
       "Bash(docker --version)",
       "Bash(docker run *)",
       "Bash(curl *)",
-      "Bash(python3 *)"
+      "Bash(python3 *)",
+      "Bash(start *)",
+      "Bash(net start *)",
+      "Bash(sc query *)",
+      "Bash(findstr /i \"mysql\")",
+      "Bash(where mysqld *)",
+      "Read(//c/Program Files/MySQL/**)",
+      "Read(//c/Program Files \\(x86\\)/**)",
+      "Read(//c/xampp/**)",
+      "Bash(findstr /i \"sql\")",
+      "Bash(\"C:/Program Files/MySQL/MySQL Server 8.4/bin/mysqld.exe\" --install MySQL84)",
+      "Bash(\"C:/Program Files/MySQL/MySQL Server 8.4/bin/mysqld.exe\" --console)",
+      "Bash(C:/Program Files/MySQL/MySQL Server 8.4/bin/mysqld.exe *)",
+      "Bash(mkdir -p \"C:/Users/黄宇杰/mysql_data\")",
+      "Bash(\"C:/Program Files/MySQL/MySQL Server 8.4/bin/mysqld.exe\" --initialize-insecure --datadir=\"C:/Users/黄宇杰/mysql_data\" --console)",
+      "Bash(\"C:/Program Files/MySQL/MySQL Server 8.4/bin/mysql.exe\" -u root --socket=\"C:/Users/黄宇杰/mysql_data/mysql.sock\" -e \"SELECT 1\")",
+      "Bash(\"C:/Program Files/MySQL/MySQL Server 8.4/bin/mysql.exe\" -u root -h 127.0.0.1 -P 3306 -e \"SELECT 1\")",
+      "Bash(mkdir -p \"C:/jfoot_mysql/data\")",
+      "Bash(mkdir -p \"C:/jfoot_mysql/tmp\")",
+      "Bash(rm -rf \"C:/jfoot_mysql/data\")",
+      "Bash(\"C:/Program Files/MySQL/MySQL Server 8.4/bin/mysqld.exe\" --initialize-insecure --datadir=\"C:/jfoot_mysql/data\" --console)",
+      "Bash(\"C:/Program Files/MySQL/MySQL Server 8.4/bin/mysql.exe\" -u root -h 127.0.0.1 -P 3306 -e \"SELECT 1 AS test\")",
+      "Bash(\"C:/Program Files/MySQL/MySQL Server 8.4/bin/mysql.exe\" -u root -h 127.0.0.1 -P 3306 -e \"CREATE DATABASE IF NOT EXISTS ourproject CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci\")",
+      "Bash(pkill -f \"python src/app.py\")",
+      "Bash(pkill -f \"python.*app.py\")",
+      "Bash(C:/Program Files/MySQL/MySQL Server 8.4/bin/mysql.exe *)"
     ]
   }
 }

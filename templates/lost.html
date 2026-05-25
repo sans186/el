@@ -1,0 +1,62 @@
+{% extends "layouts/base.html" %}
+{% block title %}失物招领 — 404 Has Found{% endblock %}
+
+{% block content %}
+
+<!-- Lost List View (Split: 招领 + 寻物) -->
+<section class="screen active" id="screen-lost">
+  <div class="view-header">
+    <button type="button" class="btn-back" onclick="location.href='{{ url_for('index') }}'">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="15 18 9 12 15 6"/></svg>
+      <span>返回</span>
+    </button>
+    <h1 class="view-title">失物招领</h1>
+    <button class="icon-btn" id="lostMapToggle" aria-label="地图视图">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+    </button>
+  </div>
+
+  <!-- Tabs: 招领 / 寻物 -->
+  <div class="lost-tabs" id="lostTabs">
+    <button class="lost-tab active" data-lost-tab="found">🌸 招领启事</button>
+    <button class="lost-tab" data-lost-tab="seeking">🔍 寻物启事</button>
+  </div>
+
+  <!-- Filter chips -->
+  <div class="chip-scroll" id="lostChips">
+    <button class="chip active" data-filter="all">全部</button>
+    <button class="chip" data-filter="card">证件</button>
+    <button class="chip" data-filter="digital">数码</button>
+    <button class="chip" data-filter="daily">生活</button>
+    <button class="chip" data-filter="book">书籍</button>
+    <button class="chip" data-filter="other">其他</button>
+  </div>
+  <!-- Status filter -->
+  <div class="chip-scroll" style="margin-top:8px" id="lostStatusChips">
+    <button class="chip-sm active" data-status="all">全部状态</button>
+    <button class="chip-sm" data-status="原地">原地</button>
+    <button class="chip-sm" data-status="已移交">已移交</button>
+    <button class="chip-sm" data-status="已领取">已领取</button>
+  </div>
+  <div class="feed-list" id="lostFeedList" style="margin-top:16px"></div>
+  <div class="empty-state" id="lostEmpty" style="display:none">
+    <svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+    <p>没有找到匹配的物品</p>
+  </div>
+  <div class="section-bottom-spacer"></div>
+</section>
+
+<!-- Detail View -->
+<section class="screen" id="screen-detail">
+  <div class="view-header">
+    <button type="button" class="btn-back" onclick="Router.navigate('lost')">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="15 18 9 12 15 6"/></svg>
+      <span>返回</span>
+    </button>
+    <h1 class="view-title">物品详情</h1>
+  </div>
+  <div class="detail-content" id="detailContent"></div>
+  <div class="section-bottom-spacer"></div>
+</section>
+
+{% endblock %}

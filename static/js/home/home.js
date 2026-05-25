@@ -872,12 +872,12 @@ function bindHomeEvents() {
     });
   }
 
-  // Home search -> navigate to lost
+  // Home search -> navigate to lost page
   const homeSearch = document.getElementById('homeSearch');
   if (homeSearch) {
     homeSearch.addEventListener('keydown', e => {
       if (e.key === 'Enter') {
-        Router.navigate('lost');
+        location.href = '/lost/page';
         const q = e.target.value.toLowerCase();
         if (q) {
           setTimeout(() => {

@@ -1,3 +1,10 @@
+from flask import render_template
 from flask.blueprints import Blueprint
 
-user_bp=Blueprint("user",__name__)
+user_bp = Blueprint("user", __name__)
+
+
+@user_bp.route("/page")
+def user_page():
+    """个人中心页面"""
+    return render_template('user.html', active_tab='user', default_route='profile')

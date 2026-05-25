@@ -114,7 +114,8 @@ const Router = {
     this.handleHash();
   },
   handleHash() {
-    const hash = window.location.hash.slice(1) || 'home';
+    const defaultRoute = document.body.dataset.defaultRoute || 'home';
+    const hash = window.location.hash.slice(1) || defaultRoute;
     this.navigate(hash);
   },
   navigate(route) {
@@ -209,10 +210,15 @@ function showToast(msg) {
 
 // ─── Event Bindings ───────────────────────────────
 function bindEvents() {
-  // Route links
+  // Route links — only intercept hash-based intra-page navigation
   document.addEventListener('click', e => {
     const routeEl = e.target.closest('[data-route]');
     if (routeEl) {
+      // If it's an <a> link to another page (non-hash href), let browser navigate
+      const href = routeEl.getAttribute('href');
+      if (routeEl.tagName === 'A' && href && !href.startsWith('#')) {
+        return;
+      }
       e.preventDefault();
       Router.navigate(routeEl.dataset.route);
     }
