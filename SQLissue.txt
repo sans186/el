@@ -1,0 +1,154 @@
+# 任务：将 Flask 项目的数据库访问层从 pymysql 直连迁移至远程 API 网关
+
+## 1. 背景
+- 项目本地目录：C:\Users\29488\PycharmProjects\jfoot\SQL\
+- 原数据库访问：通过 pymysql 直连阿里云 MySQL（公网 IP 47.101.196.26:3306）
+- 现已部署 API 网关：http://47.101.196.26:5000
+  - 查询接口：POST /api/query
+    请求体 JSON：{"sql": "...", "params": [...]}
+    成功响应：{"success": true, "data": [{"col": val}, ...], "row_count": n}
+  - 写操作接口：POST /api/execute
+    请求体 JSON：{"sql": "...", "params": [...]}
+    成功响应：{"success": true, "row_count": n, "lastrowid": id}
+  - 请求头需要携带：X-API-Key: my_api_key_001
+- 目标：新增一个 `remote_mysql.py` 模块，替换现有的 `main.py` 中的 `MySQL` 基类，使所有业务子类（`Account_SQL`, `User_SQL`, `Find_SQL`, `Lost_SQL`, `Goods_SQL`, `Both_find_and_lost`, `Feedback_SQL`）无任何代码改动即可工作。
+
+## 2. 现有代码架构
+- 所有业务类继承自 `SQL.main.MySQL`，它们使用如下模式：
+```python
+from .main import MySQL
+
+class SomeSQL(MySQL):
+    def some_method(self):
+        conn = self.connect()          # 从连接池获取连接
+        try:
+            with conn.cursor() as cur:
+                cur.execute("SELECT ...", (param,))
+                row = cur.fetchone()   # 返回元组，支持 row[0] 或 row['col']？
+                rows = cur.fetchall()
+                rid = cur.lastrowid
+                rc = cur.rowcount
+            conn.commit()
+        except:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
+部分方法使用 self.txn() 上下文管理器：
+
+python
+with self.txn() as conn:
+    with conn.cursor() as cur:
+        cur.execute(...)
+        return cur.lastrowid
+基类 main.MySQL 还提供了：
+
+_change_user_stat(uid, field, delta, conn=None)：直接执行 UPDATE 更新统计字段
+
+_increment_user_stat(uid, field, conn=None)
+
+create_table(), delete_table() → 本次迁移后可置为抛出 NotImplementedError
+
+pool_status(), close_pool() → 可置为空实现
+
+配置文件 SQL_config.py 中已添加：
+
+python
+API_CONFIG = {
+    'url': 'http://47.101.196.26:5000',
+    'key': 'my_api_key_001'
+}
+3. 你的任务
+在 SQL/ 目录下创建 remote_mysql.py，实现一个名为 MySQL 的类，使其接口与 main.MySQL 完全兼容。然后说明如何修改 SQL/__init__.py 或 main.py 使项目使用新的 remote_mysql.MySQL。
+
+3.1 必须实现的类及方法
+类：MySQL
+__init__(self): 读取 SQL_config.API_CONFIG 并存储 API 的 URL 和 Key
+
+connect(self) → 返回一个 Connection 实例
+
+txn(self) → 上下文管理器，进入时返回 Connection 实例，退出时自动调用 conn.commit()（无异常）或 conn.rollback()（有异常），最后关闭连接
+
+_change_user_stat(self, uid, field, delta, conn=None): 直接通过 API 执行 UPDATE 语句，conn 参数在 API 模式下可忽略
+
+_increment_user_stat(self, uid, field, conn=None): 调用 _change_user_stat 传入 delta=1
+
+create_table(self), delete_table(self) → 抛出 NotImplementedError，提示手动操作
+
+pool_status(self) → 返回 {"size": 0, "idle": 0}
+
+close_pool(self) → pass
+
+类：Connection
+模拟 pymysql 的 Connection 对象，需要支持上下文管理器（with）：
+
+__init__(self, api_executor): 接收一个用于执行 HTTP 请求的可调用对象
+
+cursor(self) → 返回 Cursor 实例
+
+commit(self), rollback(self), close(self) → 均为空操作
+
+__enter__, __exit__
+
+类：Cursor
+模拟 pymysql 的 Cursor，需要支持上下文管理器（with）：
+
+__init__(self, api_executor)
+
+execute(self, sql, args=None):
+
+判断 SQL 类型（以 SELECT 开头则调用 /api/query，否则调用 /api/execute）
+
+将 params 数组作为 params 字段发送
+
+将返回的 data 暂存到内部列表 self._data（用于 fetch）
+
+设置 self.rowcount 和 self.lastrowid
+
+返回 self.rowcount
+
+fetchone(self) → 返回 self._data.pop(0)，如果无数据返回 None。注意返回的行必须支持整数索引和键名访问（因为原代码有的用 row[0]，有的用 row['col']）
+
+fetchall(self) → 返回 self._data 列表，并清空内部数据
+
+rowcount 属性
+
+lastrowid 属性
+
+__enter__, __exit__
+
+类：Row
+表示结果行，需要同时支持：
+
+整数索引：row[0], row[1]
+
+字符串键：row['uid'], row['username']
+
+get(key, default) 方法（可选但建议实现）
+
+建议提供 keys(), values(), items()
+
+3.2 HTTP 请求细节
+使用 requests 库
+
+请求头：Content-Type: application/json 和 X-API-Key: 值
+
+请求体：{"sql": sql_str, "params": args}
+
+超时时间设为 10 秒
+
+处理网络异常和 API 返回的 success: false
+
+3.3 注意事项
+原代码中有些方法向 _change_user_stat 传入了一个 conn 参数，目的是共享事务。API 模式下无法共享事务，因此可以忽略该参数，直接发起独立请求。
+
+涉及多条写操作的方法（如 confirm_claim_request）原本在同一个事务中，API 模式下会变为多条独立请求，无法保证原子性。先忽略此问题，在代码注释中说明即可。
+
+execute 方法需区分查询和写操作，建议使用 sql.strip().upper().startswith(('SELECT', 'SHOW', 'DESCRIBE', 'EXPLAIN')) 作为判断依据。
+
+4. 期望输出
+完整的 remote_mysql.py 代码，包含所有上述类和必要的导入。
+
+简要说明需要修改 SQL/__init__.py 的哪一行，使得项目使用新的 MySQL 类（例如将 from .main import MySQL 改为 from .remote_mysql import MySQL）。
+
+请生成代码。

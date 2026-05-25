@@ -62,7 +62,7 @@ class ConnectionPool:
             'write_timeout': 30,
             'autocommit': False,
         }
-        self._fill(POOL_MIN)
+        # API 网关模式下跳过预创建，连接在 get() 时按需创建
 
     def _create(self):
         return pymysql.connect(**self._config)
@@ -291,3 +291,10 @@ mysql_db = MySQL()
 
 if __name__ == "__main__":
     mysql_db.create_table()
+
+
+# ============================================================
+# 切换至远程 API 网关模式：
+#   注释掉下面这行即可切回 pymysql 直连模式
+# ============================================================
+from .remote_mysql import MySQL  # noqa: F811, E402 — 覆盖本地 MySQL 类，使所有业务子类透明切换
