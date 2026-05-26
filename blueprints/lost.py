@@ -59,7 +59,7 @@ def upload():
                 'matches': matches,
             }
             flash('寻物启事发布成功', 'success')
-            return redirect(url_for('home'))
+            return redirect(url_for('match.result'))
         except Exception as e:
             flash(f'发布失败: {e}', 'error')
             return render_template('lost_upload.html')

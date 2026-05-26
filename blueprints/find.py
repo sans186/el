@@ -67,7 +67,7 @@ def report_found_item():
                 lng = request.form.get('lng', '')
                 if not lat or not lng:
                     flash('请允许浏览器获取位置后重试，或将物品留在原地', 'warning')
-                    return redirect(url_for('home'))
+                    return redirect(url_for('match.result'))
                 session['nav_item_id'] = find_id
                 session['nav_lat'] = float(lat)
                 session['nav_lng'] = float(lng)
@@ -76,7 +76,7 @@ def report_found_item():
 
             # 默认：放在原地
             flash('发布成功', 'success')
-            return redirect(url_for('home'))
+            return redirect(url_for('match.result'))
 
         except Exception as e:
             flash(f'发布失败: {e},请重试', 'error')

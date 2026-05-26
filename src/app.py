@@ -24,6 +24,16 @@ app.config['GAODE_API_KEY'] = os.environ.get('GAODE_API_KEY', '')
 @app.before_request
 def handle_flash_messages():
     """将 Flask flash 消息转换为 session['_flash'] 格式"""
+
+    # 安全校验：确保 session uid 为合法整数（防止旧 cookie 残留错误数据）
+    uid = session.get("uid")
+    if uid is not None and not isinstance(uid, int):
+        try:
+            session["uid"] = int(uid)
+        except (ValueError, TypeError):
+            # uid 是非法值（如 bcrypt hash），清除登录态
+            session.clear()
+
     # 获取所有 flash 消息（这会清除 Flask 内部的 flash 队列）
     messages = get_flashed_messages(with_categories=True)
     if messages:
@@ -51,6 +61,7 @@ def register_blueprint(app):
     from GaoDe_Map.views import gaode_bp
     from blueprints.feedback import feedback_bp
     from blueprints.chat import chat_bp
+    from blueprints.match import match_bp
 
     app.register_blueprint(auth_bp, url_prefix='/auth')
     app.register_blueprint(user_bp, url_prefix='/user')
@@ -61,6 +72,7 @@ def register_blueprint(app):
     app.register_blueprint(gaode_bp, url_prefix='/gaode')
     app.register_blueprint(feedback_bp, url_prefix='/feedback')
     app.register_blueprint(chat_bp, url_prefix='/chat')
+    app.register_blueprint(match_bp, url_prefix='/match')
 
 
 @app.route('/')

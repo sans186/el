@@ -1,0 +1,513 @@
+{% extends "layouts/base.html" %}
+
+{% block title %}
+{% if source_type == 'lost' %}
+  系统为你找到 {{ match_count }} 条可能匹配的失物 — 404 Has Found
+{% else %}
+  可能找到 {{ match_count }} 条招领信息 — 404 Has Found
+{% endif %}
+{% endblock %}
+
+{% block extra_css %}
+<style>
+/* ---------- Match Result Page ---------- */
+.match-page {
+  padding: 16px 16px 100px;
+  max-width: 480px;
+  margin: 0 auto;
+}
+
+.match-header {
+  text-align: center;
+  margin-bottom: 8px;
+}
+.match-header-icon {
+  font-size: 40px;
+  margin-bottom: 6px;
+}
+.match-header h2 {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--text);
+  margin: 0 0 4px;
+}
+.match-header .sub {
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+/* ---------- Score Badge ---------- */
+.score-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border-radius: 20px;
+  font-size: 12px;
+  font-weight: 700;
+}
+.score-badge.high {
+  background: var(--green-light);
+  color: var(--green);
+}
+.score-badge.mid {
+  background: var(--amber-light);
+  color: var(--amber);
+}
+.score-badge.low {
+  background: #F3F4F6;
+  color: var(--text-muted);
+}
+
+/* ---------- Match Card ---------- */
+.match-card {
+  background: var(--card);
+  border-radius: var(--radius-lg);
+  padding: 20px;
+  margin-bottom: 16px;
+  box-shadow: var(--shadow-sm);
+  border: 1px solid var(--border-light);
+  position: relative;
+  overflow: hidden;
+  animation: cardSlideUp 0.4s ease both;
+}
+.match-card:nth-child(1) { animation-delay: 0.05s; }
+.match-card:nth-child(2) { animation-delay: 0.10s; }
+.match-card:nth-child(3) { animation-delay: 0.15s; }
+.match-card:nth-child(4) { animation-delay: 0.20s; }
+.match-card:nth-child(5) { animation-delay: 0.25s; }
+
+@keyframes cardSlideUp {
+  from { opacity: 0; transform: translateY(20px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+.match-card.top-match {
+  border-color: var(--primary-400);
+  box-shadow: 0 4px 24px rgba(232,115,74,0.14);
+}
+.match-card.top-match::before {
+  content: "最佳匹配";
+  position: absolute;
+  top: 12px;
+  right: -28px;
+  background: var(--primary);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 600;
+  padding: 2px 32px;
+  transform: rotate(45deg);
+}
+
+.match-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+.match-card-user {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.match-card-avatar {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--primary-light);
+  color: var(--primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 15px;
+  font-weight: 700;
+}
+.match-card-username {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text);
+}
+.match-card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.match-meta-tag {
+  font-size: 11px;
+  padding: 3px 8px;
+  border-radius: 12px;
+  background: var(--bg-warm);
+  color: var(--text-secondary);
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+.match-meta-tag svg {
+  width: 12px;
+  height: 12px;
+}
+
+.match-card-desc {
+  font-size: 14px;
+  color: var(--text);
+  line-height: 1.5;
+  margin-bottom: 10px;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.match-card-reason {
+  font-size: 12px;
+  color: var(--text-muted);
+  margin-bottom: 14px;
+  padding: 6px 10px;
+  background: var(--bg-warm);
+  border-radius: var(--radius-sm);
+}
+
+/* ---------- Action Buttons ---------- */
+.match-card-actions {
+  display: flex;
+  gap: 10px;
+}
+.btn-claim {
+  flex: 1;
+  padding: 10px 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  background: var(--primary);
+  color: #fff;
+  transition: all 0.2s;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.btn-claim:active {
+  background: var(--primary-600);
+  transform: scale(0.97);
+}
+.btn-claim:disabled {
+  background: var(--text-muted);
+  cursor: not-allowed;
+}
+.btn-claim.loading {
+  pointer-events: none;
+  opacity: 0.7;
+}
+
+.btn-notify {
+  flex: 1;
+  padding: 10px 0;
+  border: 1.5px solid var(--primary);
+  border-radius: var(--radius-sm);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  background: transparent;
+  color: var(--primary);
+  transition: all 0.2s;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.btn-notify:active {
+  background: var(--primary-light);
+  transform: scale(0.97);
+}
+.btn-notify:disabled {
+  border-color: var(--text-muted);
+  color: var(--text-muted);
+  cursor: not-allowed;
+}
+
+.btn-skip {
+  padding: 10px 16px;
+  border: none;
+  border-radius: var(--radius-sm);
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  background: var(--bg-warm);
+  color: var(--text-secondary);
+  transition: all 0.2s;
+}
+.btn-skip:active { background: var(--border); }
+
+/* ---------- Empty State ---------- */
+.match-empty {
+  text-align: center;
+  padding: 60px 20px;
+}
+.match-empty-icon {
+  font-size: 56px;
+  margin-bottom: 16px;
+}
+.match-empty h3 {
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--text);
+  margin: 0 0 8px;
+}
+.match-empty p {
+  font-size: 14px;
+  color: var(--text-secondary);
+  margin: 0 0 8px;
+}
+.match-empty .muted {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+/* ---------- Spinner ---------- */
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+.spinner {
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  border: 2px solid rgba(255,255,255,0.3);
+  border-top-color: #fff;
+  border-radius: 50%;
+  animation: spin 0.6s linear infinite;
+}
+
+/* ---------- Swipe Hint ---------- */
+.swipe-hint {
+  text-align: center;
+  font-size: 12px;
+  color: var(--text-muted);
+  margin-bottom: 12px;
+}
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="match-page">
+
+  {% if matches %}
+    <!-- Header -->
+    <div class="match-header">
+      <div class="match-header-icon">{% if source_type == 'lost' %}🔍{% else %}🎉{% endif %}</div>
+      {% if source_type == 'lost' %}
+        <h2>系统为你找到 {{ match_count }} 条可能匹配的失物</h2>
+        <p class="sub">以下是可能属于你的物品，请确认是否是你的失物</p>
+      {% else %}
+        <h2>可能找到 {{ match_count }} 条招领信息</h2>
+        <p class="sub">以下是可能与你发现的物品匹配的失主信息</p>
+      {% endif %}
+    </div>
+
+    <p class="swipe-hint">👇 向下滑动查看所有匹配结果</p>
+
+    <!-- Match Cards -->
+    {% for match in matches %}
+    <div class="match-card {% if loop.first and match.score >= 0.3 %}top-match{% endif %}"
+         data-match-id="{% if source_type == 'lost' %}{{ match.found_id }}{% else %}{{ match.lost_id }}{% endif %}">
+
+      <div class="match-card-header">
+        <div class="match-card-user">
+          <div class="match-card-avatar">
+            {% if source_type == 'lost' %}
+              {{ match.finder_name[0] if match.finder_name else '?' }}
+            {% else %}
+              {{ match.owner_name[0] if match.owner_name else '?' }}
+            {% endif %}
+          </div>
+          <span class="match-card-username">
+            {% if source_type == 'lost' %}
+              {{ match.finder_name }}
+            {% else %}
+              {{ match.owner_name }}
+            {% endif %}
+          </span>
+        </div>
+
+        {% set s = match.score %}
+        {% if s >= 0.5 %}
+          <span class="score-badge high">匹配 {{ (s * 100)|int }}%</span>
+        {% elif s >= 0.2 %}
+          <span class="score-badge mid">匹配 {{ (s * 100)|int }}%</span>
+        {% else %}
+          <span class="score-badge low">匹配 {{ (s * 100)|int }}%</span>
+        {% endif %}
+      </div>
+
+      <div class="match-card-meta">
+        <span class="match-meta-tag">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+          {{ match.campus }}
+        </span>
+        {% if source_type == 'lost' %}
+          <span class="match-meta-tag">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+            {{ match.found_time or '未知' }}
+          </span>
+        {% else %}
+          <span class="match-meta-tag">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+            {{ match.last_seen_time or '未知' }}
+          </span>
+        {% endif %}
+      </div>
+
+      <div class="match-card-desc">{{ match.description }}</div>
+      <div class="match-card-reason">{{ match.match_reason }}</div>
+
+      <div class="match-card-actions">
+        {% if source_type == 'lost' %}
+          <!-- 失主视角：立即认领 -->
+          <button class="btn-claim"
+                  onclick="handleClaim({{ match.found_id }}, this)"
+                  data-found-id="{{ match.found_id }}">
+            立即认领
+          </button>
+          <button class="btn-skip" onclick="skipMatch(this)">不是我的</button>
+        {% else %}
+          <!-- 发现者视角：通知失主 -->
+          <button class="btn-notify"
+                  onclick="handleNotify({{ match.lost_id }}, this)"
+                  data-lost-id="{{ match.lost_id }}">
+            通知失主
+          </button>
+          <button class="btn-skip" onclick="skipMatch(this)">跳过</button>
+        {% endif %}
+      </div>
+    </div>
+    {% endfor %}
+
+  {% else %}
+    <!-- Empty State -->
+    <div class="match-empty">
+      <div class="match-empty-icon">📭</div>
+      <h3>暂未找到匹配物品</h3>
+      <p>我们将持续为你关注</p>
+      <p class="muted">一旦有新的匹配结果，我们会第一时间通知你</p>
+      <a href="{{ url_for('home') }}" class="btn-claim" style="display:inline-flex;width:auto;padding:10px 32px;margin-top:16px;text-decoration:none;">
+        返回首页
+      </a>
+    </div>
+  {% endif %}
+
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+/**
+ * 匹配结果页交互逻辑
+ *
+ * 数据变量说明（来自 Jinja2 模板）：
+ *   source_type: 'lost' | 'found'
+ *   source_id:   当前用户刚发布的物品 ID
+ *   matches:     [ { found_id, finder_uid, finder_name, found_time, found_location,
+ *                    description, campus, score, match_reason }, ... ]  当 source_type == 'lost'
+ *         或     [ { lost_id, owner_uid, owner_name, last_seen_time, last_seen_location,
+ *                    description, campus, score, match_reason }, ... ]   当 source_type == 'found'
+ */
+
+/** 失主发起认领 */
+async function handleClaim(foundId, btn) {
+  if (btn.disabled) return;
+  setBtnLoading(btn, true);
+
+  try {
+    const resp = await fetch('/match/claim/' + foundId, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+    });
+    const data = await resp.json();
+
+    if (data.success) {
+      btn.textContent = '已发起认领';
+      btn.style.background = 'var(--green)';
+      btn.disabled = true;
+      // 禁用同卡片其他按钮
+      const card = btn.closest('.match-card');
+      if (card) {
+        card.querySelectorAll('button').forEach(b => { if (b !== btn) b.disabled = true; });
+        card.style.opacity = '0.7';
+      }
+      showToast('认领请求已发送！等待发现者确认', 'success');
+    } else {
+      showToast(data.message || '操作失败', 'error');
+    }
+  } catch (e) {
+    showToast('网络错误，请重试', 'error');
+  } finally {
+    setBtnLoading(btn, false);
+  }
+}
+
+/** 发现者通知失主（预留接口） */
+async function handleNotify(lostId, btn) {
+  if (btn.disabled) return;
+  setBtnLoading(btn, true);
+
+  try {
+    const resp = await fetch('/match/notify/' + lostId, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+    });
+    const data = await resp.json();
+
+    if (data.success) {
+      btn.textContent = '已通知';
+      btn.style.borderColor = 'var(--green)';
+      btn.style.color = 'var(--green)';
+      btn.disabled = true;
+      const card = btn.closest('.match-card');
+      if (card) {
+        card.querySelectorAll('button').forEach(b => { if (b !== btn) b.disabled = true; });
+        card.style.opacity = '0.7';
+      }
+      showToast(data.message || '已通知', 'success');
+    } else {
+      showToast(data.message || '操作失败', 'error');
+    }
+  } catch (e) {
+    showToast('网络错误，请重试', 'error');
+  } finally {
+    setBtnLoading(btn, false);
+  }
+}
+
+/** 跳过当前匹配卡片 */
+function skipMatch(btn) {
+  const card = btn.closest('.match-card');
+  if (card) {
+    card.style.transition = 'all 0.3s';
+    card.style.opacity = '0';
+    card.style.transform = 'translateX(-40px)';
+    setTimeout(() => card.remove(), 300);
+  }
+}
+
+function setBtnLoading(btn, loading) {
+  if (loading) {
+    btn.dataset.originalText = btn.textContent;
+    btn.innerHTML = '<span class="spinner"></span> 处理中...';
+    btn.disabled = true;
+  } else {
+    btn.textContent = btn.dataset.originalText || btn.textContent;
+    btn.disabled = false;
+  }
+}
+
+function showToast(msg, category) {
+  const toast = document.getElementById('toast');
+  if (!toast) return;
+  toast.textContent = msg;
+  toast.className = 'toast show ' + (category || '');
+  setTimeout(() => { toast.className = 'toast'; }, 2500);
+}
+</script>
+{% endblock %}

@@ -397,6 +397,7 @@ class Both_find_and_lost(MySQL):
 
     SIMILARITY_THRESHOLD = 0.12  # 匹配相似度阈值，高于此分视为潜在匹配
     MAX_MATCHES = 10  # 最多返回的匹配数量
+    USE_AI_MATCHING = False  # 全局开关：是否启用 AI 语义匹配（开启后覆盖规则分数）
 
     # --- 文本相似度计算 ---
 
@@ -459,6 +460,21 @@ class Both_find_and_lost(MySQL):
         return score / total_weight if total_weight > 0 else 0.0
 
     @staticmethod
+    def compare_descriptions_ai(desc1, desc2):
+        """AI 语义匹配占位方法 —— 通过 AITool 比较两条描述，返回 0~1 的相似度分数。
+
+        当前返回 0.0；待 AITool 实现文本语义比较后替换。
+        """
+        try:
+            from src.tools.ai_tool import AITool
+            # TODO: 调用 AITool 的语义比较能力
+            # result = AITool.compare_descriptions(desc1, desc2)
+            # return result.get("similarity", 0.0)
+            return 0.0
+        except ImportError:
+            return 0.0
+
+    @staticmethod
     def _calculate_match_score(source_desc, target_desc):
         """综合计算两条描述的匹配得分 (0~1)
 
@@ -474,9 +490,17 @@ class Both_find_and_lost(MySQL):
 
         # 如果两边都是结构化描述，偏重字段匹配；否则偏重文本相似度
         if src_fields and tgt_fields:
-            return field_score * 0.7 + text_score * 0.3
+            score = field_score * 0.7 + text_score * 0.3
         else:
-            return field_score * 0.3 + text_score * 0.7
+            score = field_score * 0.3 + text_score * 0.7
+
+        # AI 匹配覆盖（如果启用）
+        if Both_find_and_lost.USE_AI_MATCHING:
+            ai_score = Both_find_and_lost.compare_descriptions_ai(source_desc, target_desc)
+            if ai_score > 0:
+                score = ai_score
+
+        return score
 
     # --- 匹配主流程 ---
 
