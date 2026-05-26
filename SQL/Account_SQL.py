@@ -60,10 +60,6 @@ class Account_SQL(MySQL):
             raise
 
     def find_account(self, key, value):
-        """
-        根据字段查找账户，返回 Account 对象或 None。
-        key: 'uid' | 'phone_number'，value: 对应值。
-        """
         if key not in ("phone_number", "uid"):
             raise ValueError("查询字段只能为 'uid' 或 'phone_number'")
         conn = None
@@ -76,7 +72,12 @@ class Account_SQL(MySQL):
                 )
                 row = cur.fetchone()
                 if row:
-                    return Account(row[0], row[1], row[2], row[3])
+                    return Account(
+                        uid=int(row['uid']),
+                        password=row['password'],
+                        phone_number=row['phone_number'],
+                        answer=row['answer']
+                    )
                 return None
         except Exception as e:
             print(f"账号查找失败: {e}")

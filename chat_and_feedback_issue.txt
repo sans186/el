@@ -1,0 +1,275 @@
+你是一个全栈工程师，现在需要为现有 Flask 失物招领平台（移动端 PWA 风格）增加 用户反馈 和 用户聊天 功能。请按照以下要求完整实现，不要遗漏任何文件。
+
+项目背景与架构
+后端：Flask + Jinja2 模板渲染，蓝图组织，数据库通过远程 API 网关操作（SQL 语句以字符串参数发送到网关）。
+
+前端：移动端优先，单页风格但非 SPA，使用 session 管理登录状态，flash 消息存储在 session['_flash'] 中。
+
+所有蓝图在 src/app.py 的 register_blueprint 中注册。
+
+用户 ID 由 session['uid'] 获取，session['login'] 判断登录。
+
+现有关键文件一览（提供部分内容，不完整时请基于上下文推断）
+项目结构（仅列出相关部分）
+
+text
+├─blueprints
+│  ├─auth.py
+│  ├─find.py
+│  ├─goods.py
+│  ├─home.py
+│  ├─lost.py
+│  ├─user.py
+│  └─feedback.py        (待新建)
+├─SQL
+│  ├─Feedback_SQL.py     (已存在，需扩展)
+│  └─remote_mysql.py     (MySQL 基类)
+├─templates
+│  ├─layouts
+│  │   base.html
+│  ├─user.html
+│  ├─lost.html
+│  ├─find_upload.html    (发现物上传页)
+│  └─feedback/          (待新建模板目录)
+├─static
+│  ├─css/...
+│  └─js/...
+└─src
+    app.py
+一、需要新增/修改的功能
+1. 用户主页设置入口 + 设置页面
+在 templates/user.html 的右上角添加一个“设置”图标按钮。
+
+点击后跳转到 /user/settings（由 user_bp 新增路由）。
+
+设置页面 templates/user/settings.html 是一个功能列表，目前仅包含“用户反馈”入口，其余功能项显示“开发中”（预留项：账号安全、隐私设置、帮助中心等）。
+
+点击“用户反馈”进入反馈列表页。
+
+2. 用户反馈（客服工单）完整实现
+基于已有的 SQL/Feedback_SQL.py（内部已包含 submit_feedback、get_user_feedbacks、get_feedback_detail 方法），新增回复相关方法。
+
+数据库新增表 feedback_replies（如果不存在则创建 DDL 在 SQL 类或提供 SQL 文件，根据项目风格选择：可以在 SQL/main.py 的建表方法或直接用 SQL 文件，目前我们新增的 SQL 类只需提供 CRUD 方法，建表语句由开发者在数据库执行）。
+
+创建蓝图 blueprints/feedback.py，路由前缀 /feedback，需要登录装饰器。
+
+路由设计：
+
+GET /feedback/ → 我的反馈列表
+
+GET /feedback/create + POST /feedback/create → 提交新反馈
+
+GET /feedback/<int:feedback_id> → 反馈详情（含历史回复）
+
+POST /feedback/<int:feedback_id>/reply → 用户追加回复
+
+模板：
+
+templates/feedback/list.html：显示反馈卡片列表（标题、状态、时间）
+
+templates/feedback/create.html：表单（标题、类型下拉：bug/建议/账号/其他、内容文本域）
+
+templates/feedback/detail.html：上方显示反馈详情，下方展示回复时间线，底部有输入框和发送按钮
+
+所有模板继承自 templates/layouts/base.html，传入 active_tab='user' 以保持底部导航“我的”高亮。
+
+在 app.py 中注册反馈蓝图。
+
+3. 用户聊天（轻量占位，验证基础通信）
+目的：在失物或发现物内部，提供一个“联系对方”的入口，能进行简单的消息发送和查看，为后续完善留好接口。
+
+选择在 失物详情页 添加聊天入口（因为发现物详情可能在将来同样需要，可复用）。
+
+假设失物详情页路由为 lost_bp 中的 /lost/<int:item_id>（请检查 lost.py 是否已有该路由，若无则需新增）。
+
+在失物详情模板底部添加一个“联系失主”按钮，点击后进入聊天会话页面。
+
+聊天功能要求：
+
+数据库新增两张表：conversations（会话）和 messages（消息）。
+
+创建 SQL/Chat_SQL.py，继承 MySQL，实现以下方法：
+
+get_or_create_conversation(item_id, user1_uid, user2_uid) → 返回 conversation_id
+
+send_message(conversation_id, sender_uid, content)
+
+get_messages(conversation_id) → 返回消息列表（含发送者用户名、时间）
+
+get_user_conversations(uid) → 当前用户参与的所有会话（用于未来消息列表）
+
+创建蓝图 blueprints/chat.py，路由前缀 /chat，需要登录。
+
+路由：
+
+GET /chat/start/<int:item_id> → 创建或获取会话，然后重定向到聊天页
+
+GET /chat/<int:conversation_id> → 聊天页面
+
+POST /chat/<int:conversation_id>/send → 发送消息（AJAX 或传统表单，建议传统表单以保持一致性，但考虑体验，可实现为 AJAX 提交并刷新消息区）
+
+GET /chat/<int:conversation_id>/messages → 获取消息 JSON（用于轮询，未来扩展，本次可提供基本刷新）
+
+模板：templates/chat/room.html，显示聊天消息列表（左右气泡），底部输入框，发送按钮。
+
+占位说明：聊天 UI 简单实现，不使用 WebSocket，发送消息后刷新页面即可；未来可升级。在模板内注明“聊天功能测试中”。
+
+注册聊天蓝图。
+
+4. 修改现有文件
+templates/layouts/base.html：确保存在 active_tab 变量控制底部导航栏高亮，新增模板不需改动 base，只需传递正确变量。
+
+templates/user.html：在右上角添加设置图标，链接到 /user/settings。
+
+blueprints/user.py：新增 /user/settings 路由，返回设置页面。
+
+blueprints/lost.py：若无失物详情路由则新增；需根据数据库获取失物信息并判断当前用户是否是失主（用于“联系失主”按钮是否显示）。
+
+src/app.py：在 register_blueprint 中注册新增的 feedback 和 chat 蓝图。
+
+二、需要你提供的输出
+请依次输出以下全部文件的完整代码，并用 Markdown 代码块包裹，文件名以注释开头：
+
+SQL/Chat_SQL.py（新建）
+
+blueprints/feedback.py（新建）
+
+blueprints/chat.py（新建）
+
+templates/user/settings.html（新建）
+
+templates/feedback/list.html（新建）
+
+templates/feedback/create.html（新建）
+
+templates/feedback/detail.html（新建）
+
+templates/chat/room.html（新建）
+
+templates/lost/detail.html（新建或修改后的失物详情页，确保包含聊天入口）
+
+修改后的 blueprints/user.py
+
+修改后的 blueprints/lost.py（若需新增详情路由）
+
+修改后的 templates/user.html（仅展示改动部分，或完整文件）
+
+修改后的 src/app.py（在蓝图注册处增加新蓝图）
+
+要求：
+
+代码保持与原有项目风格一致（装饰器、session 使用、flash 消息）。
+
+模板使用移动端友好样式，复用现有 CSS 类（如 .card, .btn, .form-input 等，如果有不清楚的，请使用语义化 HTML 并添加内联 style 保证可读性，但尽量与外层 base 提供的 CSS 兼容）。
+
+所有数据库操作使用 with self.txn() as conn: 模式。
+
+所有路由都添加 @login_required 装饰器（定义在各自蓝图文件内）。
+
+请先假定失物详情页已存在，若无则给出新建的 lost/detail.html 和路由，同时保证失物表中的字段：item_id, uid, title, description, location, lost_time, image, status 等。
+
+三、附：现有部分文件代码（供参考）
+src/app.py 蓝图注册部分
+
+python
+def register_blueprint(app):
+    from blueprints.auth import auth_bp
+    from blueprints.user import user_bp
+    from blueprints.lost import lost_bp
+    from blueprints.find import find_bp
+    from blueprints.goods import goods_bp
+    from blueprints.home import home_bp
+    from GaoDe_Map.views import gaode_bp
+
+    app.register_blueprint(auth_bp, url_prefix='/auth')
+    app.register_blueprint(user_bp, url_prefix='/user')
+    app.register_blueprint(lost_bp, url_prefix='/lost')
+    app.register_blueprint(find_bp, url_prefix='/find')
+    app.register_blueprint(goods_bp, url_prefix='/goods')
+    app.register_blueprint(home_bp, url_prefix='/api/home')
+    app.register_blueprint(gaode_bp, url_prefix='/gaode')
+blueprints/user.py
+
+python
+from flask import render_template
+from flask.blueprints import Blueprint
+
+user_bp = Blueprint("user", __name__)
+
+@user_bp.route("/page")
+def user_page():
+    return render_template('user.html', active_tab='user', default_route='profile')
+SQL/Feedback_SQL.py
+
+python
+from SQL.remote_mysql import MySQL
+
+class Feedback_SQL(MySQL):
+    def submit_feedback(self, uid: int, title: str, content: str, fb_type: str = "other") -> int:
+        with self.txn() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "INSERT INTO feedback (uid, title, content, type, status) VALUES (%s, %s, %s, %s, 'pending')",
+                    (uid, title, content, fb_type),
+                )
+                return cur.lastrowid
+
+    def get_user_feedbacks(self, uid: int, limit: int = 20, offset: int = 0):
+        with self.txn() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT feedback_id, title, content, type, status, created_at, updated_at "
+                    "FROM feedback WHERE uid = %s ORDER BY created_at DESC LIMIT %s OFFSET %s",
+                    (uid, limit, offset),
+                )
+                return cur.fetchall()
+
+    def get_feedback_detail(self, feedback_id: int) -> tuple | None:
+        with self.txn() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT f.feedback_id, f.uid, u.username, f.title, f.content, f.type, f.status, f.created_at, f.updated_at "
+                    "FROM feedback f JOIN user u ON f.uid = u.uid WHERE f.feedback_id = %s",
+                    (feedback_id,),
+                )
+                return cur.fetchone()
+templates/user.html 部分结构（请在其基础上添加设置按钮）
+
+html
+{% extends "layouts/base.html" %}
+{% block title %}个人中心{% endblock %}
+{% block content %}
+<div class="user-page">
+  <!-- 用户头像、姓名、统计数据等... -->
+</div>
+{% endblock %}
+请确保补充完整的 user.html 或指出在何处插入设置按钮。
+
+四、技术要求总结
+新增表格 DDL（请在代码注释中提供，不作为 Python 执行）：
+
+sql
+CREATE TABLE IF NOT EXISTS feedback_replies (
+    reply_id INT AUTO_INCREMENT PRIMARY KEY,
+    feedback_id INT NOT NULL,
+    uid INT NOT NULL,
+    content TEXT NOT NULL,
+    is_staff BOOLEAN DEFAULT FALSE,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS conversations (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    item_id INT NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS messages (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    conversation_id INT NOT NULL,
+    sender_uid INT NOT NULL,
+    content TEXT NOT NULL,
+    is_read BOOLEAN DEFAULT FALSE,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+请认真实现，确保代码可以直接运行，样式虽简但不乱。

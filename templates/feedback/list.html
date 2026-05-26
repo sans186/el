@@ -1,0 +1,155 @@
+{% extends "layouts/base.html" %}
+{% block title %}我的反馈 — 404 Has Found{% endblock %}
+
+{% block extra_css %}
+<style>
+    .fb-list-page {
+        padding: 0 16px;
+        max-width: 600px;
+        margin: 0 auto;
+    }
+    .fb-list-page .view-header {
+        display: flex;
+        align-items: center;
+        padding: 12px 0;
+        margin-bottom: 16px;
+    }
+    .fb-list-page .btn-back {
+        background: none;
+        border: none;
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        color: var(--text-primary, #333);
+        cursor: pointer;
+        font-size: 14px;
+        padding: 4px 0;
+        margin-right: 12px;
+    }
+    .fb-list-page .view-title {
+        flex: 1;
+        font-size: 18px;
+        font-weight: 700;
+        margin: 0;
+    }
+    .btn-new-fb {
+        background: #E8734A;
+        color: #fff;
+        border: none;
+        padding: 8px 16px;
+        border-radius: 20px;
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
+        text-decoration: none;
+        white-space: nowrap;
+    }
+
+    .fb-card {
+        background: #fff;
+        border-radius: 14px;
+        padding: 16px;
+        margin-bottom: 10px;
+        box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+        text-decoration: none;
+        color: inherit;
+        display: block;
+        transition: transform 0.15s;
+    }
+    .fb-card:active {
+        transform: scale(0.98);
+    }
+    .fb-card-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 8px;
+    }
+    .fb-card-title {
+        font-weight: 600;
+        font-size: 15px;
+        color: #333;
+        flex: 1;
+        margin-right: 8px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+    .fb-status {
+        font-size: 11px;
+        padding: 3px 10px;
+        border-radius: 12px;
+        font-weight: 600;
+        flex-shrink: 0;
+    }
+    .fb-status.pending { background: #FFF7ED; color: #EA580C; }
+    .fb-status.processing { background: #EFF6FF; color: #2563EB; }
+    .fb-status.resolved { background: #ECFDF5; color: #059669; }
+    .fb-status.closed { background: #F3F4F6; color: #6B7280; }
+    .fb-card-meta {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        font-size: 12px;
+        color: #999;
+    }
+    .fb-type-tag {
+        background: #F3F4F6;
+        padding: 2px 8px;
+        border-radius: 6px;
+        font-size: 11px;
+    }
+    .empty-state {
+        text-align: center;
+        padding: 60px 16px;
+        color: #999;
+    }
+    .empty-state svg {
+        margin-bottom: 12px;
+        opacity: 0.5;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="fb-list-page">
+    <div class="view-header">
+        <button type="button" class="btn-back" onclick="location.href='{{ url_for('user.user_page') }}'">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="15 18 9 12 15 6"/></svg>
+            <span>返回</span>
+        </button>
+        <h1 class="view-title">我的反馈</h1>
+        <a href="{{ url_for('feedback.create_feedback') }}" class="btn-new-fb">+ 新建</a>
+    </div>
+
+    {% if feedbacks %}
+        {% for fb in feedbacks %}
+        <a href="{{ url_for('feedback.detail', feedback_id=fb['feedback_id']) }}" class="fb-card">
+            <div class="fb-card-header">
+                <span class="fb-card-title">{{ fb['title'] }}</span>
+                <span class="fb-status {{ fb['status'] }}">
+                    {% if fb['status'] == 'pending' %}待处理
+                    {% elif fb['status'] == 'processing' %}处理中
+                    {% elif fb['status'] == 'resolved' %}已解决
+                    {% elif fb['status'] == 'closed' %}已关闭
+                    {% else %}{{ fb['status'] }}
+                    {% endif %}
+                </span>
+            </div>
+            <div class="fb-card-meta">
+                <span class="fb-type-tag">{{ fb['type'] }}</span>
+                <span>{{ fb['created_at'] }}</span>
+            </div>
+        </a>
+        {% endfor %}
+    {% else %}
+        <div class="empty-state">
+            <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+            <p>暂无反馈记录</p>
+            <a href="{{ url_for('feedback.create_feedback') }}" style="color:#E8734A;font-weight:600;margin-top:8px;display:inline-block;">提交第一条反馈</a>
+        </div>
+    {% endif %}
+
+    <div class="section-bottom-spacer"></div>
+</div>
+{% endblock %}

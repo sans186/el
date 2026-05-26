@@ -1,10 +1,35 @@
 {% extends "layouts/base.html" %}
 {% block title %}个人中心 — 404 Has Found{% endblock %}
-
+{% block extra_css %}
+<style>
+  /* 设置按钮通用样式 */
+  .settings-gear-btn {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    width: 40px;
+    height: 40px;
+    border: none;
+    background: rgba(255,255,255,0.2);
+    backdrop-filter: blur(4px);
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    color: #fff;
+    transition: background 0.2s;
+    z-index: 2;
+  }
+  .settings-gear-btn:active {
+    background: rgba(255,255,255,0.35);
+  }
+</style>
+{% endblock %}
 {% block content %}
 
 <!-- Profile / Credit View -->
-<section class="screen active" id="screen-profile">
+<section class="screen" id="screen-profile">
   <!-- 返回按钮 -->
   <div class="view-header">
     <button type="button" class="btn-back" onclick="location.href='{{ url_for('index') }}'">
@@ -51,9 +76,9 @@
 </section>
 
 <!-- Personal Center View (when logged in) -->
-<section class="screen profile-screen" id="screen-personal">
+<section class="screen profile-screen active" id="screen-personal">
   <div class="profile-hero-card" style="position:relative;">
-    <button class="settings-gear-btn" onclick="Router.navigate('settings')" aria-label="设置" title="设置">
+    <button class="settings-gear-btn" onclick="location.href='{{ url_for('user.settings') }}'" aria-label="设置" title="设置">
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
     </button>
     <div class="profile-avatar" id="personalAvatar"><svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></div>
@@ -85,14 +110,14 @@
 
   <div class="settings-menu-list">
     <!-- 意见反馈 -->
-    <div class="settings-menu-item" onclick="showFeedbackForm()">
+    <a href="{{ url_for('feedback.list_feedbacks') }}" class="settings-menu-item" style="text-decoration:none;color:inherit">
       <div class="settings-icon" style="background:linear-gradient(135deg,#ECFDF5,#D1FAE5)">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#059669" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
       </div>
       <span class="settings-label">意见反馈</span>
       <span class="settings-desc">问题反馈、功能建议</span>
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#D1D5DB" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
-    </div>
+    </a>
 
     <!-- 预留：账号安全 -->
     <div class="settings-menu-item disabled">

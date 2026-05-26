@@ -92,6 +92,22 @@ class Lost_SQL(MySQL):
             if conn:
                 conn.close()
 
+    # -------------------- 单条查询 --------------------
+
+    def get_lost_item_by_id(self, lost_id: int):
+        """根据 ID 获取单条寻物启事详情（含发布者用户名）。"""
+        with self.txn() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT li.lost_id, li.owner_uid, u.username, li.last_seen_time, "
+                    "li.last_seen_location, li.description, li.status, li.create_time "
+                    "FROM lost_item li "
+                    "JOIN user u ON li.owner_uid = u.uid "
+                    "WHERE li.lost_id = %s",
+                    (lost_id,),
+                )
+                return cur.fetchone()
+
     # -------------------- 删除 --------------------
 
     def delete_lost_item(self, lost_id):

@@ -1,0 +1,165 @@
+{% extends "layouts/base.html" %}
+{% block title %}提交反馈 — 404 Has Found{% endblock %}
+
+{% block extra_css %}
+<style>
+    .fb-create-page {
+        padding: 0 16px;
+        max-width: 600px;
+        margin: 0 auto;
+    }
+    .fb-create-page .view-header {
+        display: flex;
+        align-items: center;
+        padding: 12px 0;
+        margin-bottom: 16px;
+    }
+    .fb-create-page .btn-back {
+        background: none;
+        border: none;
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        color: var(--text-primary, #333);
+        cursor: pointer;
+        font-size: 14px;
+        padding: 4px 0;
+        margin-right: 12px;
+    }
+    .fb-create-page .view-title {
+        flex: 1;
+        font-size: 18px;
+        font-weight: 700;
+        margin: 0;
+    }
+    .form-group {
+        margin-bottom: 18px;
+    }
+    .form-group label {
+        display: block;
+        font-weight: 600;
+        font-size: 14px;
+        color: #555;
+        margin-bottom: 6px;
+    }
+    .form-input, .form-textarea, .form-select {
+        width: 100%;
+        padding: 12px 14px;
+        border: 1px solid #e5e7eb;
+        border-radius: 12px;
+        font-size: 14px;
+        background: #fff;
+        box-sizing: border-box;
+        transition: border-color 0.2s;
+    }
+    .form-input:focus, .form-textarea:focus, .form-select:focus {
+        border-color: #E8734A;
+        outline: none;
+    }
+    .form-textarea {
+        resize: vertical;
+        min-height: 120px;
+    }
+    .type-row {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+    }
+    .type-chip {
+        padding: 8px 16px;
+        border: 2px solid #e5e7eb;
+        border-radius: 20px;
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
+        background: #fff;
+        color: #666;
+        transition: all 0.2s;
+    }
+    .type-chip.active {
+        border-color: #E8734A;
+        background: #FFF5F0;
+        color: #E8734A;
+    }
+    .type-chip input {
+        display: none;
+    }
+    .btn-submit {
+        width: 100%;
+        padding: 14px;
+        background: #E8734A;
+        color: #fff;
+        border: none;
+        border-radius: 14px;
+        font-size: 16px;
+        font-weight: 700;
+        cursor: pointer;
+        transition: background 0.2s;
+    }
+    .btn-submit:hover {
+        background: #d4653c;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="fb-create-page">
+    <div class="view-header">
+        <button type="button" class="btn-back" onclick="location.href='{{ url_for('feedback.list_feedbacks') }}'">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="15 18 9 12 15 6"/></svg>
+            <span>返回</span>
+        </button>
+        <h1 class="view-title">提交反馈</h1>
+        <div style="width:60px"></div>
+    </div>
+
+    <form method="POST" action="{{ url_for('feedback.create_feedback') }}">
+        <!-- 反馈类型 -->
+        <div class="form-group">
+            <label>反馈类型</label>
+            <div class="type-row" id="typeRow">
+                <label class="type-chip active">
+                    <input type="radio" name="type" value="bug" checked> 🐛 问题反馈
+                </label>
+                <label class="type-chip">
+                    <input type="radio" name="type" value="suggestion"> 💡 功能建议
+                </label>
+                <label class="type-chip">
+                    <input type="radio" name="type" value="account"> 👤 账号问题
+                </label>
+                <label class="type-chip">
+                    <input type="radio" name="type" value="other"> 📝 其他
+                </label>
+            </div>
+        </div>
+
+        <!-- 标题 -->
+        <div class="form-group">
+            <label>反馈标题 <span style="color:#E8734A">*</span></label>
+            <input type="text" name="title" class="form-input" placeholder="一句话概括你的问题或建议" required maxlength="100">
+        </div>
+
+        <!-- 详细描述 -->
+        <div class="form-group">
+            <label>详细描述 <span style="color:#E8734A">*</span></label>
+            <textarea name="content" class="form-textarea" placeholder="请详细描述你遇到的问题、建议或需求..." required></textarea>
+        </div>
+
+        <button type="submit" class="btn-submit">提交反馈</button>
+    </form>
+
+    <div class="section-bottom-spacer"></div>
+</div>
+
+<script>
+(function() {
+    var chips = document.querySelectorAll('#typeRow .type-chip');
+    chips.forEach(function(chip) {
+        chip.addEventListener('click', function() {
+            chips.forEach(function(c) { c.classList.remove('active'); });
+            chip.classList.add('active');
+        });
+    });
+})();
+</script>
+{% endblock %}

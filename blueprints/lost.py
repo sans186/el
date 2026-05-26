@@ -67,6 +67,26 @@ def upload():
     return render_template('lost_upload.html')
 
 
+@lost_bp.route('/<int:item_id>')
+def detail(item_id):
+    """失物详情页"""
+    try:
+        item = lost_db.get_lost_item_by_id(item_id)
+        if not item:
+            flash('物品不存在或已被删除', 'error')
+            return redirect(url_for('lost.lost_page'))
+    except Exception as e:
+        flash(f'加载失败: {e}', 'error')
+        return redirect(url_for('lost.lost_page'))
+
+    is_owner = (session.get("uid") == item['owner_uid'])
+    return render_template('lost/detail.html',
+                           item=item,
+                           is_owner=is_owner,
+                           active_tab='lost',
+                           default_route='lost')
+
+
 @lost_bp.route('/delete/<int:report_id>')
 def delete_report(report_id):
     """删除寻物启事"""

@@ -1,0 +1,138 @@
+"""
+Chat_SQL.py — 用户聊天数据库操作层
+
+依赖 DDL（请在数据库中手动执行）:
+
+    CREATE TABLE IF NOT EXISTS conversations (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        item_id INT NOT NULL COMMENT '关联的失物/发现物ID',
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    );
+
+    CREATE TABLE IF NOT EXISTS conversation_participants (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        conversation_id INT NOT NULL,
+        uid INT NOT NULL,
+        UNIQUE KEY uk_conv_uid (conversation_id, uid)
+    );
+
+    CREATE TABLE IF NOT EXISTS messages (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        conversation_id INT NOT NULL,
+        sender_uid INT NOT NULL,
+        content TEXT NOT NULL,
+        is_read BOOLEAN DEFAULT FALSE,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    );
+"""
+
+from SQL.main import MySQL
+
+
+class Chat_SQL(MySQL):
+    """聊天会话与消息管理"""
+
+    # ------------------------------------------------------------------
+    # 会话
+    # ------------------------------------------------------------------
+
+    def get_or_create_conversation(self, item_id: int, user1_uid: int, user2_uid: int) -> int:
+        """查找两用户关于某物品的已有会话，不存在则创建。返回 conversation_id。"""
+        with self.txn() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT c.id FROM conversations c "
+                    "JOIN conversation_participants p1 ON c.id = p1.conversation_id AND p1.uid = %s "
+                    "JOIN conversation_participants p2 ON c.id = p2.conversation_id AND p2.uid = %s "
+                    "WHERE c.item_id = %s LIMIT 1",
+                    (user1_uid, user2_uid, item_id),
+                )
+                row = cur.fetchone()
+                if row:
+                    return row[0]
+
+                cur.execute(
+                    "INSERT INTO conversations (item_id) VALUES (%s)",
+                    (item_id,),
+                )
+                conv_id = cur.lastrowid
+
+                cur.execute(
+                    "INSERT INTO conversation_participants (conversation_id, uid) VALUES (%s, %s), (%s, %s)",
+                    (conv_id, user1_uid, conv_id, user2_uid),
+                )
+                return conv_id
+
+    def get_user_conversations(self, uid: int):
+        """获取用户参与的所有会话列表（含最新消息预览）。"""
+        with self.txn() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT c.id, c.item_id, c.created_at, "
+                    "       (SELECT content FROM messages m WHERE m.conversation_id = c.id "
+                    "        ORDER BY m.created_at DESC LIMIT 1) AS last_msg, "
+                    "       (SELECT created_at FROM messages m WHERE m.conversation_id = c.id "
+                    "        ORDER BY m.created_at DESC LIMIT 1) AS last_msg_time "
+                    "FROM conversations c "
+                    "JOIN conversation_participants p ON c.id = p.conversation_id "
+                    "WHERE p.uid = %s "
+                    "ORDER BY last_msg_time DESC",
+                    (uid,),
+                )
+                return cur.fetchall()
+
+    # ------------------------------------------------------------------
+    # 消息
+    # ------------------------------------------------------------------
+
+    def send_message(self, conversation_id: int, sender_uid: int, content: str) -> int:
+        """发送一条消息，返回 message_id。"""
+        with self.txn() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "INSERT INTO messages (conversation_id, sender_uid, content) VALUES (%s, %s, %s)",
+                    (conversation_id, sender_uid, content),
+                )
+                return cur.lastrowid
+
+    def get_messages(self, conversation_id: int, limit: int = 50):
+        """获取某个会话的消息列表（含发送者用户名），按时间升序。"""
+        with self.txn() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT m.id, m.conversation_id, m.sender_uid, u.username, "
+                    "       m.content, m.is_read, m.created_at "
+                    "FROM messages m "
+                    "JOIN user u ON m.sender_uid = u.uid "
+                    "WHERE m.conversation_id = %s "
+                    "ORDER BY m.created_at ASC "
+                    "LIMIT %s",
+                    (conversation_id, limit),
+                )
+                return cur.fetchall()
+
+    # ------------------------------------------------------------------
+    # 物品所有者查询（辅助）
+    # ------------------------------------------------------------------
+
+    def get_lost_item_owner(self, item_id: int) -> int | None:
+        """获取寻物启事的发布者 uid。"""
+        with self.txn() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT owner_uid FROM lost_item WHERE lost_id = %s",
+                    (item_id,),
+                )
+                row = cur.fetchone()
+                return row[0] if row else None
+
+    def get_found_item_owner(self, item_id: int) -> int | None:
+        """获取发现物上报者的 uid。"""
+        with self.txn() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT uid FROM found_item WHERE find_id = %s",
+                    (item_id,),
+                )
+                row = cur.fetchone()
+                return row[0] if row else None

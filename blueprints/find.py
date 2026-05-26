@@ -6,6 +6,7 @@ from SQL.Both_find_and_lost import Both_find_and_lost
 from SQL.Find_SQL import Find_SQL
 from src.tools.ai_tool import AITool
 from src.tools.user_tool import User_tool
+from GaoDe_Map.views import get_nearby_stations
 
 find_db = Find_SQL()
 cross_db = Both_find_and_lost()
@@ -38,13 +39,8 @@ def report_found_item():
             flash('请上传图片', 'error')
             return render_template('find_upload.html')
 
-        # 1. 从 config.json 获取下一个 ID 并自动递增
         find_id = user_tool.get_next_find_id()
-
-        # 2. 保存图片至 static/users/{uid}/upload/find/{find_id}/
         saved_paths = user_tool.insert_find_images(find_id, images)
-
-        # 3. AI 识别图片生成描述
         ai_description = AITool.analyze_images(saved_paths)
 
         if not found_time:
@@ -55,22 +51,59 @@ def report_found_item():
             description = ai_description or "无"
 
         try:
-            # 4. 写入数据库（传入 find_id 使 DB 记录与文件目录 ID 一致）
             find_db.report_found_item(uid, found_time, location, description, find_id)
-            # 5. 自动匹配失主失物库
             matches = cross_db.try_match_found_lost(find_id)
             session['match_results'] = {
                 'source_type': 'found',
                 'source_id': find_id,
                 'matches': matches,
             }
+
+            # 根据用户选择的处理方式决定后续跳转
+            action = request.form.get('action', 'keep_in_place')
+
+            if action == 'take_to_station':
+                lat = request.form.get('lat', '')
+                lng = request.form.get('lng', '')
+                if not lat or not lng:
+                    flash('请允许浏览器获取位置后重试，或将物品留在原地', 'warning')
+                    return redirect(url_for('home'))
+                session['nav_item_id'] = find_id
+                session['nav_lat'] = float(lat)
+                session['nav_lng'] = float(lng)
+                flash('物品已入库，请选择附近招领点进行导航', 'success')
+                return redirect(url_for('find.navigate'))
+
+            # 默认：放在原地
             flash('发布成功', 'success')
             return redirect(url_for('home'))
+
         except Exception as e:
             flash(f'发布失败: {e},请重试', 'error')
             return render_template('find_upload.html')
 
     return render_template('find_upload.html')
+
+
+@required_login
+@find_bp.route('/navigate')
+def navigate():
+    """导航至附近线下失物招领点页面。"""
+    item_id = session.get('nav_item_id')
+    user_lat = session.get('nav_lat')
+    user_lng = session.get('nav_lng')
+
+    if not item_id or user_lat is None or user_lng is None:
+        flash('导航信息缺失，请重新上报物品', 'error')
+        return redirect(url_for('home'))
+
+    stations = get_nearby_stations(user_lat, user_lng)
+
+    return render_template('navigate.html',
+                           item_id=item_id,
+                           user_lat=user_lat,
+                           user_lng=user_lng,
+                           stations=stations)
 
 
 @required_login

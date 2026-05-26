@@ -49,3 +49,32 @@ class Feedback_SQL(MySQL):
                     (feedback_id,),
                 )
                 return cur.fetchone()
+
+    # ------------------------------------------------------------------
+    # 回复
+    # ------------------------------------------------------------------
+
+    def get_feedback_replies(self, feedback_id: int):
+        """获取某条反馈的所有回复（含回复者用户名），按时间升序。"""
+        with self.txn() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT r.reply_id, r.feedback_id, r.uid, u.username, "
+                    "       r.content, r.is_staff, r.created_at "
+                    "FROM feedback_replies r "
+                    "JOIN user u ON r.uid = u.uid "
+                    "WHERE r.feedback_id = %s "
+                    "ORDER BY r.created_at ASC",
+                    (feedback_id,),
+                )
+                return cur.fetchall()
+
+    def add_feedback_reply(self, feedback_id: int, uid: int, content: str, is_staff: bool = False) -> int:
+        """添加一条反馈回复，返回 reply_id。"""
+        with self.txn() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "INSERT INTO feedback_replies (feedback_id, uid, content, is_staff) VALUES (%s, %s, %s, %s)",
+                    (feedback_id, uid, content, is_staff),
+                )
+                return cur.lastrowid

@@ -49,6 +49,8 @@ def register_blueprint(app):
     from blueprints.goods import goods_bp
     from blueprints.home import home_bp
     from GaoDe_Map.views import gaode_bp
+    from blueprints.feedback import feedback_bp
+    from blueprints.chat import chat_bp
 
     app.register_blueprint(auth_bp, url_prefix='/auth')
     app.register_blueprint(user_bp, url_prefix='/user')
@@ -57,6 +59,8 @@ def register_blueprint(app):
     app.register_blueprint(goods_bp, url_prefix='/goods')
     app.register_blueprint(home_bp, url_prefix='/api/home')
     app.register_blueprint(gaode_bp, url_prefix='/gaode')
+    app.register_blueprint(feedback_bp, url_prefix='/feedback')
+    app.register_blueprint(chat_bp, url_prefix='/chat')
 
 
 @app.route('/')

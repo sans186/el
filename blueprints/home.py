@@ -211,6 +211,10 @@ def publish_found():
     }
     """
     uid = session.get("uid")
+    # debug
+    print(f"[DEBUG publish_found] uid = {uid}, type = {type(uid)}")  # ← 加这行
+    print(f"[DEBUG] session keys: {list(session.keys())}")
+
     user_tool = User_tool(uid)
 
     images = request.files.getlist('images')

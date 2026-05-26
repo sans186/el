@@ -1,0 +1,234 @@
+{% extends "base.html" %}
+
+{% block title %}拾物上报 - CampusTrust{% endblock %}
+
+{% block extra_css %}
+<style>
+    .upload-container {
+        max-width: 600px;
+        margin: 0 auto;
+        padding: 20px;
+    }
+    .upload-container h4 {
+        margin-bottom: 24px;
+        font-weight: 700;
+        color: #333;
+    }
+    .upload-form .form-group {
+        margin-bottom: 18px;
+    }
+    .upload-form label {
+        font-weight: 600;
+        margin-bottom: 6px;
+        display: block;
+        color: #555;
+    }
+    .upload-form .form-control {
+        border-radius: 8px;
+        border: 1px solid #ddd;
+        padding: 10px 12px;
+        width: 100%;
+    }
+    .upload-form textarea.form-control {
+        resize: vertical;
+        min-height: 80px;
+    }
+    .action-choices {
+        display: flex;
+        gap: 12px;
+        margin-top: 6px;
+    }
+    .action-choice {
+        flex: 1;
+        position: relative;
+    }
+    .action-choice input {
+        display: none;
+    }
+    .action-choice label {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        padding: 16px 12px;
+        border: 2px solid #e0e0e0;
+        border-radius: 12px;
+        cursor: pointer;
+        transition: all 0.2s;
+        text-align: center;
+    }
+    .action-choice input:checked + label {
+        border-color: #E8734A;
+        background: #fff5f0;
+    }
+    .action-choice .action-icon {
+        font-size: 28px;
+        margin-bottom: 6px;
+    }
+    .action-choice .action-text {
+        font-weight: 600;
+        font-size: 14px;
+        color: #333;
+    }
+    .action-choice .action-hint {
+        font-size: 12px;
+        color: #999;
+        margin-top: 2px;
+    }
+    .submit-btn {
+        width: 100%;
+        padding: 14px;
+        background: #E8734A;
+        color: #fff;
+        border: none;
+        border-radius: 12px;
+        font-size: 16px;
+        font-weight: 700;
+        cursor: pointer;
+        transition: background 0.2s;
+        margin-top: 12px;
+    }
+    .submit-btn:hover {
+        background: #d4653c;
+    }
+    .submit-btn:disabled {
+        background: #ccc;
+        cursor: not-allowed;
+    }
+    .preview-imgs {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-top: 8px;
+    }
+    .preview-imgs img {
+        width: 80px;
+        height: 80px;
+        object-fit: cover;
+        border-radius: 8px;
+        border: 1px solid #eee;
+    }
+    .location-status {
+        font-size: 12px;
+        color: #999;
+        margin-top: 4px;
+    }
+    .location-status.success {
+        color: #4CAF50;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="upload-container">
+    <h4>拾物上报</h4>
+    <form class="upload-form" method="POST" enctype="multipart/form-data" id="uploadForm">
+        <!-- 物品图片 -->
+        <div class="form-group">
+            <label>物品图片 <span style="color:#E8734A">*</span></label>
+            <input type="file" name="images" class="form-control" accept="image/*" multiple required id="imageInput">
+            <div class="preview-imgs" id="previewContainer"></div>
+        </div>
+
+        <!-- 拾到时间 -->
+        <div class="form-group">
+            <label>拾到时间</label>
+            <input type="datetime-local" name="found_time" class="form-control" id="foundTime">
+        </div>
+
+        <!-- 拾到地点 -->
+        <div class="form-group">
+            <label>拾到地点</label>
+            <input type="text" name="location" class="form-control" placeholder="例如：图书馆二楼" id="locationInput">
+        </div>
+
+        <!-- 物品描述 -->
+        <div class="form-group">
+            <label>物品描述</label>
+            <textarea name="description" class="form-control" placeholder="简要描述物品特征（留空将由 AI 自动识别）" id="descInput"></textarea>
+        </div>
+
+        <!-- 处理方式 -->
+        <div class="form-group">
+            <label>处理方式</label>
+            <div class="action-choices">
+                <div class="action-choice">
+                    <input type="radio" name="action" value="keep_in_place" id="act_keep" checked>
+                    <label for="act_keep">
+                        <span class="action-icon">📍</span>
+                        <span class="action-text">放在原地</span>
+                        <span class="action-hint">不移动物品</span>
+                    </label>
+                </div>
+                <div class="action-choice">
+                    <input type="radio" name="action" value="take_to_station" id="act_station">
+                    <label for="act_station">
+                        <span class="action-icon">🏢</span>
+                        <span class="action-text">送去附近招领点</span>
+                        <span class="action-hint">导航至最近网点</span>
+                    </label>
+                </div>
+            </div>
+        </div>
+
+        <!-- 用户位置（隐藏，JS 自动填充） -->
+        <input type="hidden" name="lat" id="latField">
+        <input type="hidden" name="lng" id="lngField">
+        <span class="location-status" id="locStatus">正在获取位置...</span>
+
+        <button type="submit" class="submit-btn" id="submitBtn">提交</button>
+    </form>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function() {
+    var latField = document.getElementById('latField');
+    var lngField = document.getElementById('lngField');
+    var locStatus = document.getElementById('locStatus');
+    var actStation = document.getElementById('act_station');
+    var submitBtn = document.getElementById('submitBtn');
+
+    // 获取浏览器定位
+    if (navigator.geolocation) {
+        navigator.geolocation.getCurrentPosition(
+            function(pos) {
+                latField.value = pos.coords.latitude;
+                lngField.value = pos.coords.longitude;
+                locStatus.textContent = '已获取位置（精度: ' + Math.round(pos.coords.accuracy) + 'm）';
+                locStatus.className = 'location-status success';
+            },
+            function(err) {
+                locStatus.textContent = '无法获取位置: ' + err.message + '（选择"送去招领点"时需手动输入地址）';
+            },
+            { enableHighAccuracy: true, timeout: 10000, maximumAge: 600000 }
+        );
+    } else {
+        locStatus.textContent = '浏览器不支持定位';
+    }
+
+    // 选择"送去招领点"时校验坐标
+    document.getElementById('uploadForm').addEventListener('submit', function(e) {
+        if (actStation.checked && (!latField.value || !lngField.value)) {
+            e.preventDefault();
+            alert('请先允许浏览器获取您的位置，或手动在表单中填写坐标后再选择"送去附近招领点"。');
+        }
+    });
+
+    // 图片预览
+    document.getElementById('imageInput').addEventListener('change', function() {
+        var container = document.getElementById('previewContainer');
+        container.innerHTML = '';
+        Array.from(this.files).forEach(function(file) {
+            var reader = new FileReader();
+            reader.onload = function(ev) {
+                var img = document.createElement('img');
+                img.src = ev.target.result;
+                container.appendChild(img);
+            };
+            reader.readAsDataURL(file);
+        });
+    });
+})();
+</script>
+{% endblock %}

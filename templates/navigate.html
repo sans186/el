@@ -1,0 +1,270 @@
+{% extends "base.html" %}
+
+{% block title %}导航至招领点 - CampusTrust{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/gaode_map.css') }}">
+<style>
+    .nav-page {
+        display: flex;
+        flex-direction: column;
+        height: calc(100vh - 120px);
+        position: relative;
+    }
+    .nav-topbar {
+        background: #fff;
+        padding: 12px 16px;
+        border-bottom: 1px solid #eee;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        z-index: 10;
+    }
+    .nav-topbar .back-btn {
+        background: none;
+        border: none;
+        font-size: 20px;
+        cursor: pointer;
+        color: #333;
+        padding: 4px 8px;
+    }
+    .nav-topbar .nav-title {
+        font-weight: 700;
+        font-size: 16px;
+        flex: 1;
+    }
+    .nav-topbar .item-badge {
+        font-size: 12px;
+        color: #E8734A;
+        background: #fff5f0;
+        padding: 4px 10px;
+        border-radius: 20px;
+    }
+    .nav-map-wrap {
+        flex: 1;
+        position: relative;
+        min-height: 0;
+    }
+    .nav-map-wrap .map-container {
+        width: 100%;
+        height: 100%;
+    }
+    /* 底部招领点列表（可滑动） */
+    .station-strip {
+        position: absolute;
+        bottom: 0;
+        left: 0;
+        right: 0;
+        background: #fff;
+        border-radius: 16px 16px 0 0;
+        box-shadow: 0 -2px 12px rgba(0,0,0,0.08);
+        max-height: 40%;
+        overflow-y: auto;
+        z-index: 10;
+        padding: 12px 0;
+    }
+    .station-strip .strip-title {
+        font-weight: 700;
+        font-size: 14px;
+        padding: 0 16px 8px;
+        color: #333;
+        border-bottom: 1px solid #f0f0f0;
+        margin-bottom: 4px;
+    }
+    .station-card {
+        display: flex;
+        align-items: center;
+        padding: 12px 16px;
+        cursor: pointer;
+        border-bottom: 1px solid #f9f9f9;
+        transition: background 0.15s;
+    }
+    .station-card:hover, .station-card.active {
+        background: #fff5f0;
+    }
+    .station-card .rank-badge {
+        width: 28px;
+        height: 28px;
+        border-radius: 50%;
+        background: #E8734A;
+        color: #fff;
+        font-size: 12px;
+        font-weight: 700;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        margin-right: 12px;
+        flex-shrink: 0;
+    }
+    .station-card .rank-badge.far {
+        background: #999;
+    }
+    .station-card .station-info {
+        flex: 1;
+        min-width: 0;
+    }
+    .station-card .station-name {
+        font-weight: 600;
+        font-size: 14px;
+        color: #333;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    .station-card .station-addr {
+        font-size: 12px;
+        color: #999;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    .station-card .station-dist {
+        font-weight: 700;
+        font-size: 14px;
+        color: #E8734A;
+        margin-left: 12px;
+        flex-shrink: 0;
+    }
+    .station-card .nav-arrow {
+        margin-left: 4px;
+        color: #E8734A;
+    }
+    /* 出行方式切换（浮动面板） */
+    .mode-float {
+        position: absolute;
+        top: 12px;
+        left: 50%;
+        transform: translateX(-50%);
+        background: #fff;
+        border-radius: 24px;
+        box-shadow: 0 2px 12px rgba(0,0,0,0.12);
+        padding: 4px;
+        display: flex;
+        z-index: 10;
+    }
+    .mode-float .mode-btn {
+        border: none;
+        background: transparent;
+        padding: 8px 16px;
+        border-radius: 20px;
+        font-size: 13px;
+        font-weight: 600;
+        color: #666;
+        cursor: pointer;
+        transition: all 0.2s;
+    }
+    .mode-float .mode-btn.active {
+        background: #E8734A;
+        color: #fff;
+    }
+    .no-stations {
+        text-align: center;
+        padding: 40px 16px;
+        color: #999;
+    }
+    .route-summary {
+        position: absolute;
+        top: 60px;
+        left: 12px;
+        right: 12px;
+        background: #fff;
+        border-radius: 12px;
+        box-shadow: 0 2px 12px rgba(0,0,0,0.12);
+        padding: 12px 16px;
+        display: none;
+        z-index: 10;
+        font-size: 13px;
+    }
+    .route-summary.show {
+        display: block;
+    }
+    .route-summary .route-close {
+        position: absolute;
+        top: 4px;
+        right: 10px;
+        border: none;
+        background: none;
+        font-size: 18px;
+        cursor: pointer;
+        color: #999;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="nav-page">
+    <!-- 顶栏 -->
+    <div class="nav-topbar">
+        <button class="back-btn" onclick="history.back()">←</button>
+        <span class="nav-title">附近线下失物招领点</span>
+        <span class="item-badge">物品 #{{ item_id }}</span>
+    </div>
+
+    <!-- 地图区域 -->
+    <div class="nav-map-wrap">
+        <div id="navMapContainer" class="map-container"></div>
+
+        <!-- 出行方式切换 -->
+        <div class="mode-float" id="modeFloat">
+            <button class="mode-btn active" data-mode="walking">🚶 步行</button>
+            <button class="mode-btn" data-mode="driving">🚗 驾车</button>
+            <button class="mode-btn" data-mode="riding">🚲 骑行</button>
+        </div>
+
+        <!-- 路线摘要 -->
+        <div class="route-summary" id="routeSummary">
+            <button class="route-close" id="routeClose">&times;</button>
+            <div id="routeInfo"></div>
+        </div>
+
+        <!-- 招领点列表 -->
+        <div class="station-strip" id="stationStrip">
+            <div class="strip-title">附近招领点（按距离排序）</div>
+            <div id="stationList">
+                {% if stations %}
+                    {% for s in stations %}
+                    <div class="station-card"
+                         data-id="{{ s.id }}"
+                         data-lng="{{ s.longitude }}"
+                         data-lat="{{ s.latitude }}"
+                         data-name="{{ s.name }}"
+                         data-address="{{ s.address }}">
+                        <div class="rank-badge {% if s.distance > 3000 %}far{% endif %}">{{ loop.index }}</div>
+                        <div class="station-info">
+                            <div class="station-name">{{ s.name }}</div>
+                            <div class="station-addr">{{ s.address }}</div>
+                        </div>
+                        <div class="station-dist">
+                            {% if s.distance < 1000 %}
+                                {{ s.distance|int }}m
+                            {% else %}
+                                {{ "%.1f"|format(s.distance / 1000) }}km
+                            {% endif %}
+                        </div>
+                        <span class="nav-arrow">›</span>
+                    </div>
+                    {% endfor %}
+                {% else %}
+                    <div class="no-stations">附近暂无线下失物招领点</div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 数据注入 -->
+<script>
+    var NAV_STATIONS = {{ stations | tojson }};
+    var NAV_USER_LAT = {{ user_lat }};
+    var NAV_USER_LNG = {{ user_lng }};
+    var NAV_ITEM_ID = {{ item_id }};
+    var GAODE_API_KEY = "{{ config.GAODE_API_KEY }}";
+</script>
+
+<!-- 高德地图 JS API -->
+<script src="https://webapi.amap.com/maps?v=2.0&key={{ config.GAODE_API_KEY }}"></script>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{{ url_for('static', filename='js/navigate.js') }}"></script>
+{% endblock %}

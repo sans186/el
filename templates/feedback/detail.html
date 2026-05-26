@@ -1,0 +1,253 @@
+{% extends "layouts/base.html" %}
+{% block title %}反馈详情 — 404 Has Found{% endblock %}
+
+{% block extra_css %}
+<style>
+    .fb-detail-page {
+        padding: 0 16px;
+        max-width: 600px;
+        margin: 0 auto;
+    }
+    .fb-detail-page .view-header {
+        display: flex;
+        align-items: center;
+        padding: 12px 0;
+        margin-bottom: 16px;
+    }
+    .fb-detail-page .btn-back {
+        background: none;
+        border: none;
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        color: var(--text-primary, #333);
+        cursor: pointer;
+        font-size: 14px;
+        padding: 4px 0;
+        margin-right: 12px;
+    }
+    .fb-detail-page .view-title {
+        flex: 1;
+        font-size: 18px;
+        font-weight: 700;
+        margin: 0;
+    }
+
+    /* 反馈主体卡片 */
+    .fb-main-card {
+        background: #fff;
+        border-radius: 16px;
+        padding: 20px;
+        margin-bottom: 20px;
+        box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+    }
+    .fb-main-header {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        margin-bottom: 8px;
+    }
+    .fb-main-title {
+        font-size: 17px;
+        font-weight: 700;
+        color: #111;
+        flex: 1;
+        margin-right: 8px;
+    }
+    .fb-main-type {
+        font-size: 11px;
+        background: #F3F4F6;
+        padding: 4px 10px;
+        border-radius: 10px;
+        color: #666;
+        flex-shrink: 0;
+    }
+    .fb-main-status {
+        margin-top: 8px;
+    }
+    .fb-main-content {
+        margin-top: 12px;
+        font-size: 14px;
+        color: #444;
+        line-height: 1.7;
+        white-space: pre-wrap;
+    }
+    .fb-main-meta {
+        margin-top: 14px;
+        font-size: 12px;
+        color: #999;
+        display: flex;
+        gap: 16px;
+    }
+
+    /* 回复时间线 */
+    .reply-section {
+        margin-bottom: 100px;
+    }
+    .reply-section h3 {
+        font-size: 15px;
+        font-weight: 700;
+        color: #333;
+        margin-bottom: 14px;
+    }
+    .reply-item {
+        display: flex;
+        gap: 12px;
+        margin-bottom: 16px;
+    }
+    .reply-item.staff {
+        flex-direction: row-reverse;
+    }
+    .reply-avatar {
+        width: 36px;
+        height: 36px;
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 14px;
+        font-weight: 700;
+        color: #fff;
+        flex-shrink: 0;
+    }
+    .reply-avatar.user { background: #E8734A; }
+    .reply-avatar.staff { background: #059669; }
+    .reply-bubble {
+        background: #F3F4F6;
+        border-radius: 16px 16px 16px 4px;
+        padding: 12px 16px;
+        max-width: 75%;
+        font-size: 14px;
+        color: #333;
+        line-height: 1.6;
+        white-space: pre-wrap;
+    }
+    .reply-item.staff .reply-bubble {
+        background: #ECFDF5;
+        border-radius: 16px 16px 4px 16px;
+    }
+    .reply-meta {
+        font-size: 11px;
+        color: #999;
+        margin-top: 4px;
+    }
+    .reply-item.staff .reply-meta {
+        text-align: right;
+    }
+    .empty-replies {
+        text-align: center;
+        padding: 30px 16px;
+        color: #bbb;
+        font-size: 14px;
+    }
+
+    /* 底部回复栏 */
+    .reply-bar {
+        position: fixed;
+        bottom: 70px;
+        left: 0;
+        right: 0;
+        background: #fff;
+        padding: 10px 16px;
+        border-top: 1px solid #eee;
+        display: flex;
+        gap: 10px;
+        align-items: center;
+        z-index: 10;
+    }
+    .reply-bar input {
+        flex: 1;
+        padding: 12px 16px;
+        border: 1px solid #e5e7eb;
+        border-radius: 24px;
+        font-size: 14px;
+        outline: none;
+    }
+    .reply-bar input:focus {
+        border-color: #E8734A;
+    }
+    .reply-bar button {
+        background: #E8734A;
+        color: #fff;
+        border: none;
+        padding: 10px 20px;
+        border-radius: 24px;
+        font-weight: 700;
+        font-size: 14px;
+        cursor: pointer;
+        white-space: nowrap;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="fb-detail-page">
+    <div class="view-header">
+        <button type="button" class="btn-back" onclick="location.href='{{ url_for('feedback.list_feedbacks') }}'">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="15 18 9 12 15 6"/></svg>
+            <span>返回</span>
+        </button>
+        <h1 class="view-title">反馈详情</h1>
+        <div style="width:60px"></div>
+    </div>
+
+    <!-- 反馈主体 -->
+    <div class="fb-main-card">
+        <div class="fb-main-header">
+            <span class="fb-main-title">{{ feedback['title'] }}</span>
+            <span class="fb-main-type">{{ feedback['type'] }}</span>
+        </div>
+        <div class="fb-main-status">
+            {% set status = feedback['status'] %}
+            <span style="font-size:11px;padding:3px 10px;border-radius:12px;font-weight:600;
+                {% if status == 'pending' %}background:#FFF7ED;color:#EA580C
+                {% elif status == 'processing' %}background:#EFF6FF;color:#2563EB
+                {% elif status == 'resolved' %}background:#ECFDF5;color:#059669
+                {% else %}background:#F3F4F6;color:#6B7280{% endif %}">
+                {% if status == 'pending' %}待处理
+                {% elif status == 'processing' %}处理中
+                {% elif status == 'resolved' %}已解决
+                {% elif status == 'closed' %}已关闭
+                {% else %}{{ status }}{% endif %}
+            </span>
+        </div>
+        <div class="fb-main-content">{{ feedback['content'] }}</div>
+        <div class="fb-main-meta">
+            <span>{{ feedback.get('username', '我') }}</span>
+            <span>{{ feedback['created_at'] }}</span>
+        </div>
+    </div>
+
+    <!-- 回复时间线 -->
+    <div class="reply-section">
+        <h3>回复记录</h3>
+        {% if replies %}
+            {% for r in replies %}
+            <div class="reply-item {% if r['is_staff'] %}staff{% endif %}">
+                <div class="reply-avatar {% if r['is_staff'] %}staff{% else %}user{% endif %}">
+                    {{ r['username'][0] | upper if r['username'] else '?' }}
+                </div>
+                <div>
+                    <div class="reply-bubble">{{ r['content'] }}</div>
+                    <div class="reply-meta">
+                        {{ r['username'] }}
+                        {% if r['is_staff'] %}<span style="color:#059669;font-weight:600">· 客服</span>{% endif %}
+                        · {{ r['created_at'] }}
+                    </div>
+                </div>
+            </div>
+            {% endfor %}
+        {% else %}
+            <div class="empty-replies">暂无回复，客服将在 24 小时内处理您的反馈</div>
+        {% endif %}
+    </div>
+
+    <!-- 底部回复栏 -->
+    <form method="POST" action="{{ url_for('feedback.add_reply', feedback_id=feedback['feedback_id']) }}">
+        <div class="reply-bar">
+            <input type="text" name="content" placeholder="补充说明..." required>
+            <button type="submit">发送</button>
+        </div>
+    </form>
+</div>
+{% endblock %}

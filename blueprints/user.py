@@ -8,3 +8,9 @@ user_bp = Blueprint("user", __name__)
 def user_page():
     """个人中心页面"""
     return render_template('user.html', active_tab='user', default_route='profile')
+
+
+@user_bp.route("/settings")
+def settings():
+    """设置页面"""
+    return render_template('user/settings.html', active_tab='user', default_route='profile')

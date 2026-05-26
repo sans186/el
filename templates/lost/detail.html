@@ -1,0 +1,179 @@
+{% extends "layouts/base.html" %}
+{% block title %}物品详情 — 404 Has Found{% endblock %}
+
+{% block extra_css %}
+<style>
+    .detail-page {
+        padding: 0 16px;
+        max-width: 600px;
+        margin: 0 auto;
+    }
+    .detail-page .view-header {
+        display: flex;
+        align-items: center;
+        padding: 12px 0;
+        margin-bottom: 16px;
+    }
+    .detail-page .btn-back {
+        background: none;
+        border: none;
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        color: #333;
+        cursor: pointer;
+        font-size: 14px;
+        padding: 4px 0;
+        margin-right: 12px;
+    }
+    .detail-page .view-title {
+        flex: 1;
+        font-size: 18px;
+        font-weight: 700;
+        margin: 0;
+    }
+
+    .detail-card {
+        background: #fff;
+        border-radius: 16px;
+        overflow: hidden;
+        margin-bottom: 16px;
+        box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+    }
+    .detail-image {
+        width: 100%;
+        height: 240px;
+        object-fit: cover;
+        background: #f3f4f6;
+    }
+    .detail-body {
+        padding: 20px;
+    }
+    .detail-title {
+        font-size: 18px;
+        font-weight: 700;
+        color: #111;
+        margin-bottom: 8px;
+    }
+    .detail-meta {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+        font-size: 13px;
+        color: #888;
+        margin-bottom: 14px;
+    }
+    .detail-meta span {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+    }
+    .detail-desc {
+        font-size: 14px;
+        color: #444;
+        line-height: 1.7;
+        white-space: pre-wrap;
+    }
+    .detail-status {
+        display: inline-block;
+        padding: 4px 12px;
+        border-radius: 12px;
+        font-size: 12px;
+        font-weight: 600;
+        margin-top: 12px;
+    }
+    .status-searching { background: #FFF7ED; color: #EA580C; }
+    .status-found { background: #ECFDF5; color: #059669; }
+    .status-closed { background: #F3F4F6; color: #6B7280; }
+
+    .detail-actions {
+        display: flex;
+        gap: 10px;
+        margin-top: 20px;
+    }
+    .btn-outline {
+        flex: 1;
+        padding: 12px;
+        border: 2px solid #E8734A;
+        background: #fff;
+        color: #E8734A;
+        border-radius: 14px;
+        font-size: 15px;
+        font-weight: 700;
+        cursor: pointer;
+        text-align: center;
+        text-decoration: none;
+        transition: background 0.2s;
+    }
+    .btn-primary-action {
+        flex: 1;
+        padding: 12px;
+        border: none;
+        background: #E8734A;
+        color: #fff;
+        border-radius: 14px;
+        font-size: 15px;
+        font-weight: 700;
+        cursor: pointer;
+        text-align: center;
+        text-decoration: none;
+        transition: background 0.2s;
+    }
+    .btn-primary-action:hover {
+        background: #d4653c;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="detail-page">
+    <div class="view-header">
+        <button type="button" class="btn-back" onclick="location.href='{{ url_for('lost.lost_page') }}'">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="15 18 9 12 15 6"/></svg>
+            <span>返回</span>
+        </button>
+        <h1 class="view-title">物品详情</h1>
+        <div style="width:60px"></div>
+    </div>
+
+    <div class="detail-card">
+        {% if item.get('image') %}
+        <img class="detail-image" src="{{ item['image'] }}" alt="{{ item.get('title', '物品图片') }}" onerror="this.style.display='none'">
+        {% endif %}
+        <div class="detail-body">
+            <div class="detail-title">{{ item.get('title', item.get('description', '无标题')) }}</div>
+            <div class="detail-meta">
+                <span>📍 {{ item.get('last_seen_location', item.get('location', '未知')) }}</span>
+                <span>🕐 {{ item.get('lost_time', item.get('last_seen_time', item.get('create_time', ''))) }}</span>
+                <span>👤 {{ item.get('username', '匿名') }}</span>
+            </div>
+            <div class="detail-desc">{{ item.get('description', '暂无描述') }}</div>
+            <div class="detail-status status-{{ item.get('status', 'searching') }}">
+                {% set st = item.get('status', 'searching') %}
+                {% if st == 'searching' %}寻找中
+                {% elif st == 'found' %}已找到
+                {% elif st == '原地' %}原地
+                {% elif st == '已移交' %}已移交
+                {% elif st == '已领取' %}已领取
+                {% else %}{{ st }}
+                {% endif %}
+            </div>
+
+            {% if not is_owner %}
+            <div class="detail-actions">
+                <a href="{{ url_for('chat.start_conversation', item_id=item['lost_id'] if 'lost_id' in item else item['find_id']) }}"
+                   class="btn-primary-action">
+                    💬 联系失主
+                </a>
+            </div>
+            {% else %}
+            <div style="margin-top:20px;padding:12px;background:#F9FAFB;border-radius:12px;text-align:center;color:#999;font-size:13px;">
+                这是您发布的物品
+            </div>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="section-bottom-spacer"></div>
+</div>
+{% endblock %}
