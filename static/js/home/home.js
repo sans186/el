@@ -5,6 +5,27 @@
 
 // ─── Render: Home ─────────────────────────────────
 function renderHome() {
+  // ─── 检查 localStorage 中是否有新发布的寻物启事 ───
+  // publish_lost.html 发布成功后会将新物品存入 localStorage.newLostItem
+  // 主页加载时读取该数据，插入到列表最顶部，其余物品下移
+  try {
+    const stored = localStorage.getItem('newLostItem');
+    if (stored) {
+      const newItem = JSON.parse(stored);
+      const categoryIconMap = {
+        '证件': '🪪', '数码': '🎧', '书籍': '📚',
+        '服饰': '👕', '生活用品': '🧴', '运动器材': '🏀',
+        '其他': '📦'
+      };
+      newItem.icon = categoryIconMap[newItem.category] || '📦';
+      Store.lostItems.unshift(newItem);
+      localStorage.removeItem('newLostItem');
+      console.log('[主页] 检测到新寻物启事，已插入列表顶部:', newItem.title);
+    }
+  } catch (e) {
+    console.warn('[主页] 读取新物品缓存失败:', e);
+  }
+
   // Render home feed
   const homeFeedList = document.getElementById('homeFeedList');
   if (homeFeedList) {
@@ -42,7 +63,14 @@ function renderHome() {
 }
 
 // ─── Render: Lost List (Split: 招领 + 寻物) ────────
-let currentLostTab = 'found';
+// 默认标签：优先显示有数据的列表
+let currentLostTab = (function() {
+  try {
+    var stored = localStorage.getItem('seekingItems');
+    if (stored && JSON.parse(stored).length > 0) return 'seeking';
+  } catch(e) {}
+  return 'found';
+})();
 
 // ─── Camera State ─────────────────────────────────
 const camState = { 
@@ -59,33 +87,46 @@ let cameraEventsBound = false;
 function renderLostList(filters = {}) {
   const cat = filters.cat || 'all';
   const status = filters.status || 'all';
-  
+
   let items = currentLostTab === 'found' ? [...Store.lostItems] : [...Store.seekingItems];
-  
+
+  // 按发布时间倒序排列（最新在最前面）
+  items.sort(function(a, b) {
+    var ta = a.publishedAt || '';
+    var tb = b.publishedAt || '';
+    if (ta > tb) return -1;
+    if (ta < tb) return 1;
+    return 0;
+  });
+
   // Filter by category
   if (cat !== 'all') {
     const catMap = { cert: '证件', digital: '数码', book: '书籍', daily: '生活用品', other: '其他' };
     items = items.filter(i => i.category === (catMap[cat] || cat));
   }
-  
+
   // Filter by status
   if (status !== 'all') {
     items = items.filter(i => i.status === status);
   }
-  
+
   const lostFeedList = document.getElementById('lostFeedList');
   if (lostFeedList) {
-    lostFeedList.innerHTML = items.map(item => `
-      <div class="feed-card" onclick="Router.goTo('detail',{id:${item.id}})">
-        <div class="feed-card-img">${getItemImage(item)}</div>
-        <div class="feed-card-body">
-          <div class="feed-card-title">${item.title}</div>
-          <div class="feed-card-meta">📍 ${item.place} · 🕐 ${item.time}</div>
-          <div class="feed-card-footer">${tagHTML(item.status)}</div>
-        </div>
-      </div>
-    `).join('');
-    
+    lostFeedList.innerHTML = items.map(item => {
+      // 有图片显示图片，无图片显示默认图标
+      var imgHtml = item.coverImage
+        ? '<img src="' + item.coverImage + '" alt="' + item.title + '" style="width:100%;height:100%;object-fit:cover;border-radius:10px;">'
+        : getItemImage(item);
+      return '<div class="feed-card" onclick="Router.goTo(\'detail\',{id:' + item.id + '})">' +
+        '<div class="feed-card-img">' + imgHtml + '</div>' +
+        '<div class="feed-card-body">' +
+          '<div class="feed-card-title">' + item.title + '</div>' +
+          '<div class="feed-card-meta">📍 ' + item.place + ' · 🕐 ' + item.time + '</div>' +
+          '<div class="feed-card-footer">' + tagHTML(item.status) + '</div>' +
+        '</div>' +
+      '</div>';
+    }).join('');
+
     const empty = document.getElementById('lostEmpty');
     if (empty) empty.style.display = items.length === 0 ? 'block' : 'none';
   }
@@ -773,11 +814,12 @@ function renderMarket(filters = {}) {
 }
 
 // ─── Render: Profile ──────────────────────────────
-function renderProfile() {
-  if (!MAuth.isLoggedIn) {
-    Router.navigate('login');
-    return;
-  }
+// function renderProfile() {
+//   if (!MAuth.isLoggedIn) {
+//      Router.navigate('login');
+//     // window.location.href = '/';
+//     return;
+//   }
   
   // Render credit log
   const creditList = document.getElementById('creditTimeline') || document.getElementById('creditTimeline2');
@@ -810,9 +852,14 @@ function renderProfile() {
 // ─── Home Page Event Bindings ─────────────────────
 
 function bindHomeEvents() {
-  // Lost tabs (招领 / 寻物)
+  // 同步 lost tabs UI 与 currentLostTab 初始状态
   const lostTabs = document.getElementById('lostTabs');
   if (lostTabs) {
+    // 初始化选中状态
+    $$('#lostTabs .lost-tab').forEach(function(t) {
+      t.classList.toggle('active', t.dataset.lostTab === currentLostTab);
+    });
+
     lostTabs.addEventListener('click', e => {
       const tab = e.target.closest('.lost-tab');
       if (!tab) return;

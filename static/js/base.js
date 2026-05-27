@@ -5,22 +5,8 @@
 
 // ─── Mock Data ───────────────────────────────────
 const Store = {
-  lostItems: [
-    { id: 1, title: '黑色校园卡', category: '证件', place: '图书馆二楼', time: '2小时前', status: '已移交', mode: '安全移交', finder: '张同学', confirmer: '李老师', reward: 30, icon: '🪪', detail: '图书馆二楼阅览室发现，已移交至管理处安全保管' },
-    { id: 2, title: '白色无线耳机', category: '数码', place: '第一食堂', time: '5小时前', status: '原地', mode: '发现原地', finder: '王同学', confirmer: null, reward: 20, icon: '🎧', detail: '第一食堂3号桌旁发现，物品暂留原地，请失主尽快前往' },
-    { id: 3, title: '蓝色保温水杯', category: '生活用品', place: '3号教学楼', time: '1天前', status: '已领取', mode: '安全移交', finder: '赵同学', confirmer: '李老师', reward: 30, icon: '🧴', detail: '3号教学楼301教室发现，失主已成功认领' },
-    { id: 4, title: '学生证 - 计算机学院', category: '证件', place: '行政楼大厅', time: '2天前', status: '已移交', mode: '安全移交', finder: '刘同学', confirmer: '张老师', reward: 30, icon: '🪪', detail: '行政楼大厅前台处发现，已移交至管理处' },
-    { id: 5, title: '考研英语真题集', category: '书籍', place: '图书馆四楼', time: '3小时前', status: '原地', mode: '发现原地', finder: '陈同学', confirmer: null, reward: 15, icon: '📚', detail: '图书馆四楼自习区桌面发现，暂留原地' },
-    { id: 6, title: '黑色双肩包', category: '生活用品', place: '第二食堂', time: '1天前', status: '已移交', mode: '安全移交', finder: '林同学', confirmer: '李老师', reward: 40, icon: '🎒', detail: '第二食堂2楼角落发现，包内有课本和文具，已移交管理处' },
-    { id: 7, title: '钥匙串 - 带U盘', category: '其他', place: '图书馆一楼', time: '30分钟前', status: '原地', mode: '发现原地', finder: '周同学', confirmer: null, reward: 10, icon: '🔑', detail: '图书馆一楼储物柜旁发现' },
-  ],
-  seekingItems: [
-    { id: 201, title: '灰色笔记本电脑包', category: '数码', place: '第一食堂', time: '昨天', status: '寻找中', reward: 50, icon: '💻', detail: '在第一食堂二楼丢失，内有ThinkPad笔记本和充电器，非常重要！' },
-    { id: 202, title: '银色保温杯', category: '生活用品', place: '图书馆三楼', time: '2天前', status: '寻找中', reward: 20, icon: '🧴', detail: '星巴克联名款银色保温杯，上面贴有猫咪贴纸' },
-    { id: 203, title: '身份证 - 李明', category: '证件', place: '行政楼附近', time: '3天前', status: '寻找中', reward: 80, icon: '🪪', detail: '办理手续时不慎遗失，姓名李明，身份证号以320开头' },
-    { id: 204, title: '高等数学下册课本', category: '书籍', place: '3号教学楼201', time: '1周前', status: '寻找中', reward: 15, icon: '📚', detail: '封面有蓝色笔记，内页夹有复习笔记，考试急需' },
-    { id: 205, title: 'AirPods充电盒', category: '数码', place: '操场看台', time: '4天前', status: '寻找中', reward: 60, icon: '🎧', detail: '白色AirPods Pro充电盒，上面刻有"LJ"字样' },
-  ],
+  lostItems: [],
+  seekingItems: [],
   secondhandItems: [
     { id: 101, title: '机械键盘 Cherry轴', category: '数码', price: 128, condition: '九成新', place: '东区宿舍', isTrusted: true, icon: '⌨️' },
     { id: 102, title: '高等数学教材套装', category: '书籍', price: 35, condition: '七成新', place: '西区面交', isTrusted: true, icon: '📚' },
@@ -48,6 +34,19 @@ const Store = {
     { id: 8, name: '校园卫士', desc: '连续活跃12月', earned: false, icon: '🛡️' },
   ]
 };
+
+// ─── Data Loader: 从 localStorage 加载动态数据 ─────
+// 如需对接真实后端 API，将此函数改为 fetch('/api/seeking-items') 即可
+function loadItemsFromStorage() {
+  try {
+    var seekingStored = localStorage.getItem('seekingItems');
+    if (seekingStored) {
+      Store.seekingItems = JSON.parse(seekingStored);
+    }
+  } catch (e) {
+    console.warn('读取 seekingItems 缓存失败:', e);
+  }
+}
 
 // ─── Shortcuts ────────────────────────────────────
 const $ = (s, c) => (c || document).querySelector(s);
@@ -108,7 +107,9 @@ const Router = {
   init() {
     // Load session
     MAuth.loadSession();
-    
+    // Load dynamic items from localStorage
+    loadItemsFromStorage();
+
     // Handle hash navigation
     window.addEventListener('hashchange', () => this.handleHash());
     this.handleHash();
@@ -272,6 +273,7 @@ function bindEvents() {
 // ─── Init ────────────────────────────────────────
 document.addEventListener('DOMContentLoaded', () => {
   MAuth.loadSession();
+  loadItemsFromStorage();
   bindEvents();
   Router.init();
 });

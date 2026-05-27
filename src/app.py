@@ -94,6 +94,12 @@ def home():
         return redirect(url_for('index'))
 
 
+@app.route('/publish-lost')
+def publish_lost():
+    """发布寻物启事页面"""
+    return render_template('publish_lost.html')
+
+
 @app.route('/clear_flash', methods=['POST'])
 def clear_flash():
     """清除 session 中的 flash 消息"""
