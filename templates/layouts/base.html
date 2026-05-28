@@ -101,6 +101,19 @@
 
 <script src="{{ url_for('static', filename='js/transitions/meteor-tear.js') }}"></script>
 <script src="{{ url_for('static', filename='js/base.js') }}"></script>
+<!-- Core utilities & API (no module deps) -->
+<script src="{{ url_for('static', filename='js/core/utils.js') }}"></script>
+<script src="{{ url_for('static', filename='js/core/api.js') }}"></script>
+<!-- Feature modules (loaded in dependency order) -->
+<script src="{{ url_for('static', filename='js/modules/camera.js') }}"></script>
+<script src="{{ url_for('static', filename='js/modules/photo-gallery.js') }}"></script>
+<script src="{{ url_for('static', filename='js/modules/ai-recognition.js') }}"></script>
+<script src="{{ url_for('static', filename='js/modules/publish-found.js') }}"></script>
+<script src="{{ url_for('static', filename='js/modules/match-modals.js') }}"></script>
+<script src="{{ url_for('static', filename='js/modules/home-render.js') }}"></script>
+<script src="{{ url_for('static', filename='js/modules/feedback.js') }}"></script>
+<script src="{{ url_for('static', filename='js/modules/home-events.js') }}"></script>
+<!-- Init (last, depends on all modules) -->
 <script src="{{ url_for('static', filename='js/home/home.js') }}"></script>
 <script src="{{ url_for('static', filename='js/auth/login.js') }}"></script>
 <script src="{{ url_for('static', filename='js/auth/register.js') }}"></script>
