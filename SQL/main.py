@@ -17,7 +17,10 @@ POOL_TIMEOUT = int(_environ.get("MYSQL_POOL_TIMEOUT", 10))
 
 
 class _ConnectionProxy:
-    """连接代理 —— close() 归还连接池而非真正关闭，其余调用透传到真实连接。"""
+    """连接代理 —— close() 归还连接池而非真正关闭，其余调用透传到真实连接。
+
+    归还前强制回滚未提交事务，确保下一个使用者拿到干净的连接。
+    """
     __slots__ = ('_conn', '_pool')
 
     def __init__(self, conn, pool):
@@ -28,6 +31,10 @@ class _ConnectionProxy:
         return getattr(self._conn, name)
 
     def close(self):
+        try:
+            self._conn.rollback()
+        except Exception:
+            pass
         self._pool.put(self._conn)
 
 
@@ -61,6 +68,7 @@ class ConnectionPool:
             'read_timeout': 30,
             'write_timeout': 30,
             'autocommit': False,
+            'init_command': "SET time_zone='+08:00', sql_mode='STRICT_TRANS_TABLES,NO_ENGINE_SUBSTITUTION'",
         }
         # API 网关模式下跳过预创建，连接在 get() 时按需创建
 

@@ -60,6 +60,10 @@ class Both_find_and_lost(MySQL):
     def confirm_claim_request(self, request_id, finder_uid, credit_bonus=30):
         """
         发现者确认某个认领请求有效，将物品移交给该失主。
+
+        使用 FOR UPDATE 行锁防止并发确认同一物品导致的竞态条件。
+        （仅 pymysql 直连模式有效；API 网关模式下无事务保护，见风险清单）
+
         操作：
         - claim_request.status → 'confirmed'
         - found_item.status → 'claimed'
@@ -71,33 +75,35 @@ class Both_find_and_lost(MySQL):
         try:
             conn = self.connect()
             with conn.cursor() as cur:
-                # 获取请求信息
+                # 锁定 found_item 行，防止并发确认
                 cur.execute(
-                    "SELECT request_id, owner_uid, found_id, lost_id, status "
-                    "FROM claim_request WHERE request_id = %s",
+                    "SELECT finder_uid, status FROM found_item "
+                    "WHERE found_id = (SELECT found_id FROM claim_request WHERE request_id = %s) "
+                    "FOR UPDATE",
                     (request_id,)
-                )
-                row = cur.fetchone()
-                if not row:
-                    raise ValueError(f"认领请求 {request_id} 不存在")
-                req_owner_uid, found_id, lost_id, req_status = row[1:]
-
-                if req_status != 'pending':
-                    raise ValueError(f"该请求状态为 '{req_status}'，无法确认")
-
-                # 验证 found_item 归属
-                cur.execute(
-                    "SELECT finder_uid, status FROM found_item WHERE found_id = %s",
-                    (found_id,)
                 )
                 found_row = cur.fetchone()
                 if not found_row:
-                    raise ValueError(f"失物记录 {found_id} 不存在")
+                    raise ValueError(f"认领请求 {request_id} 关联的失物记录不存在")
                 actual_finder, found_status = found_row
+
+                # 锁定 claim_request 行
+                cur.execute(
+                    "SELECT owner_uid, found_id, lost_id, status "
+                    "FROM claim_request WHERE request_id = %s FOR UPDATE",
+                    (request_id,)
+                )
+                req_row = cur.fetchone()
+                if not req_row:
+                    raise ValueError(f"认领请求 {request_id} 不存在")
+                req_owner_uid, found_id, lost_id, req_status = req_row
+
                 if actual_finder != finder_uid:
                     raise ValueError("只有物品发现者才能确认认领请求")
                 if found_status != 'pending':
                     raise ValueError(f"该物品状态为 '{found_status}'，无法认领")
+                if req_status != 'pending':
+                    raise ValueError(f"该请求状态为 '{req_status}'，无法确认")
 
                 # 1. 标记当前请求为 confirmed
                 cur.execute(
@@ -143,7 +149,7 @@ class Both_find_and_lost(MySQL):
 
     def reject_claim_request(self, request_id, finder_uid):
         """
-        发现者拒绝某个认领请求。
+        发现者拒绝某个认领请求。使用 FOR UPDATE 防止并发竞态。
         """
         conn = None
         try:
@@ -153,7 +159,8 @@ class Both_find_and_lost(MySQL):
                     "SELECT cr.owner_uid, cr.found_id, cr.status, fi.finder_uid "
                     "FROM claim_request cr "
                     "JOIN found_item fi ON cr.found_id = fi.found_id "
-                    "WHERE cr.request_id = %s",
+                    "WHERE cr.request_id = %s "
+                    "FOR UPDATE",
                     (request_id,)
                 )
                 row = cur.fetchone()
@@ -681,6 +688,11 @@ class Both_find_and_lost(MySQL):
         [已弃用] 直接认领（绕过认领请求机制）。
         保留以兼容旧蓝图调用，新代码请走 create_claim_request → confirm_claim_request 流程。
         """
+        import warnings
+        warnings.warn(
+            "claim_found_item is deprecated. Use create_claim_request + confirm_claim_request instead.",
+            DeprecationWarning, stacklevel=2
+        )
         conn = None
         try:
             conn = self.connect()

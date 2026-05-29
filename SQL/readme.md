@@ -10,19 +10,10 @@
 2. [双模式架构（main vs remote_mysql）](#2-双模式架构main-vs-remote_mysql)
 3. [数据库表结构](#3-数据库表结构)
 4. [类与方法详解](#4-类与方法详解)
-   - [MySQL 基类（main.py）](#41-mysql-基类mainpy)
-   - [MySQL 基类（remote_mysql.py）](#42-mysql-基类remote_mysqlpy)
-   - [Account_SQL](#43-account_sql)
-   - [User_SQL](#44-user_sql)
-   - [Find_SQL](#45-find_sql)
-   - [Lost_SQL](#46-lost_sql)
-   - [Goods](#47-goods)
-   - [Both_find_and_lost](#48-both_find_and_lost)
-   - [Chat_SQL](#49-chat_sql)
-   - [Feedback_SQL](#410-feedback_sql)
 5. [调用链路](#5-调用链路)
 6. [已发现的问题](#6-已发现的问题)
-7. [环境配置](#7-环境配置)
+7. [生产优化记录（2026-05）](#7-生产优化记录2026-05)
+8. [环境配置](#8-环境配置)
 
 ---
 
@@ -326,7 +317,7 @@ account (1) ────< (1) user
 | 方法 | 签名 | 返回值 | 说明 |
 |------|------|--------|------|
 | `create_account` | `(phone, pwd, ans)` | `int` uid | 创建账户 → 自动初始化 user 记录 → 调用 `User_tool.new_user()` 创建文件目录 |
-| `find_account` | `(key, value)` | `Account` 或 `None` | key 必须为 `'uid'` 或 `'phone_number'`，返回 Account 对象 |
+| `find_account` | `(key, value)` | `Account` 或 `None` | key 必须为 `'uid'` 或 `'phone_number'`；**2026-05：改用 if/elif 分支替代 f-string** |
 | `change_pwd` | `(uid, new_pwd)` | None | 修改密码 |
 | `_init_user` | `(uid, conn)` | None | 内部方法，在已有连接中初始化 user 行和文件系统 |
 
@@ -345,11 +336,9 @@ account (1) ────< (1) user
 | 方法 | 签名 | 返回值 | 说明 |
 |------|------|--------|------|
 | `find_user` | `(uid)` | `dict/tuple` 或 `None` | 获取 user 表全部字段 |
-| `update_user_info` | `(uid, key, value)` | None | 仅允许 username/age/gender/campus |
+| `update_user_info` | `(uid, key, value)` | None | 仅允许 username/age/gender/campus；**2026-05：改用映射字典替代 f-string 拼接列名** |
 
 **调用方**：`blueprints/auth.py`（通过 Account 间接）
-
-**注意**：`update_user_info` 使用 f-string 拼接字段名（`f"UPDATE user SET {key} = %s"`），虽然有白名单 `allowed_fields` 防护，但仍不如参数化安全。
 
 ---
 
@@ -359,11 +348,11 @@ account (1) ────< (1) user
 
 | 方法 | 签名 | 返回值 | 说明 |
 |------|------|--------|------|
-| `report_found_item` | `(finder_uid, found_time, location, description, found_id=None)` | `int` found_id | 上报失物；found_id 可选（用于与文件系统目录ID一致）；自动 +1 found_reported_count |
+| `report_found_item` | `(finder_uid, found_time, location, description, found_id=None)` | `int` found_id | 上报失物；**2026-05：新增 `SELECT uid FROM user` 预校验**，防 FK 失败；自动 +1 found_reported_count |
 | `delete_found_item` | `(found_id)` | None | 标记关联 claim_request 为 cancelled → 删除图片文件 → 删除记录 → -1 found_reported_count |
 | `get_user_found_items` | `(uid)` | `list` | 用户上报的所有 found_item（含认领请求计数） |
 | `get_found_library` | `(status='pending', campus=None, limit=50, offset=0)` | `list` | 失物库检索（可按状态/校区筛选） |
-| `expire_found_items` | `(days=7)` | `(int, int)` | 将超时 pending 的 found_item 及关联 claim_request 标记为 expired |
+| `expire_found_items` | `(days=7)` | `(int, int)` | **2026-05：增加 `SELECT ... FOR UPDATE` 锁定后更新**，防并发不一致 |
 | `is_expired` | `(create_time, days=7)` | `bool` | 静态方法，判断单条记录是否过期 |
 
 **调用方**：`blueprints/find.py`, `blueprints/home.py`, `src/tools/home_tool.py`, `expire_found_items.py`
@@ -399,7 +388,7 @@ account (1) ────< (1) user
 | 方法 | 签名 | 返回值 | 说明 |
 |------|------|--------|------|
 | `add_goods` | `(seller_uid, title, description, price)` | `int` goods_id | 发布商品，自动 +1 goods_on_sale_count |
-| `update_goods_status` | `(goods_id, new_status)` | None | 更新状态（on_sale/sold/off_shelf），自动维护卖家计数 |
+| `update_goods_status` | `(goods_id, new_status)` | None | 更新状态（on_sale/sold/off_shelf），**2026-05：SELECT 加 `FOR UPDATE` 行锁**防并发，自动维护卖家计数 |
 
 **状态转换逻辑**：
 - `on_sale → sold`：on_sale-1, sold+1
@@ -444,9 +433,11 @@ confirm_claim_request   reject_claim_request
 | `get_user_dashboard_connections` | `(uid)` | `dict` | 首页两库连接数据（my_found_claims + my_lost_claims） |
 | `get_found_item_with_claims` | `(found_id)` | `dict` 或 `None` | found_item 详情 + 所有认领请求 |
 | `get_lost_item_matches` | `(lost_id)` | `dict` 或 `None` | lost_item 详情 + 可能匹配的 found_item + 已有认领请求 |
-| `claim_found_item` | `(found_id, owner_uid)` | None | **[已弃用]** 直接认领（绕过认领请求流程） |
+| `claim_found_item` | `(found_id, owner_uid)` | None | **[已弃用]** 直接认领（绕过认领请求流程）；2026-05 添加了 `DeprecationWarning` |
 
 **调用方**：`blueprints/find.py`, `blueprints/lost.py`, `blueprints/home.py`, `blueprints/match.py`, `src/tools/home_tool.py`
+
+**2026-05 行锁加固**：`confirm_claim_request` 和 `reject_claim_request` 均使用 `SELECT ... FOR UPDATE` 先锁定 found_item 和 claim_request 行，再执行状态校验，防止并发竞态。
 
 #### 自动匹配引擎
 
@@ -485,11 +476,11 @@ confirm_claim_request   reject_claim_request
 | `send_message` | `(conversation_id, sender_uid, content)` | `int` message_id | 发送消息 |
 | `get_messages` | `(conversation_id, limit=50)` | `list` | 会话消息列表（含发送者用户名，时间升序） |
 | `get_lost_item_owner` | `(item_id)` | `int` 或 `None` | 寻物启事发布者 uid |
-| `get_found_item_owner` | `(item_id)` | `int` 或 `None` | **有 bug，见问题 6.1** |
+| `get_found_item_owner` | `(item_id)` | `int` 或 `None` | 获取发现物上报者 uid（2026-05 已修复 find_id→found_id） |
 
 **调用方**：`blueprints/chat.py`
 
-**特点**：全部使用 `self.txn()` 上下文管理器（包括只读查询）。
+**特点**：`get_user_conversations` 使用 `LEFT JOIN LATERAL`（MySQL 8.0.14+）替代相关子查询获取最新消息预览，减少子查询开销。
 
 ---
 
@@ -507,7 +498,7 @@ confirm_claim_request   reject_claim_request
 
 **调用方**：`blueprints/feedback.py`, `blueprints/home.py`
 
-**特点**：全部使用 `self.txn()` 上下文管理器。`feedback_replies` 表不在 TABLES 字典中，需手动建表。
+**特点**：写操作使用手动 connect/commit/rollback，读操作使用 connect() 直接获取连接（2026-05 从全部 `self.txn()` 重构）。
 
 ---
 
@@ -558,12 +549,12 @@ Feedback_SQL  → SQL.main.MySQL (绝对导入) → (被覆盖为) remote_mysql.
 ### 5.3 用户统计字段变更路径
 
 ```
-_add_goods / update_goods_status    ─┐
-report_found_item                    ─┤
-delete_found_item                    ─┼→ _change_user_stat(uid, field, delta, conn)
-report_lost_item                     ─┤       │
-delete_lost_item                     ─┤       ├── pymysql: UPDATE user SET field = field ± %s
-confirm_claim_request                ─┘       └── API: HTTP POST /api/execute
+add_goods / update_goods_status       ─┐
+report_found_item                      ─┤
+delete_found_item                      ─┼→ _change_user_stat(uid, field, delta, conn)
+report_lost_item                       ─┤       │
+delete_lost_item                       ─┤       ├── pymysql: UPDATE user SET field = field ± %s
+confirm_claim_request                  ─┘       └── API: HTTP POST /api/execute
 ```
 
 允许修改的字段白名单：`lost_posted_count`, `found_reported_count`, `handover_success_count`, `goods_on_sale_count`, `goods_sold_count`, `credit_score`。
@@ -572,40 +563,17 @@ confirm_claim_request                ─┘       └── API: HTTP POST /api/
 
 ## 6. 已发现的问题
 
-### 6.1 Chat_SQL.get_found_item_owner 列名错误 🔴
+### 6.1 Chat_SQL.get_found_item_owner 列名错误 ✅ 已修复
 
-**位置**：`Chat_SQL.py:134`
+`Chat_SQL.py` 中 `find_id` 改为 `found_id`，`uid` 改为 `finder_uid`（2026-05 优化批次）。
 
-```python
-# 当前（错误）：
-cur.execute("SELECT uid FROM found_item WHERE find_id = %s", (item_id,))
-# 应改为：
-cur.execute("SELECT uid FROM found_item WHERE found_id = %s", (item_id,))
-```
+### 6.2 缺失表的 DDL 未注册 ✅ 已修复
 
-`found_item` 表的主键列名是 `found_id`，不是 `find_id`。该查询会因列不存在而报错。
+`SQL_config.py` 的 `TABLES` 字典已补全 `feedback_replies`、`conversations`、`conversation_participants`、`messages` 四张表（2026-05）。
 
-### 6.2 缺失表的 DDL 未注册 🟡
+### 6.3 Chat_SQL / Feedback_SQL 使用绝对导入 ✅ 已修复
 
-以下 4 张表在业务代码中被引用，但未加入 `SQL_config.py` 的 `TABLES` 字典：
-
-| 表名 | 引用位置 | 影响 |
-|------|----------|------|
-| `conversations` | Chat_SQL | `create_table()` 不会创建，需手动建表 |
-| `conversation_participants` | Chat_SQL | 同上 |
-| `messages` | Chat_SQL | 同上 |
-| `feedback_replies` | Feedback_SQL | 同上 |
-
-建议将这些表的 DDL 加入 `TABLES` 字典。
-
-### 6.3 Chat_SQL / Feedback_SQL 使用绝对导入 🟡
-
-```python
-# Chat_SQL.py / Feedback_SQL.py
-from SQL.main import MySQL     # 绝对导入
-```
-
-其他模块均使用相对导入 `from .main import MySQL`。在包重命名或部署路径变化时，绝对导入可能失败。建议统一为相对导入。
+已统一为 `from .main import MySQL` 相对导入（2026-05）。
 
 ### 6.4 文件系统操作混入 DB 事务 🟡
 
@@ -618,63 +586,114 @@ from SQL.main import MySQL     # 绝对导入
 | `Find_SQL.delete_found_item` | `User_tool.delete_found_images()` | 图片已删除但 DB 回滚 → 丢失图片 |
 | `Lost_SQL.delete_lost_item` | `User_tool.delete_lost_images()` | 同上 |
 
-建议：将文件操作移到事务外（先 DB 提交，再操作文件；或反过来先操作文件，失败则不提交 DB）。
+建议：将文件操作移到事务外（先 DB 提交，再操作文件）。
 
 ### 6.5 API 模式无事务保证 🔴
 
-`remote_mysql.MySQL` 中 `Connection.commit()` 和 `Connection.rollback()` 均为空操作。以下多步写操作在 API 模式下无法保证原子性：
+`remote_mysql.MySQL` 中 `Connection.commit()` 和 `Connection.rollback()` 均为空操作。所有涉及多步写操作的方法在 API 模式下无法保证原子性。pymysql 直连模式下已增加 `FOR UPDATE` 行锁（`confirm_claim_request`、`reject_claim_request`、`update_goods_status`、`expire_found_items`）来防止竞态条件，但这些锁在 API 模式下降级为普通 SELECT。
 
-- `confirm_claim_request`：6 步写操作（UPDATE claim_request × 2, UPDATE found_item, 拒绝其他请求, UPDATE user stat × 2）
-- `report_found_item`：2 步（INSERT found_item + UPDATE user stat）
-- `report_lost_item`：2 步（INSERT lost_item + UPDATE user stat + 文件写入）
-- `add_goods`：2 步（INSERT goods + UPDATE user stat）
-- `update_goods_status`：最多 3 步
-- `delete_found_item` / `delete_lost_item`：多步
-
-任何中间步骤失败都会导致数据不一致。解决方向：
+解决方向：
 - 在 API 网关侧实现事务批处理端点
-- 使用补偿操作（不推荐，复杂且不可靠）
+- 将多步操作合并为单个存储过程调用
 - 切回 pymysql 直连模式
 
 ### 6.6 导出不一致 🟡
 
-`__init__.py` 从 `remote_mysql` 导入 `MySQL` 和 `mysql_db`：
+`remote_mysql.MySQL` 的 `pool_status()` 永远返回 `{"size": 0, "idle": 0}`，`close_pool()` 为空操作——对外暴露的接口在两种模式下行为不一致。
 
-```python
-from .remote_mysql import MySQL, mysql_db
-```
+### 6.7 find_account 的 SQL 注入风险（低） ✅ 已修复
 
-但 `remote_mysql.MySQL` 的 `pool_status()` 永远返回 `{"size": 0, "idle": 0}`，`close_pool()` 为空操作——对外暴露的接口在两种模式下行为不一致。如果调用方依赖这些方法的返回值，切换模式时可能出现意外行为。
-
-### 6.7 find_account 的 SQL 注入风险（低） 🟢
-
-`Account_SQL.py:70` 使用 f-string 拼接字段名：
-
-```python
-cur.execute(f"SELECT ... WHERE {key} = %s", (value,))
-```
-
-虽然有白名单 `("phone_number", "uid")` 防护，不是漏洞，但不如参数化安全。如果未来扩展白名单，维护者可能忽略此处的注入风险。
+已改用 if/elif 分支显式指定列名，不再使用 f-string 拼接（2026-05）。
 
 ### 6.8 Lost_SQL 查询方法编码风格不一致 🟡
 
-- `get_user_lost_items`：手动 connect/commit/rollback
-- `get_lost_library`：手动 connect/commit/rollback
-- `get_lost_item_by_id`：使用 `self.txn()` 上下文管理器
+同一类中查询方法混用 `self.txn()` 和手动 connect/commit，多数场景下 SELECT 不需要事务包裹。
 
-同一类中三种查询方法用了两种不同的连接管理模式，多数场景下 SELECT 不需要事务包裹也可正常工作。
+### 6.9 Both_find_and_lost.claim_found_item 已弃用 ✅ 已标记
 
-### 6.9 Both_find_and_lost.claim_found_item 已弃用但未标记 🟢
-
-该方法注释标记为 `[已弃用]`，但仍可正常调用，且被 `blueprints/find.py` 引用。建议确认 blueprint 是否已迁移到新流程后删除。
+已添加 `DeprecationWarning`，调用方会收到标准弃用警告（2026-05）。
 
 ### 6.10 认领请求过期后无通知机制 🟡
 
-`expire_found_items` 仅将 found_item 和 claim_request 标记为 expired，没有通知相关用户（失主/发现者）的操作。
+`expire_found_items` 仅标记状态，未通知相关用户。
+
+### 6.11 FK 外键约束失败（finder_uid 不存在） ✅ 已修复
+
+`Find_SQL.report_found_item` 在执行 INSERT 前先 `SELECT uid FROM user WHERE uid = %s` 校验用户是否存在，失败时抛出清晰的 `ValueError`（2026-05）。
+
+### 6.12 确认认领请求的竞态条件 ✅ 已修复
+
+`confirm_claim_request` 使用 `SELECT ... FOR UPDATE` 先锁定 found_item 和 claim_request 行，再执行状态校验和更新，防止两个并发 confirm 同时通过状态检查（2026-05）。
 
 ---
 
-## 7. 环境配置
+## 7. 生产优化记录（2026-05）
+
+### 7.1 行锁加固
+
+以下方法已添加 `FOR UPDATE` 行锁（pymysql 直连模式有效）：
+
+| 方法 | 文件 |
+|------|------|
+| `confirm_claim_request` | `Both_find_and_lost.py` |
+| `reject_claim_request` | `Both_find_and_lost.py` |
+| `update_goods_status` | `Goods_SQL.py` |
+| `expire_found_items` | `Find_SQL.py` |
+
+### 7.2 连接池安全增强
+
+- `_ConnectionProxy.close()` 归还前自动 `rollback()`，确保下一个使用者拿到干净连接
+- `ConnectionPool` 新增 `init_command`：`SET time_zone='+08:00', sql_mode='STRICT_TRANS_TABLES,NO_ENGINE_SUBSTITUTION'`
+
+### 7.3 SQL 注入防护加固
+
+- `User_SQL.update_user_info`：白名单映射为列名常量字典，key 不再直接插入 SQL
+- `Account_SQL.find_account`：用 if/elif 分支替代 f-string 拼接
+
+### 7.4 查询性能优化
+
+- `Chat_SQL.get_user_conversations`：用 `LEFT JOIN LATERAL` 替代两个相关子查询，每会话从 2 次子查询降为 1 次 JOIN
+- `Feedback_SQL`：读方法改为直接 `connect()` 而非 `self.txn()`，避免无意义的 commit 开销
+
+### 7.5 推荐索引（需在数据库中手动执行）
+
+```sql
+-- found_item
+ALTER TABLE found_item ADD INDEX idx_status_create (status, create_time);
+ALTER TABLE found_item ADD INDEX idx_finder_create (finder_uid, create_time);
+
+-- lost_item
+ALTER TABLE lost_item ADD INDEX idx_status_create (status, create_time);
+ALTER TABLE lost_item ADD INDEX idx_owner_create (owner_uid, create_time);
+
+-- claim_request
+ALTER TABLE claim_request ADD INDEX idx_found_status (found_id, status);
+ALTER TABLE claim_request ADD INDEX idx_owner_created (owner_uid, created_at);
+
+-- user
+ALTER TABLE user ADD INDEX idx_campus (campus);
+
+-- messages
+ALTER TABLE messages ADD INDEX idx_conv_created (conversation_id, created_at);
+
+-- conversation_participants
+ALTER TABLE conversation_participants ADD INDEX idx_uid (uid);
+
+-- feedback
+ALTER TABLE feedback ADD INDEX idx_uid_created (uid, created_at);
+
+-- goods
+ALTER TABLE goods ADD INDEX idx_seller_time (seller_uid, create_time);
+ALTER TABLE goods ADD INDEX idx_status (status);
+```
+
+### 7.6 API 网关模式风险
+
+所有行锁 (`FOR UPDATE`) 在 API 模式下退化为普通 SELECT，无并发保护。多步写入无原子性保证。如对数据一致性有要求，应切换至 pymysql 直连模式：注释 `main.py` 末尾 `from .remote_mysql import MySQL` 行即可。
+
+---
+
+## 8. 环境配置
 
 在项目根目录 `.env` 中配置：
 

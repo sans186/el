@@ -60,14 +60,18 @@ class Account_SQL(MySQL):
             raise
 
     def find_account(self, key, value):
-        if key not in ("phone_number", "uid"):
+        if key == "uid":
+            col = "uid"
+        elif key == "phone_number":
+            col = "phone_number"
+        else:
             raise ValueError("查询字段只能为 'uid' 或 'phone_number'")
         conn = None
         try:
             conn = self.connect()
             with conn.cursor() as cur:
                 cur.execute(
-                    f"SELECT uid, password, phone_number, answer FROM account WHERE {key} = %s",
+                    f"SELECT uid, password, phone_number, answer FROM account WHERE `{col}` = %s",
                     (value,)
                 )
                 row = cur.fetchone()

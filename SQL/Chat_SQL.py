@@ -26,7 +26,7 @@ Chat_SQL.py — 用户聊天数据库操作层
     );
 """
 
-from SQL.main import MySQL
+from .main import MySQL
 
 
 class Chat_SQL(MySQL):
@@ -64,19 +64,25 @@ class Chat_SQL(MySQL):
                 return conv_id
 
     def get_user_conversations(self, uid: int):
-        """获取用户参与的所有会话列表（含最新消息预览）。"""
+        """获取用户参与的所有会话列表（含最新消息预览）。
+
+        使用 LEFT JOIN LATERAL (MySQL 8.0.14+) 替代相关子查询，
+        避免每行执行两次独立子查询。
+        """
         with self.txn() as conn:
             with conn.cursor() as cur:
                 cur.execute(
                     "SELECT c.id, c.item_id, c.created_at, "
-                    "       (SELECT content FROM messages m WHERE m.conversation_id = c.id "
-                    "        ORDER BY m.created_at DESC LIMIT 1) AS last_msg, "
-                    "       (SELECT created_at FROM messages m WHERE m.conversation_id = c.id "
-                    "        ORDER BY m.created_at DESC LIMIT 1) AS last_msg_time "
+                    "       lm.content AS last_msg, lm.created_at AS last_msg_time "
                     "FROM conversations c "
                     "JOIN conversation_participants p ON c.id = p.conversation_id "
+                    "LEFT JOIN LATERAL ("
+                    "    SELECT content, created_at FROM messages m "
+                    "    WHERE m.conversation_id = c.id "
+                    "    ORDER BY m.created_at DESC LIMIT 1"
+                    ") lm ON TRUE "
                     "WHERE p.uid = %s "
-                    "ORDER BY last_msg_time DESC",
+                    "ORDER BY lm.created_at DESC",
                     (uid,),
                 )
                 return cur.fetchall()
@@ -131,7 +137,7 @@ class Chat_SQL(MySQL):
         with self.txn() as conn:
             with conn.cursor() as cur:
                 cur.execute(
-                    "SELECT uid FROM found_item WHERE find_id = %s",
+                    "SELECT finder_uid FROM found_item WHERE found_id = %s",
                     (item_id,),
                 )
                 row = cur.fetchone()

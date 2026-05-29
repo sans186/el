@@ -33,7 +33,7 @@ class Goods(MySQL):
                 conn.close()
 
     def update_goods_status(self, goods_id, new_status):
-        """更新商品状态并维护卖家计数。"""
+        """更新商品状态并维护卖家计数。使用 FOR UPDATE 行锁防止并发。"""
         if new_status not in ("on_sale", "sold", "off_shelf"):
             raise ValueError("状态值必须为: on_sale / sold / off_shelf")
         conn = None
@@ -41,7 +41,7 @@ class Goods(MySQL):
             conn = self.connect()
             with conn.cursor() as cur:
                 cur.execute(
-                    "SELECT seller_uid, status FROM goods WHERE goods_id = %s",
+                    "SELECT seller_uid, status FROM goods WHERE goods_id = %s FOR UPDATE",
                     (goods_id,)
                 )
                 row = cur.fetchone()

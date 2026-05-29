@@ -17,6 +17,11 @@ class Find_SQL(MySQL):
         try:
             conn = self.connect()
             with conn.cursor() as cur:
+                # 校验 finder_uid 在 user 表中存在，避免 FK 约束失败
+                cur.execute("SELECT uid FROM user WHERE uid = %s", (finder_uid,))
+                if not cur.fetchone():
+                    raise ValueError(f"用户 {finder_uid} 不存在")
+
                 if found_id is not None:
                     cur.execute(
                         "INSERT INTO found_item (found_id, finder_uid, found_time, found_location, description) "
@@ -148,12 +153,29 @@ class Find_SQL(MySQL):
 
     # -------------------- 过期处理 --------------------
     def expire_found_items(self, days=7):
-        """将超时 pending 的 found_item 及关联 claim_request 标记为 expired。"""
+        """将超时 pending 的 found_item 及关联 claim_request 标记为 expired。
+
+        先 SELECT ... FOR UPDATE 锁定待处理行，防止与 confirm_claim_request 并发导致
+        found_item.status='expired' 但 claim_request 刚被 confirm 为 'confirmed' 的不一致。
+        """
         conn = None
         try:
             conn = self.connect()
             with conn.cursor() as cur:
                 expiry_date = datetime.now() - timedelta(days=days)
+
+                # 锁定所有待过期的 found_item 行，串行化并发操作
+                cur.execute(
+                    "SELECT found_id FROM found_item "
+                    "WHERE status = 'pending' AND create_time <= %s "
+                    "FOR UPDATE",
+                    (expiry_date,)
+                )
+                expired_ids = [r[0] for r in cur.fetchall()]
+
+                if not expired_ids:
+                    conn.commit()
+                    return 0, 0
 
                 cur.execute(
                     "UPDATE found_item SET status = 'expired' "

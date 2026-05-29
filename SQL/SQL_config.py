@@ -95,6 +95,44 @@ TABLES = {
             FOREIGN KEY (uid) REFERENCES user(uid) ON DELETE CASCADE
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
     """,
+    "feedback_replies": """
+        CREATE TABLE IF NOT EXISTS feedback_replies(
+            reply_id INT AUTO_INCREMENT PRIMARY KEY,
+            feedback_id INT NOT NULL COMMENT '关联的反馈ID',
+            uid INT NOT NULL COMMENT '回复者uid',
+            content TEXT NOT NULL COMMENT '回复内容',
+            is_staff BOOLEAN NOT NULL DEFAULT FALSE COMMENT '是否为管理员回复',
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (feedback_id) REFERENCES feedback(feedback_id) ON DELETE CASCADE,
+            FOREIGN KEY (uid) REFERENCES user(uid) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+    """,
+    "conversations": """
+        CREATE TABLE IF NOT EXISTS conversations(
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            item_id INT NOT NULL COMMENT '关联的失物/发现物ID',
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+    """,
+    "conversation_participants": """
+        CREATE TABLE IF NOT EXISTS conversation_participants(
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            conversation_id INT NOT NULL,
+            uid INT NOT NULL,
+            UNIQUE KEY uk_conv_uid (conversation_id, uid)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+    """,
+    "messages": """
+        CREATE TABLE IF NOT EXISTS messages(
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            conversation_id INT NOT NULL,
+            sender_uid INT NOT NULL,
+            content TEXT NOT NULL,
+            is_read BOOLEAN DEFAULT FALSE,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (sender_uid) REFERENCES user(uid) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+    """,
     "claim_request": """
         CREATE TABLE IF NOT EXISTS claim_request(
             request_id INT AUTO_INCREMENT PRIMARY KEY,

@@ -1,36 +1,37 @@
-from SQL.main import MySQL
+from .main import MySQL
 
 
 class Feedback_SQL(MySQL):
     """用户反馈 —— 提交反馈/查看反馈历史"""
 
     def submit_feedback(self, uid: int, title: str, content: str, fb_type: str = "other") -> int:
-        """提交用户反馈
-
-        Args:
-            uid: 用户uid
-            title: 反馈标题
-            content: 反馈内容
-            fb_type: 反馈类型 (bug/suggestion/complaint/other)
-
-        Returns:
-            int: 新反馈的 feedback_id
-        """
-        with self.txn() as conn:
+        """提交用户反馈"""
+        conn = None
+        try:
+            conn = self.connect()
             with conn.cursor() as cur:
                 cur.execute(
-                    "INSERT INTO feedback (uid, title, content, type, status) VALUES (%s, %s, %s, %s, 'pending')",
+                    "INSERT INTO feedback (uid, title, content, type, status) "
+                    "VALUES (%s, %s, %s, %s, 'pending')",
                     (uid, title, content, fb_type),
                 )
-                return cur.lastrowid
+                feedback_id = cur.lastrowid
+                conn.commit()
+                return feedback_id
+        except Exception as e:
+            if conn:
+                conn.rollback()
+            print(f"提交反馈失败: {e}")
+            raise
+        finally:
+            if conn:
+                conn.close()
 
     def get_user_feedbacks(self, uid: int, limit: int = 20, offset: int = 0):
-        """获取某用户的所有反馈记录（按时间倒序）
-
-        Returns:
-            list[tuple]: (feedback_id, title, content, type, status, created_at, updated_at)
-        """
-        with self.txn() as conn:
+        """获取某用户的所有反馈记录（按时间倒序）"""
+        conn = None
+        try:
+            conn = self.connect()
             with conn.cursor() as cur:
                 cur.execute(
                     "SELECT feedback_id, title, content, type, status, created_at, updated_at "
@@ -38,17 +39,32 @@ class Feedback_SQL(MySQL):
                     (uid, limit, offset),
                 )
                 return cur.fetchall()
+        except Exception as e:
+            print(f"查询用户反馈失败: {e}")
+            raise
+        finally:
+            if conn:
+                conn.close()
 
-    def get_feedback_detail(self, feedback_id: int) -> tuple | None:
+    def get_feedback_detail(self, feedback_id: int):
         """获取单条反馈详情"""
-        with self.txn() as conn:
+        conn = None
+        try:
+            conn = self.connect()
             with conn.cursor() as cur:
                 cur.execute(
-                    "SELECT f.feedback_id, f.uid, u.username, f.title, f.content, f.type, f.status, f.created_at, f.updated_at "
+                    "SELECT f.feedback_id, f.uid, u.username, f.title, f.content, "
+                    "f.type, f.status, f.created_at, f.updated_at "
                     "FROM feedback f JOIN user u ON f.uid = u.uid WHERE f.feedback_id = %s",
                     (feedback_id,),
                 )
                 return cur.fetchone()
+        except Exception as e:
+            print(f"查询反馈详情失败: {e}")
+            raise
+        finally:
+            if conn:
+                conn.close()
 
     # ------------------------------------------------------------------
     # 回复
@@ -56,7 +72,9 @@ class Feedback_SQL(MySQL):
 
     def get_feedback_replies(self, feedback_id: int):
         """获取某条反馈的所有回复（含回复者用户名），按时间升序。"""
-        with self.txn() as conn:
+        conn = None
+        try:
+            conn = self.connect()
             with conn.cursor() as cur:
                 cur.execute(
                     "SELECT r.reply_id, r.feedback_id, r.uid, u.username, "
@@ -68,13 +86,32 @@ class Feedback_SQL(MySQL):
                     (feedback_id,),
                 )
                 return cur.fetchall()
+        except Exception as e:
+            print(f"查询反馈回复失败: {e}")
+            raise
+        finally:
+            if conn:
+                conn.close()
 
     def add_feedback_reply(self, feedback_id: int, uid: int, content: str, is_staff: bool = False) -> int:
         """添加一条反馈回复，返回 reply_id。"""
-        with self.txn() as conn:
+        conn = None
+        try:
+            conn = self.connect()
             with conn.cursor() as cur:
                 cur.execute(
-                    "INSERT INTO feedback_replies (feedback_id, uid, content, is_staff) VALUES (%s, %s, %s, %s)",
+                    "INSERT INTO feedback_replies (feedback_id, uid, content, is_staff) "
+                    "VALUES (%s, %s, %s, %s)",
                     (feedback_id, uid, content, is_staff),
                 )
-                return cur.lastrowid
+                reply_id = cur.lastrowid
+                conn.commit()
+                return reply_id
+        except Exception as e:
+            if conn:
+                conn.rollback()
+            print(f"添加反馈回复失败: {e}")
+            raise
+        finally:
+            if conn:
+                conn.close()
