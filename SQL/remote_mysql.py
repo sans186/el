@@ -10,7 +10,7 @@ remote_mysql.py — API 网关数据库访问层
 
 import requests
 from contextlib import contextmanager
-from .SQL_config import API_CONFIG
+from .SQL_config import API_CONFIG, TABLES, UPGRADE_STATEMENTS
 
 
 class Row:
@@ -195,7 +195,37 @@ class MySQL:
     # -------------------- 表管理 --------------------
 
     def create_table(self):
-        raise NotImplementedError("API 模式不支持建表操作，请手动在数据库中执行 DDL")
+        """API 模式下建表 —— 幂等执行 TABLES 中所有 CREATE TABLE IF NOT EXISTS"""
+        for table_name, ddl in TABLES.items():
+            try:
+                self._api_call('/api/execute', ddl)
+                print(f"[create_table] {table_name} 表创建/已存在")
+            except Exception as e:
+                print(f"[create_table] {table_name} 表创建跳过: {e}")
+
+    def upgrade_db(self):
+        """执行数据库升级语句（幂等：已存在的列/表会被安全跳过）。
+        在应用启动时调用一次即可，多次调用安全。
+        """
+        ok = 0
+        skip = 0
+        for ddl in UPGRADE_STATEMENTS:
+            try:
+                self._api_call('/api/execute', ddl)
+                ok += 1
+                print(f"[upgrade] OK: {ddl[:80]}...")
+            except Exception as e:
+                msg = str(e)
+                # 列已存在 / 表已存在 — 正常情况，跳过
+                if any(k in msg for k in (
+                    'Duplicate column', 'Duplicate key name',
+                    'already exists', '1050', '1060', '1061',
+                )):
+                    skip += 1
+                    print(f"[upgrade] SKIP (已存在): {ddl[:80]}")
+                else:
+                    print(f"[upgrade] FAIL: {e}\n  SQL: {ddl[:120]}")
+        print(f"[upgrade] 完成: {ok} 成功, {skip} 跳过")
 
     def delete_table(self, name):
         raise NotImplementedError("API 模式不支持删表操作，请手动在数据库中执行 DDL")

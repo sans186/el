@@ -1,0 +1,651 @@
+/* ========================================
+   发布寻物启事 — 专属样式
+   主色调：蓝色 #2563eb
+   风格：现代柔和圆角、移动端优先
+   ======================================== */
+
+/* ---------- CSS 变量覆盖（蓝色主题，仅本页面生效） ---------- */
+/* 注意：本页面沿用 base.css 中的通用变量（如 --radius、--shadow），
+   此处仅覆盖品牌色为蓝色系，保持与全局风格一致的前提下切换主色调 */
+:root {
+    --pub-blue: #2563eb;
+    --pub-blue-400: #60a5fa;
+    --pub-blue-500: #3b82f6;
+    --pub-blue-600: #1d4ed8;
+    --pub-blue-light: #eff6ff;
+    --pub-blue-bg: #f0f7ff;
+    --pub-danger: #ef4444;
+    --pub-danger-light: #fef2f2;
+    --pub-success: #10b981;
+    --pub-success-light: #ecfdf5;
+    --pub-text: #1e293b;
+    --pub-text-secondary: #64748b;
+    --pub-text-muted: #94a3b8;
+    --pub-border: #e2e8f0;
+    --pub-border-light: #f1f5f9;
+    --pub-card: #ffffff;
+    --pub-bg: #f8fafc;
+    --pub-radius-sm: 8px;
+    --pub-radius: 12px;
+    --pub-radius-lg: 16px;
+    --pub-radius-xl: 20px;
+    --pub-shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.06);
+    --pub-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
+    --pub-shadow-md: 0 8px 24px rgba(37, 99, 235, 0.12);
+}
+
+/* ---------- 顶部导航栏覆盖 ---------- */
+.topbar {
+    background: rgba(255, 255, 255, 0.9);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--pub-border-light);
+}
+
+.topbar-inner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 56px;
+    padding: 0 16px;
+}
+
+/* 返回按钮 */
+.btn-back-icon {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--pub-text);
+    background: transparent;
+    border: none;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    flex-shrink: 0;
+}
+.btn-back-icon:hover {
+    background: var(--pub-blue-light);
+    color: var(--pub-blue);
+}
+.btn-back-icon:active {
+    transform: scale(0.92);
+    background: var(--pub-blue-light);
+}
+
+/* 页面标题 */
+.page-title {
+    font-size: 17px;
+    font-weight: 700;
+    color: var(--pub-text);
+    margin: 0;
+    letter-spacing: -0.2px;
+    flex: 1;
+    text-align: center;
+}
+
+/* 右侧占位（保持标题居中） */
+.topbar-spacer {
+    width: 40px;
+    flex-shrink: 0;
+}
+
+/* ---------- 主内容区域 ---------- */
+.main-content {
+    padding-bottom: 100px;
+}
+
+/* ---------- 区块标题 ---------- */
+.publish-section {
+    margin: 0 16px 20px;
+    background: var(--pub-card);
+    border-radius: var(--pub-radius-lg);
+    padding: 20px 18px;
+    box-shadow: var(--pub-shadow-sm);
+    border: 1px solid var(--pub-border-light);
+}
+
+.section-title {
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--pub-text);
+    margin: 0 0 16px;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.section-required {
+    color: var(--pub-danger);
+    font-size: 14px;
+}
+
+.section-hint {
+    font-size: 12px;
+    font-weight: 400;
+    color: var(--pub-text-muted);
+    margin-left: 2px;
+}
+
+/* ---------- 图片上传区域 ---------- */
+.upload-zone {
+    border: 2.5px dashed var(--pub-border);
+    border-radius: var(--pub-radius-lg);
+    padding: 32px 20px;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.25s ease;
+    background: var(--pub-blue-bg);
+    position: relative;
+}
+.upload-zone:hover {
+    border-color: var(--pub-blue-400);
+    background: var(--pub-blue-light);
+}
+.upload-zone:active {
+    border-color: var(--pub-blue);
+    background: #dbeafe;
+    transform: scale(0.99);
+}
+
+/* 隐藏文件输入框 */
+.upload-zone input[type="file"] {
+    display: none;
+}
+
+.upload-zone-content {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    color: var(--pub-blue);
+    pointer-events: none;
+}
+
+.upload-zone-text {
+    font-size: 15px;
+    font-weight: 650;
+    color: var(--pub-text);
+}
+
+.upload-zone-sub {
+    font-size: 12px;
+    color: var(--pub-text-muted);
+}
+
+/* ---------- 图片预览网格（照片栏设计） ---------- */
+.photo-preview-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+    margin-top: 14px;
+}
+
+/* 单个图片缩略图容器 */
+.photo-preview-item {
+    position: relative;
+    aspect-ratio: 1;
+    border-radius: var(--pub-radius);
+    overflow: hidden;
+    border: 2px solid var(--pub-border);
+    background: var(--pub-bg);
+    transition: all 0.25s ease;
+    box-shadow: var(--pub-shadow-sm);
+}
+.photo-preview-item:hover {
+    border-color: var(--pub-blue-400);
+    transform: translateY(-2px);
+    box-shadow: var(--pub-shadow);
+}
+
+/* 缩略图图片 */
+.photo-preview-item img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+/* 删除按钮（右上角叉号，参考拍照界面照片栏设计） */
+.photo-delete-btn {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    background: rgba(0, 0, 0, 0.55);
+    border: none;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.2s ease;
+    z-index: 5;
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+}
+.photo-delete-btn:hover {
+    background: var(--pub-danger);
+    transform: scale(1.15);
+}
+.photo-delete-btn:active {
+    transform: scale(0.9);
+}
+
+/* 删除按钮内部 X 图标 */
+.photo-delete-btn svg {
+    width: 14px;
+    height: 14px;
+    stroke: #ffffff;
+    stroke-width: 2.5;
+    pointer-events: none;
+}
+
+/* 封面标记（第一张图片） */
+.photo-cover-badge {
+    position: absolute;
+    bottom: 6px;
+    left: 6px;
+    background: var(--pub-blue);
+    color: #fff;
+    font-size: 10px;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 4px;
+    z-index: 5;
+    letter-spacing: 0.3px;
+}
+
+/* 图片数量提示 */
+.photo-count-hint {
+    font-size: 12px;
+    color: var(--pub-text-secondary);
+    margin-top: 10px;
+    text-align: right;
+}
+.photo-count-hint strong {
+    color: var(--pub-blue);
+    font-weight: 700;
+}
+
+/* ---------- 表单样式 ---------- */
+.publish-form {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.form-group {
+    margin-bottom: 16px;
+}
+.form-group:last-child {
+    margin-bottom: 0;
+}
+
+/* 表单标签 */
+.form-label {
+    display: block;
+    font-size: 14px;
+    font-weight: 650;
+    color: var(--pub-text);
+    margin-bottom: 6px;
+}
+
+.form-required {
+    color: var(--pub-danger);
+    font-weight: 700;
+}
+
+.form-label-hint {
+    font-size: 12px;
+    font-weight: 400;
+    color: var(--pub-text-muted);
+}
+
+/* 统一输入框样式 */
+.form-input {
+    width: 100%;
+    padding: 12px 14px;
+    border: 2px solid var(--pub-border);
+    border-radius: var(--pub-radius-sm);
+    font-size: 15px;
+    color: var(--pub-text);
+    background: var(--pub-card);
+    outline: none;
+    transition: all 0.2s ease;
+    box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.03);
+    box-sizing: border-box;
+    font-family: inherit;
+}
+.form-input:focus {
+    border-color: var(--pub-blue);
+    box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.08);
+}
+.form-input::placeholder {
+    color: var(--pub-text-muted);
+}
+.form-input:disabled {
+    background: var(--pub-border-light);
+    color: var(--pub-text-muted);
+    cursor: not-allowed;
+}
+
+/* 下拉选择框 */
+.form-select {
+    appearance: none;
+    -webkit-appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 14px center;
+    padding-right: 36px;
+    cursor: pointer;
+}
+
+/* 文本域 */
+.form-textarea {
+    resize: vertical;
+    min-height: 90px;
+    line-height: 1.6;
+}
+
+/* 字数统计 */
+.char-count {
+    display: block;
+    text-align: right;
+    font-size: 11px;
+    color: var(--pub-text-muted);
+    margin-top: 4px;
+}
+
+/* 金额输入框（带 ¥ 前缀） */
+.input-with-unit {
+    position: relative;
+    display: flex;
+    align-items: stretch;
+}
+
+.input-unit-prefix {
+    display: flex;
+    align-items: center;
+    padding: 0 12px;
+    background: var(--pub-border-light);
+    border: 2px solid var(--pub-border);
+    border-right: none;
+    border-radius: var(--pub-radius-sm) 0 0 var(--pub-radius-sm);
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--pub-text-secondary);
+}
+
+.form-input.has-prefix {
+    border-radius: 0 var(--pub-radius-sm) var(--pub-radius-sm) 0;
+}
+
+/* ---------- 提交按钮区域 ---------- */
+.submit-area {
+    margin: 0 16px 16px;
+    text-align: center;
+}
+
+.btn-submit {
+    width: 100%;
+    padding: 16px;
+    border-radius: var(--pub-radius);
+    background: linear-gradient(135deg, var(--pub-blue), var(--pub-blue-600));
+    color: #ffffff;
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: 0.3px;
+    border: none;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    transition: all 0.25s ease;
+    box-shadow: 0 6px 0 rgba(29, 78, 216, 0.3), 0 8px 20px rgba(37, 99, 235, 0.2);
+}
+.btn-submit:hover {
+    background: linear-gradient(135deg, var(--pub-blue-500), var(--pub-blue));
+    transform: translateY(-1px);
+    box-shadow: 0 8px 0 rgba(29, 78, 216, 0.25), 0 12px 28px rgba(37, 99, 235, 0.25);
+}
+.btn-submit:active {
+    background: linear-gradient(135deg, var(--pub-blue-600), var(--pub-blue-500));
+    transform: translateY(2px);
+    box-shadow: 0 2px 0 rgba(29, 78, 216, 0.2), 0 4px 12px rgba(37, 99, 235, 0.15);
+}
+.btn-submit:disabled {
+    opacity: 0.5;
+    pointer-events: none;
+    cursor: not-allowed;
+}
+
+/* 加载中动画 */
+.btn-submit.loading {
+    pointer-events: none;
+}
+
+.btn-submit .spinner {
+    width: 18px;
+    height: 18px;
+    border: 2.5px solid rgba(255, 255, 255, 0.3);
+    border-top-color: #fff;
+    border-radius: 50%;
+    animation: spin 0.6s linear infinite;
+}
+
+@keyframes spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+.submit-note {
+    font-size: 11px;
+    color: var(--pub-text-muted);
+    margin-top: 10px;
+}
+
+/* ---------- 表单验证错误状态 ---------- */
+.form-input.error {
+    border-color: var(--pub-danger);
+    box-shadow: 0 0 0 4px rgba(239, 68, 68, 0.08);
+}
+.form-input.error:focus {
+    border-color: var(--pub-danger);
+    box-shadow: 0 0 0 4px rgba(239, 68, 68, 0.12);
+}
+
+.error-message {
+    font-size: 12px;
+    color: var(--pub-danger);
+    margin-top: 4px;
+    display: none;
+}
+.error-message.visible {
+    display: block;
+}
+
+/* ---------- Toast 提示（覆盖项目默认样式） ---------- */
+.toast {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%) scale(0.8);
+    background: rgba(30, 41, 59, 0.92);
+    color: #fff;
+    padding: 12px 24px;
+    border-radius: var(--pub-radius);
+    font-size: 14px;
+    font-weight: 600;
+    z-index: 9999;
+    opacity: 0;
+    pointer-events: none;
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    white-space: nowrap;
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+}
+.toast.show {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+}
+
+/* ---------- 成功弹窗 ---------- */
+.modal-mask {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: rgba(0, 0, 0, 0.45);
+    z-index: 9998;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    animation: fadeIn 0.2s ease;
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+}
+
+@keyframes fadeIn {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+
+.modal-card {
+    background: #ffffff;
+    border-radius: var(--pub-radius-xl);
+    width: calc(100% - 48px);
+    max-width: 360px;
+    overflow: hidden;
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.2);
+    animation: modalSlideUp 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@keyframes modalSlideUp {
+    from {
+        opacity: 0;
+        transform: translateY(30px) scale(0.95);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+.modal-body {
+    padding: 32px 24px 20px;
+    text-align: center;
+}
+
+/* 成功图标 */
+.modal-success-icon {
+    width: 64px;
+    height: 64px;
+    border-radius: 50%;
+    background: var(--pub-success-light);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin: 0 auto 16px;
+}
+
+.modal-success-icon svg {
+    width: 32px;
+    height: 32px;
+    stroke: var(--pub-success);
+}
+
+.modal-title {
+    font-size: 20px;
+    font-weight: 750;
+    color: var(--pub-text);
+    margin: 0 0 8px;
+}
+
+.modal-desc {
+    font-size: 14px;
+    color: var(--pub-text-secondary);
+    margin: 0;
+}
+
+.modal-foot {
+    padding: 0 24px 24px;
+    text-align: center;
+}
+
+.modal-btn {
+    width: 100%;
+    padding: 14px;
+    border-radius: var(--pub-radius);
+    background: linear-gradient(135deg, var(--pub-blue), var(--pub-blue-600));
+    color: #fff;
+    font-size: 15px;
+    font-weight: 700;
+    border: none;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    box-shadow: 0 4px 12px rgba(37, 99, 235, 0.25);
+}
+.modal-btn:hover {
+    background: linear-gradient(135deg, var(--pub-blue-500), var(--pub-blue));
+}
+.modal-btn:active {
+    transform: scale(0.97);
+}
+
+/* ---------- 底部安全区域 ---------- */
+.section-bottom-spacer {
+    height: 40px;
+}
+
+/* ---------- 响应式布局 ---------- */
+
+/* 平板及以上 */
+@media (min-width: 768px) {
+    .app {
+        border-left: 1px solid var(--pub-border);
+        border-right: 1px solid var(--pub-border);
+        box-shadow: 0 0 40px rgba(0, 0, 0, 0.08);
+    }
+
+    .publish-section {
+        margin: 0 24px 24px;
+        padding: 24px 22px;
+    }
+
+    .submit-area {
+        margin: 0 24px 24px;
+    }
+
+    .photo-preview-grid {
+        grid-template-columns: repeat(4, 1fr);
+        gap: 12px;
+    }
+
+    .form-input {
+        padding: 14px 16px;
+        font-size: 16px;
+    }
+}
+
+/* 大屏幕 */
+@media (min-width: 1024px) {
+    .photo-preview-grid {
+        grid-template-columns: repeat(5, 1fr);
+    }
+}
+
+/* 减少动画（无障碍支持） */
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+    }
+}

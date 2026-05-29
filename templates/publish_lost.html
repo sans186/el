@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no">
+    <meta name="theme-color" content="#2563eb">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <title>发布寻物启事 - CampusTrust</title>
+
+    <!-- 引入外部 CSS（沿用项目基础样式 + 本页面专属样式） -->
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/base/base.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/layout/layout.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/components/components.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/features/publish-lost.css') }}">
+</head>
+<body>
+
+    <!-- ===== App 容器 ===== -->
+    <div class="app" id="app">
+
+        <!-- iOS 安全区域占位 -->
+        <div class="status-spacer"></div>
+
+        <!-- ===== 顶部导航栏 ===== -->
+        <header class="topbar" id="topbar">
+            <div class="topbar-inner">
+                <!-- 返回按钮：返回上一页 / 主页 -->
+                <button class="btn-back-icon" id="btnBack" title="返回主页" aria-label="返回主页">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                        <polyline points="15 18 9 12 15 6"></polyline>
+                    </svg>
+                </button>
+                <!-- 页面标题 -->
+                <h1 class="page-title">发布寻物启事</h1>
+                <!-- 右侧占位，保持标题居中 -->
+                <div class="topbar-spacer"></div>
+            </div>
+        </header>
+
+        <!-- ===== 主内容区域 ===== -->
+        <main class="main-content" id="mainContent">
+
+            <!-- ─── 步骤 1：图片上传区域 ─── -->
+            <section class="publish-section">
+                <h2 class="section-title">
+                    上传物品照片
+                    <span class="section-hint">（选填，最多 9 张，第一张作为封面）</span>
+                </h2>
+
+                <!-- 图片上传触发区域（点击选择文件） -->
+                <div class="upload-zone" id="uploadZone">
+                    <input type="file" id="imageInput" accept="image/*" multiple hidden>
+                    <div class="upload-zone-content">
+                        <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                            <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+                            <circle cx="8.5" cy="8.5" r="1.5"></circle>
+                            <polyline points="21 15 16 10 5 21"></polyline>
+                        </svg>
+                        <span class="upload-zone-text">点击上传物品照片</span>
+                        <span class="upload-zone-sub">支持 JPG / PNG / WebP 格式</span>
+                    </div>
+                </div>
+
+                <!-- 图片预览网格（带删除按钮） -->
+                <div class="photo-preview-grid" id="photoPreviewGrid">
+                    <!-- 预览缩略图通过 JS 动态生成 -->
+                </div>
+
+                <!-- 图片数量提示 -->
+                <p class="photo-count-hint" id="photoCountHint">已选择 <strong>0</strong> / 9 张</p>
+            </section>
+
+            <!-- ─── 步骤 2：物品信息表单 ─── -->
+            <section class="publish-section">
+                <h2 class="section-title">填写物品信息</h2>
+
+                <form class="publish-form" id="publishForm" novalidate>
+
+                    <!-- 物品名称 -->
+                    <div class="form-group">
+                        <label class="form-label" for="itemName">
+                            物品名称 <span class="form-required">*</span>
+                        </label>
+                        <input type="text" id="itemName" name="itemName" class="form-input"
+                               placeholder="例如：黑色双肩包、白色耳机"
+                               maxlength="50" required>
+                    </div>
+
+                    <!-- 物品类别 -->
+                    <div class="form-group">
+                        <label class="form-label" for="itemCategory">
+                            物品类别 <span class="form-required">*</span>
+                        </label>
+                        <select id="itemCategory" name="itemCategory" class="form-input form-select" required>
+                            <option value="" disabled selected>请选择物品类别</option>
+                            <option value="证件">证件</option>
+                            <option value="数码">数码 / 电子</option>
+                            <option value="书籍">书籍 / 文具</option>
+                            <option value="服饰">服饰 / 箱包</option>
+                            <option value="生活用品">生活用品</option>
+                            <option value="运动器材">运动器材</option>
+                            <option value="其他">其他</option>
+                        </select>
+                    </div>
+
+                    <!-- 丢失时间 -->
+                    <div class="form-group">
+                        <label class="form-label" for="lostTime">
+                            丢失时间 <span class="form-required">*</span>
+                        </label>
+                        <input type="datetime-local" id="lostTime" name="lostTime" class="form-input" required>
+                    </div>
+
+                    <!-- 丢失地点 -->
+                    <div class="form-group">
+                        <label class="form-label" for="lostPlace">
+                            丢失地点 <span class="form-required">*</span>
+                        </label>
+                        <input type="text" id="lostPlace" name="lostPlace" class="form-input"
+                               placeholder="例如：图书馆二楼阅览室"
+                               maxlength="100" required>
+                    </div>
+
+                    <!-- 物品描述 -->
+                    <div class="form-group">
+                        <label class="form-label" for="itemDesc">
+                            物品描述
+                            <span class="form-label-hint">（颜色、品牌、特征等，越详细越容易找回）</span>
+                        </label>
+                        <textarea id="itemDesc" name="itemDesc" class="form-input form-textarea"
+                                  placeholder="请详细描述物品的外观特征、品牌型号、颜色、独特标记等..."
+                                  maxlength="500" rows="4"></textarea>
+                        <span class="char-count" id="descCharCount">0 / 500</span>
+                    </div>
+
+                    <!-- 联系方式 -->
+<!--                    <div class="form-group">-->
+<!--                        <label class="form-label" for="contactInfo">-->
+<!--                            联系方式 <span class="form-required">*</span>-->
+<!--                        </label>-->
+<!--                        <input type="text" id="contactInfo" name="contactInfo" class="form-input"-->
+<!--                               placeholder="手机号 / QQ / 微信 / 邮箱"-->
+<!--                               maxlength="100" required>-->
+<!--                    </div>-->
+
+                    <!-- 酬谢金额（选填） -->
+                    <div class="form-group">
+                        <label class="form-label" for="reward">
+                            酬谢金额
+                            <span class="form-label-hint">（选填，可提高找回几率）</span>
+                        </label>
+                        <div class="input-with-unit">
+                            <span class="input-unit-prefix">¥</span>
+                            <input type="number" id="reward" name="reward" class="form-input has-prefix"
+                                   placeholder="0.00"
+                                   min="0" max="99999" step="0.01">
+                        </div>
+                    </div>
+
+                </form>
+            </section>
+
+            <!-- ─── 提交按钮区域 ─── -->
+            <div class="submit-area">
+                <button class="btn-submit" id="btnSubmit" type="button">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
+                        <polyline points="22 4 12 14.01 9 11.01"></polyline>
+                    </svg>
+                    <span>发布寻物启事</span>
+                </button>
+                <p class="submit-note">发布即同意《用户协议》和《隐私政策》</p>
+            </div>
+
+            <!-- 底部安全区域 -->
+            <div class="section-bottom-spacer"></div>
+
+        </main>
+    </div>
+
+    <!-- ===== Toast 提示 ===== -->
+    <div class="toast" id="toast"></div>
+
+    <!-- ===== 自定义弹窗（发布成功反馈） ===== -->
+    <div class="modal-mask" id="modalMask" style="display:none;">
+        <div class="modal-card" id="modalCard">
+            <div class="modal-body" id="modalBody"></div>
+            <div class="modal-foot" id="modalFoot"></div>
+        </div>
+    </div>
+
+    <!-- 引入外部 JS -->
+    <script src="{{ url_for('static', filename='js/publish-lost.js') }}"></script>
+
+</body>
+</html>

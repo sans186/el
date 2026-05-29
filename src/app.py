@@ -94,6 +94,12 @@ def home():
         return redirect(url_for('index'))
 
 
+@app.route('/publish-lost')
+def publish_lost():
+    """发布寻物启事页面"""
+    return render_template('publish_lost.html')
+
+
 @app.route('/clear_flash', methods=['POST'])
 def clear_flash():
     """清除 session 中的 flash 消息"""
@@ -103,6 +109,18 @@ def clear_flash():
     return '', 204
 
 
+def upgrade_database():
+    """应用启动时执行一次数据库升级（幂等安全）。"""
+    try:
+        from SQL.Goods_SQL import Goods
+        goods_db = Goods()
+        goods_db.upgrade_db()
+    except Exception as e:
+        print(f"[app] 数据库升级失败（非致命）: {e}")
+
+
 if __name__ == "__main__":
     register_blueprint(app)
+    upgrade_database()
     app.run(host='0.0.0.0', port=8080, debug=True)
+

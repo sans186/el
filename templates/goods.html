@@ -3,407 +3,960 @@
 
 {% block extra_css %}
 <style>
-    /* ─── 商品页面专属样式 ─── */
-    .goods-page {
-        padding: 0 16px;
-        max-width: 600px;
-        margin: 0 auto;
-        min-height: 100vh;
-    }
-    .goods-header {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        padding: 12px 0;
-        margin-bottom: 12px;
-    }
-    .goods-header h1 {
-        font-size: 20px;
-        font-weight: 700;
-    }
-    .goods-header .btn-publish {
-        background: var(--primary);
-        color: #fff;
-        padding: 8px 16px;
-        border-radius: 20px;
-        font-weight: 700;
-        font-size: 14px;
-        display: flex;
-        align-items: center;
-        gap: 6px;
-    }
-    /* 商品列表网格 */
-    .goods-grid {
-        display: grid;
-        grid-template-columns: repeat(2, 1fr);
-        gap: 12px;
-        padding-bottom: 80px; /* 底部留白 */
-    }
-    .goods-card {
-        background: #fff;
-        border-radius: var(--radius);
-        box-shadow: var(--shadow-sm);
-        overflow: hidden;
-        transition: transform 0.2s;
-        cursor: pointer;
-    }
-    .goods-card:active {
-        transform: scale(0.97);
-    }
-    .goods-card-img {
-        width: 100%;
-        height: 140px;
-        object-fit: cover;
-        background: #f3f4f6;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        font-size: 40px;
-        color: #ccc;
-    }
-    .goods-card-body {
-        padding: 10px 12px;
-    }
-    .goods-card-title {
-        font-size: 15px;
-        font-weight: 700;
-        margin-bottom: 4px;
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-    }
-    .goods-card-price {
-        color: var(--primary);
-        font-weight: 800;
-        font-size: 18px;
-    }
-    .goods-card-meta {
-        font-size: 12px;
-        color: var(--text-muted);
-        margin-top: 4px;
-        display: flex;
-        justify-content: space-between;
-    }
-    /* 占位视图：详情/发布 */
-    .placeholder-view {
-        display: none;
-        padding: 40px 0;
-        text-align: center;
-        color: var(--text-muted);
-        font-size: 16px;
-    }
-    .placeholder-view .icon-placeholder {
-        font-size: 60px;
-        margin-bottom: 16px;
-        opacity: 0.6;
-    }
-    /* 返回按钮通用 */
-    .btn-back {
-        background: none;
-        border: none;
-        display: flex;
-        align-items: center;
-        gap: 4px;
-        color: var(--text);
-        font-size: 14px;
-        padding: 4px 0;
-        cursor: pointer;
-    }
-    /* 详情视图头部 */
-    .detail-header {
-        display: flex;
-        align-items: center;
-        padding: 12px 0;
-        margin-bottom: 16px;
-    }
-    .detail-header .btn-back {
-        margin-right: 12px;
-    }
-    .detail-header .title {
-        font-size: 18px;
-        font-weight: 700;
-        flex: 1;
-    }
-    /* 发布表单预留骨架 */
-    .publish-skeleton {
-        background: #fff;
-        border-radius: var(--radius);
-        padding: 20px;
-        margin-top: 12px;
-        box-shadow: var(--shadow-sm);
-    }
-    .publish-skeleton h3 {
-        margin-bottom: 12px;
-        color: var(--text-secondary);
-    }
-    .publish-skeleton p {
-        margin: 6px 0;
-        color: var(--text-muted);
-        font-size: 14px;
-    }
-    .publish-skeleton .mock-input {
-        height: 40px;
-        background: #f9fafb;
-        border-radius: 8px;
-        margin-bottom: 12px;
-        border: 1px solid #e5e7eb;
-    }
-    .publish-skeleton .mock-textarea {
-        height: 80px;
-        background: #f9fafb;
-        border-radius: 8px;
-        border: 1px solid #e5e7eb;
-    }
-    /* 加载更多/无数据提示 */
-    .load-more {
-        text-align: center;
-        padding: 16px;
-        color: var(--text-muted);
-        cursor: pointer;
-    }
-    .empty-state {
-        text-align: center;
-        padding: 40px 20px;
-        color: var(--text-muted);
-    }
+    .goods-page { padding: 0 16px; max-width: 600px; margin: 0 auto; min-height: 100vh; }
+    .goods-header { display: flex; align-items: center; justify-content: space-between; padding: 12px 0; margin-bottom: 12px; }
+    .goods-header h1 { font-size: 20px; font-weight: 700; }
+
+    /* ─── 列表网格 ─── */
+    .goods-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; padding-bottom: 80px; }
+    .goods-card { background: #fff; border-radius: var(--radius); box-shadow: var(--shadow-sm); overflow: hidden; transition: transform 0.15s; cursor: pointer; }
+    .goods-card:active { transform: scale(0.97); }
+    .goods-card-img-wrap { width: 100%; height: 140px; background: #f3f4f6; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+    .goods-card-img-wrap img { width: 100%; height: 100%; object-fit: cover; }
+    .goods-card-img-placeholder { font-size: 40px; color: #d1d5db; }
+    .goods-card-body { padding: 10px 12px; }
+    .goods-card-title { font-size: 15px; font-weight: 700; margin-bottom: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .goods-card-price { color: var(--primary); font-weight: 800; font-size: 18px; }
+    .goods-card-meta { font-size: 12px; color: var(--text-muted); margin-top: 4px; display: flex; justify-content: space-between; align-items: center; }
+    .goods-card-likes { display: flex; align-items: center; gap: 2px; color: #f43f5e; font-size: 12px; }
+
+    /* ─── 详情 ─── */
+    .detail-header { display: flex; align-items: center; padding: 12px 0; margin-bottom: 12px; }
+    .detail-header .btn-back { background: none; border: none; display: flex; align-items: center; gap: 4px; color: var(--text); font-size: 14px; padding: 4px 0; cursor: pointer; margin-right: 12px; }
+    .detail-header .title { font-size: 18px; font-weight: 700; flex: 1; }
+
+    .detail-carousel { position: relative; width: 100%; height: 280px; background: #f3f4f6; border-radius: var(--radius); overflow: hidden; margin-bottom: 16px; }
+    .detail-carousel-track { display: flex; height: 100%; transition: transform 0.3s; }
+    .detail-carousel-slide { min-width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; }
+    .detail-carousel-slide img { width: 100%; height: 100%; object-fit: contain; }
+    .detail-carousel-placeholder { font-size: 80px; color: #d1d5db; }
+    .detail-carousel-dots { position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%); display: flex; gap: 6px; }
+    .detail-carousel-dot { width: 8px; height: 8px; border-radius: 50%; background: rgba(0,0,0,0.3); transition: background 0.2s; cursor: pointer; }
+    .detail-carousel-dot.active { background: var(--primary); }
+    .detail-carousel-btn { position: absolute; top: 50%; transform: translateY(-50%); background: rgba(255,255,255,0.85); border: none; width: 36px; height: 36px; border-radius: 50%; display: flex; align-items: center; justify-content: center; cursor: pointer; box-shadow: 0 2px 8px rgba(0,0,0,0.15); }
+    .detail-carousel-prev { left: 8px; }
+    .detail-carousel-next { right: 8px; }
+
+    .detail-info { background: #fff; border-radius: var(--radius); padding: 16px; box-shadow: var(--shadow-sm); margin-bottom: 12px; }
+    .detail-price-row { display: flex; align-items: baseline; gap: 12px; margin-bottom: 8px; }
+    .detail-price { font-size: 28px; font-weight: 800; color: var(--primary); }
+    .detail-purchase { font-size: 13px; color: var(--text-muted); }
+    .detail-purchase span { text-decoration: line-through; }
+    .detail-title { font-size: 18px; font-weight: 700; margin-bottom: 8px; }
+    .detail-desc { font-size: 14px; color: var(--text-secondary); line-height: 1.6; margin-bottom: 12px; white-space: pre-wrap; }
+    .detail-meta { font-size: 13px; color: var(--text-muted); border-top: 1px solid #f3f4f6; padding-top: 12px; }
+    .detail-meta-row { display: flex; justify-content: space-between; margin-bottom: 6px; }
+    .detail-meta-label { color: #9ca3af; }
+    .detail-meta-value { font-weight: 500; }
+    .detail-status-badge { display: inline-block; padding: 2px 10px; border-radius: 10px; font-size: 12px; font-weight: 600; }
+    .badge-on_sale { background: #dcfce7; color: #16a34a; }
+    .badge-sold { background: #fef3c7; color: #d97706; }
+    .badge-off_shelf { background: #f3f4f6; color: #6b7280; }
+    .detail-likes { display: flex; align-items: center; gap: 4px; color: #f43f5e; font-size: 14px; margin-bottom: 12px; }
+
+    /* 详情页操作按钮 */
+    .detail-actions { display: flex; gap: 10px; margin-bottom: 16px; }
+    .btn-want { flex: 1; padding: 12px; border: none; border-radius: 8px; font-size: 15px; font-weight: 700; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px; transition: all 0.2s; background: linear-gradient(135deg, #f43f5e, #e11d48); color: #fff; }
+    .btn-want:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-want.wanted { background: #fecdd3; color: #be123c; cursor: default; }
+    .btn-contact { flex: 1; padding: 12px; border: 1.5px solid var(--primary); border-radius: 8px; font-size: 15px; font-weight: 700; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px; background: #fff; color: var(--primary); }
+    .btn-contact:disabled { opacity: 0.4; cursor: not-allowed; }
+
+    /* ─── 发布/编辑表单 ─── */
+    .publish-form { background: #fff; border-radius: var(--radius); padding: 16px; box-shadow: var(--shadow-sm); padding-bottom: 80px; }
+    .form-group { margin-bottom: 12px; }
+    .form-group label { font-weight: 600; margin-bottom: 4px; display: block; font-size: 14px; }
+    .form-control { width: 100%; padding: 10px; border-radius: 8px; border: 1px solid #e5e7eb; margin-top: 4px; font-size: 15px; box-sizing: border-box; background: #f9fafb; transition: border-color 0.2s; }
+    .form-control:focus { outline: none; border-color: var(--primary); background: #fff; }
+    textarea.form-control { resize: vertical; min-height: 80px; }
+    .form-row { display: flex; gap: 10px; }
+    .form-row .form-group { flex: 1; }
+
+    .btn-primary-full { width: 100%; padding: 12px; background: var(--primary); color: #fff; border: none; border-radius: 8px; font-size: 16px; font-weight: 700; cursor: pointer; }
+    .btn-primary-full:disabled { opacity: 0.6; cursor: not-allowed; }
+
+    /* 图片选择 */
+    .image-pick-area { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+    .image-pick-thumb { width: 80px; height: 80px; border-radius: 8px; object-fit: cover; }
+    .image-pick-wrapper { position: relative; display: inline-block; }
+    .image-pick-remove { position: absolute; top: -6px; right: -6px; background: #f43f5e; color: #fff; border: none; width: 22px; height: 22px; border-radius: 50%; font-size: 13px; line-height: 20px; text-align: center; cursor: pointer; padding: 0; }
+    .image-pick-btns { display: flex; gap: 8px; }
+    .image-pick-btn { display: inline-flex; align-items: center; gap: 4px; padding: 8px 14px; border-radius: 8px; border: 1px dashed #d1d5db; color: var(--primary); background: #fff5f0; cursor: pointer; font-size: 13px; }
+    .image-pick-btn.camera { color: #2563eb; background: #eff6ff; border-color: #bfdbfe; }
+
+    /* AI 按钮 */
+    .btn-ai { width: 100%; padding: 10px; background: linear-gradient(135deg, #667eea, #764ba2); color: #fff; border: none; border-radius: 8px; font-size: 15px; font-weight: 600; cursor: pointer; margin: 12px 0; display: flex; align-items: center; justify-content: center; gap: 6px; }
+    .btn-ai:disabled { opacity: 0.6; }
+    .ai-hint { font-size: 13px; color: var(--text-muted); margin-bottom: 8px; min-height: 18px; }
+
+    /* ─── 我的商品页 ─── */
+    .my-tabs { display: flex; gap: 6px; margin-bottom: 14px; overflow-x: auto; padding-bottom: 4px; }
+    .my-tab { padding: 7px 16px; border-radius: 16px; border: 1px solid #e5e7eb; background: #fff; font-size: 13px; cursor: pointer; white-space: nowrap; font-weight: 600; color: var(--text-secondary); }
+    .my-tab.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+    .my-goods-list { padding-bottom: 80px; }
+    .my-goods-item { display: flex; align-items: center; gap: 12px; padding: 12px; background: #fff; border-radius: var(--radius); margin-bottom: 8px; box-shadow: var(--shadow-sm); }
+    .my-goods-img { width: 64px; height: 64px; border-radius: 8px; object-fit: cover; flex-shrink: 0; background: #f3f4f6; }
+    .my-goods-img-placeholder { width: 64px; height: 64px; border-radius: 8px; background: #f3f4f6; display: flex; align-items: center; justify-content: center; font-size: 30px; flex-shrink: 0; }
+    .my-goods-info { flex: 1; min-width: 0; }
+    .my-goods-info .title { font-weight: 700; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .my-goods-info .sub { display: flex; gap: 8px; align-items: center; margin-top: 4px; font-size: 13px; }
+    .my-goods-info .price { color: var(--primary); font-weight: 800; }
+    .my-goods-actions { display: flex; flex-direction: column; gap: 4px; white-space: nowrap; }
+    .my-goods-actions button { padding: 5px 12px; border: none; border-radius: 6px; font-size: 12px; font-weight: 600; cursor: pointer; color: #fff; }
+    .my-btn-edit { background: var(--primary); }
+    .my-btn-off { background: #f43f5e; }
+    .my-btn-relist { background: #16a34a; }
+    .my-btn-wanted { background: #f43f5e; opacity: 0.85; cursor: default; }
+
+    /* ─── 通用 ─── */
+    .load-more { text-align: center; padding: 16px; color: var(--text-muted); cursor: pointer; padding-bottom: 80px; }
+    .empty-state { text-align: center; padding: 60px 20px 80px; color: var(--text-muted); }
+    .loading-spinner { text-align: center; padding: 40px; color: var(--text-muted); }
+
+    /* ─── 拍照取景框 ─── */
+    .camera-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: #000; z-index: 9999; display: none; flex-direction: column; }
+    .camera-overlay.active { display: flex; }
+    .camera-topbar { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; color: #fff; position: absolute; top: 0; left: 0; right: 0; z-index: 2; }
+    .camera-btn-close { background: rgba(255,255,255,0.2); border: none; color: #fff; width: 36px; height: 36px; border-radius: 50%; font-size: 20px; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+    .camera-video-wrap { flex: 1; display: flex; align-items: center; justify-content: center; position: relative; overflow: hidden; }
+    .camera-video-wrap video { width: 100%; height: 100%; object-fit: cover; }
+    .camera-canvas { display: none; }
+    .camera-bottombar { position: absolute; bottom: 50px; left: 0; right: 0; display: flex; align-items: center; justify-content: center; gap: 24px; }
+    .camera-btn-capture { width: 72px; height: 72px; border-radius: 50%; border: 4px solid #fff; background: rgba(255,255,255,0.3); cursor: pointer; position: relative; transition: transform 0.1s; }
+    .camera-btn-capture:active { transform: scale(0.9); }
+    .camera-btn-capture::after { content: ''; position: absolute; top: 8px; left: 8px; right: 8px; bottom: 8px; border-radius: 50%; background: #fff; }
+    .camera-btn-flip { background: rgba(255,255,255,0.2); border: none; color: #fff; width: 44px; height: 44px; border-radius: 50%; font-size: 20px; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+    .camera-mini-previews { position: absolute; bottom: 30px; right: 16px; display: flex; gap: 6px; z-index: 2; }
+    .camera-mini-thumb { width: 44px; height: 44px; border-radius: 6px; object-fit: cover; border: 2px solid rgba(255,255,255,0.6); }
+    .camera-flash { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: #fff; z-index: 10000; pointer-events: none; opacity: 0; transition: opacity 0.08s; }
 </style>
 {% endblock %}
 
 {% block content %}
 <div class="goods-page">
+    <!-- ═══ 拍照取景框 ═══ -->
+    <div class="camera-overlay" id="cameraOverlay">
+        <div class="camera-topbar">
+            <span id="cameraPhotoCount">0/3 张</span>
+            <button class="camera-btn-close" id="btnCloseCamera" type="button">✕</button>
+        </div>
+        <div class="camera-video-wrap">
+            <video id="cameraVideo" autoplay playsinline></video>
+            <canvas id="cameraCanvas" class="camera-canvas"></canvas>
+            <div class="camera-bottombar">
+                <button class="camera-btn-flip" id="btnFlipCamera" type="button" title="切换摄像头">🔄</button>
+                <button class="camera-btn-capture" id="btnCapture" type="button"></button>
+                <div style="width:44px"></div>
+            </div>
+            <div class="camera-mini-previews" id="cameraMiniPreviews"></div>
+        </div>
+        <div class="camera-flash" id="cameraFlash"></div>
+    </div>
+
     <!-- ═══ 列表视图 ═══ -->
     <div id="view-list" class="goods-view">
         <div class="goods-header">
-            <h1>🛒 二手市场</h1>
-            <button class="btn-publish" id="btnGoPublish">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
-                    <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
-                </svg>
-                发布
-            </button>
+            <h1>二手市场</h1>
+            <!-- 发布按钮已移至用户主页，此处不显示 -->
         </div>
-        <div id="goodsGrid" class="goods-grid">
-            <!-- JS动态渲染 -->
-        </div>
+        <div id="goodsGrid" class="goods-grid"></div>
         <div id="loadMore" class="load-more" style="display:none">加载更多...</div>
         <div id="emptyState" class="empty-state" style="display:none">
             <div style="font-size:60px;margin-bottom:12px;">📭</div>
             <p>暂时没有在售商品</p>
-            <p style="font-size:13px;">快来发布第一件宝贝吧～</p>
+            <p style="font-size:13px;">去个人中心发布第一件宝贝吧～</p>
         </div>
     </div>
 
-    <!-- ═══ 详情视图（占位） ═══ -->
+    <!-- ═══ 详情视图 ═══ -->
     <div id="view-detail" class="goods-view" style="display:none">
         <div class="detail-header">
             <button class="btn-back" id="btnBackFromDetail">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
-                    <polyline points="15 18 9 12 15 6"/>
-                </svg>
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="15 18 9 12 15 6"/></svg>
                 <span>返回</span>
             </button>
             <span class="title">商品详情</span>
         </div>
-        <div class="placeholder-view" style="display:flex; flex-direction:column; align-items:center;">
-            <div class="icon-placeholder">🔍</div>
-            <p>商品详情页建设中</p>
-            <p style="font-size:13px; color:var(--text-muted)">即将呈现完整图文、卖家信息及联系入口</p>
+        <div class="detail-carousel" id="detailCarousel">
+            <div class="detail-carousel-track" id="carouselTrack"></div>
+            <div class="detail-carousel-dots" id="carouselDots"></div>
+            <button class="detail-carousel-btn detail-carousel-prev" id="carouselPrev" style="display:none"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 18 9 12 15 6"/></svg></button>
+            <button class="detail-carousel-btn detail-carousel-next" id="carouselNext" style="display:none"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg></button>
         </div>
+        <div id="detailContent"></div>
+        <div style="height:80px"></div>
     </div>
 
-    <!-- ═══ 发布视图（占位） ═══ -->
+    <!-- ═══ 发布/编辑视图 ═══ -->
     <div id="view-publish" class="goods-view" style="display:none">
         <div class="detail-header">
             <button class="btn-back" id="btnBackFromPublish">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
-                    <polyline points="15 18 9 12 15 6"/>
-                </svg>
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="15 18 9 12 15 6"/></svg>
                 <span>返回</span>
             </button>
-            <span class="title">发布商品</span>
+            <span class="title" id="publishTitle">发布商品</span>
         </div>
-        <div class="publish-skeleton">
-            <h3>📷 商品图片（最多3张）</h3>
-            <div style="display:flex; gap:8px; margin-bottom:16px;">
-                <div style="width:80px;height:80px;background:#f3f4f6;border-radius:8px;display:flex;align-items:center;justify-content:center;color:#ccc;font-size:24px;">+</div>
-                <div style="width:80px;height:80px;background:#f3f4f6;border-radius:8px;"></div>
-                <div style="width:80px;height:80px;background:#f3f4f6;border-radius:8px;"></div>
+        <form id="publishForm" class="publish-form" enctype="multipart/form-data">
+            <!-- 图片上传 + 拍照 -->
+            <div class="form-group">
+                <label>商品图片 <span style="color:var(--primary)">(最多3张)</span></label>
+                <input type="file" id="goodsImages" accept="image/*" multiple style="display:none">
+                <input type="file" id="goodsCamera" accept="image/*" capture="environment" style="display:none">
+                <div class="image-pick-area" id="imagePreviewContainer"></div>
+                <div class="image-pick-btns">
+                    <button type="button" id="btnSelectImages" class="image-pick-btn">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+                        相册
+                    </button>
+                    <button type="button" id="btnTakePhoto" class="image-pick-btn camera">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+                        拍照
+                    </button>
+                </div>
             </div>
-            <div class="mock-input" style="display:flex;align-items:center;padding-left:12px;color:#9ca3af;">标题</div>
-            <div class="mock-textarea" style="display:flex;align-items:flex-start;padding-left:12px;padding-top:10px;color:#9ca3af;">描述</div>
-            <div class="mock-input" style="display:flex;align-items:center;padding-left:12px;color:#9ca3af;">¥ 价格</div>
-            <p style="font-size:12px; color:var(--text-muted); text-align:center; margin-top:20px;">
-                ※ 发布功能将与 AI 拍照识别联动，敬请期待
-            </p>
+
+            <button type="button" id="btnAiAnalyze" class="btn-ai" style="display:none;">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5"/></svg>
+                AI 智能识别
+            </button>
+            <div class="ai-hint" id="aiResultHint"></div>
+
+            <div class="form-group">
+                <label for="goodsTitle">标题 <span style="color:var(--primary)">*</span></label>
+                <input type="text" id="goodsTitle" class="form-control" placeholder="例如：八成新iPad支架" required>
+            </div>
+            <div class="form-group">
+                <label for="goodsDesc">描述</label>
+                <textarea id="goodsDesc" class="form-control" rows="3" placeholder="品牌、型号、成色、购买时间等"></textarea>
+            </div>
+            <div class="form-row">
+                <div class="form-group">
+                    <label for="goodsPrice">售价 <span style="color:var(--primary)">*</span></label>
+                    <input type="number" id="goodsPrice" class="form-control" placeholder="0.00" step="0.01" min="0" required>
+                </div>
+                <div class="form-group">
+                    <label for="goodsPurchasePrice">买入价 <span style="color:var(--text-muted);font-weight:400;">(选填)</span></label>
+                    <input type="number" id="goodsPurchasePrice" class="form-control" placeholder="原价" step="0.01" min="0">
+                </div>
+            </div>
+
+            <button type="submit" id="btnPublishSubmit" class="btn-primary-full">发布</button>
+        </form>
+    </div>
+
+    <!-- ═══ 我的商品视图 ═══ -->
+    <div id="view-my" class="goods-view" style="display:none">
+        <div class="detail-header">
+            <button class="btn-back" id="btnBackFromMy">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="15 18 9 12 15 6"/></svg>
+                <span>返回</span>
+            </button>
+            <span class="title">我的商品</span>
+        </div>
+        <!-- Tab：我的发布 / 我的想要 -->
+        <div class="my-tabs" id="myTabs">
+            <button class="my-tab active" data-tab="published">我的发布</button>
+            <button class="my-tab" data-tab="wanted">我的想要</button>
+        </div>
+        <!-- 状态筛选（仅发布tab可见） -->
+        <div class="my-tabs" id="myStatusTabs">
+            <button class="my-tab active" data-status="">全部</button>
+            <button class="my-tab" data-status="on_sale">在售</button>
+            <button class="my-tab" data-status="sold">已售</button>
+            <button class="my-tab" data-status="off_shelf">已下架</button>
+        </div>
+        <div id="myGoodsList" class="my-goods-list"></div>
+        <div id="myEmptyState" class="empty-state" style="display:none;">
+            <div style="font-size:60px;margin-bottom:12px;">📦</div>
+            <p id="myEmptyText">暂无商品</p>
         </div>
     </div>
-</div>
 
-<!-- 底部导航栏占位（沿用 base 的导航） -->
+    <!-- ═══ 我想要详情弹窗提示 ═══ -->
+    <div id="wantToast" style="display:none; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%) scale(0); background:#fff; border-radius:16px; padding:24px; text-align:center; z-index:9999; box-shadow:0 8px 40px rgba(0,0,0,0.2); transition:transform 0.2s;">
+        <div style="font-size:50px;margin-bottom:8px;">❤️</div>
+        <p style="font-weight:700;font-size:16px;">已标记想要</p>
+        <p style="font-size:13px;color:var(--text-muted);margin-top:4px;">可在「我的商品 → 我的想要」中查看</p>
+    </div>
+</div>
 {% endblock %}
 
 {% block extra_js %}
 <script>
-// ─── 全局状态 ──────────────────────────────────
-const CURRENT_UID = {{ session.get('uid')|tojson }};   // 未登录时为 null
+// ============================================================
+// 全局状态
+// ============================================================
+const CURRENT_UID = {{ (session.get('uid') or 0) | tojson }};
+const MAX_IMAGES = 3;
 let currentView = 'list';
 let currentPage = 1;
 let hasMore = true;
 let loading = false;
+let selectedFiles = [];
+let editingGoodsId = null;
+let carouselIndex = 0;
+let carouselTotal = 0;
+let myTab = 'published';       // 'published' | 'wanted'
+let myStatus = '';             // 发布状态筛选
+let myPage = 1;
+let myHasMore = true;
+let myLoading = false;
 
-// ─── 初始化 ──────────────────────────────────
+const STATUS_MAP = { on_sale: '在售', sold: '已售', off_shelf: '已下架' };
+const STATUS_COLOR = { on_sale: '#16a34a', sold: '#d97706', off_shelf: '#6b7280' };
+const CAMPUS_MAP = { 0: '未设置', 1: '鼓楼', 2: '仙林', 3: '苏州', 4: '浦口' };
+
+// ============================================================
+// 初始化
+// ============================================================
 document.addEventListener('DOMContentLoaded', () => {
-    // 未登录处理：可以跳转登录页或提示，此处简单处理
-    if (!CURRENT_UID) {
-        showToast('请先登录');
-        // 可跳转: location.href = '{{ url_for("auth.login") }}';
-    }
+    if (!CURRENT_UID) { (window.showToast || alert)('请先登录'); }
 
-    // 监听 hash 变化
     window.addEventListener('hashchange', handleHash);
     handleHash();
 
-    // 按钮事件
-    document.getElementById('btnGoPublish').addEventListener('click', (e) => {
-        e.preventDefault();
-        window.location.hash = '#publish';
-    });
-    document.getElementById('btnBackFromDetail').addEventListener('click', (e) => {
-        e.preventDefault();
-        window.location.hash = '#list';
-    });
-    document.getElementById('btnBackFromPublish').addEventListener('click', (e) => {
-        e.preventDefault();
-        window.location.hash = '#list';
-    });
-
-    // 加载更多（滚动触发，简单起见用按钮）
+    // 列表
     document.getElementById('loadMore').addEventListener('click', loadMoreGoods);
+
+    // 返回按钮
+    document.getElementById('btnBackFromDetail').addEventListener('click', () => { window.location.hash = '#list'; });
+    document.getElementById('btnBackFromPublish').addEventListener('click', () => { window.location.hash = '#list'; });
+    document.getElementById('btnBackFromMy').addEventListener('click', () => { window.location.hash = '#list'; });
+
+    // 发布表单
+    bindPublishEvents();
+    // 我的商品 tabs
+    bindMyTabs();
 });
 
-// ─── Hash 路由 ─────────────────────────────────
+// ============================================================
+// Hash 路由
+// ============================================================
 function handleHash() {
-    const hash = window.location.hash.slice(1) || 'list';
-    const [view, id] = hash.split('/');
+    // 切换视图时关闭相机
+    if (document.getElementById('cameraOverlay').classList.contains('active')) {
+        closeCamera();
+    }
 
-    // 隐藏所有视图
+    const hash = window.location.hash.slice(1) || 'list';
+    const parts = hash.split('/');
+    const view = parts[0];
+    const id = parts[1] || null;
+
     document.querySelectorAll('.goods-view').forEach(v => v.style.display = 'none');
 
     if (view === 'list') {
         document.getElementById('view-list').style.display = '';
-        // 如果是首次进入列表或从其他视图返回，且还未加载过数据，则加载
-        if (!document.getElementById('goodsGrid').hasChildNodes()) {
-            loadGoods();
-        }
+        if (!document.getElementById('goodsGrid').hasChildNodes()) loadGoods(true);
+        currentView = 'list';
     } else if (view === 'detail' && id) {
         document.getElementById('view-detail').style.display = '';
-        // 预留：根据 id 加载详情数据
-        console.log('打开详情:', id);
+        loadDetail(parseInt(id));
+        currentView = 'detail';
     } else if (view === 'publish') {
         document.getElementById('view-publish').style.display = '';
+        editingGoodsId = null;
+        resetPublishForm();
+        document.getElementById('publishTitle').textContent = '发布商品';
+        document.getElementById('btnPublishSubmit').textContent = '发布';
+        currentView = 'publish';
+    } else if (view === 'edit' && id) {
+        document.getElementById('view-publish').style.display = '';
+        document.getElementById('publishTitle').textContent = '编辑商品';
+        document.getElementById('btnPublishSubmit').textContent = '保存';
+        editingGoodsId = parseInt(id);
+        loadEditData(editingGoodsId);
+        currentView = 'publish';
+    } else if (view === 'my') {
+        document.getElementById('view-my').style.display = '';
+        // 默认加载
+        document.querySelectorAll('#myTabs .my-tab').forEach(t => t.classList.remove('active'));
+        document.querySelector('#myTabs .my-tab[data-tab="published"]').classList.add('active');
+        myTab = 'published';
+        myStatus = '';
+        document.querySelectorAll('#myStatusTabs .my-tab').forEach(t => t.classList.remove('active'));
+        document.querySelector('#myStatusTabs .my-tab[data-status=""]').classList.add('active');
+        document.getElementById('myStatusTabs').style.display = '';
+        loadMyGoods(true);
+        currentView = 'my';
     } else {
-        // 默认列表
         window.location.hash = '#list';
     }
-
-    currentView = view;
 }
 
-// ─── 加载商品列表 ──────────────────────────────
-async function loadGoods(reset = true) {
+// ============================================================
+// 列表加载
+// ============================================================
+async function loadGoods(reset) {
     if (loading) return;
     if (!hasMore && !reset) return;
-
     loading = true;
-    if (reset) {
-        currentPage = 1;
-        document.getElementById('goodsGrid').innerHTML = '';
-    }
+    if (reset) { currentPage = 1; document.getElementById('goodsGrid').innerHTML = ''; hasMore = true; }
 
     try {
         const resp = await fetch(`/goods/list?status=on_sale&page=${currentPage}&per_page=20`);
-        const data = await resp.json();
-        if (data.code !== 0) throw new Error(data.message || '加载失败');
-
-        const items = data.items || data.data || [];  // 根据实际返回调整
+        const json = await resp.json();
+        if (json.code !== 0) throw new Error(json.message || '加载失败');
+        const items = json.data || [];
         renderGoods(items);
-
         hasMore = items.length >= 20;
         document.getElementById('loadMore').style.display = hasMore ? '' : 'none';
-        document.getElementById('emptyState').style.display =
-            (currentPage === 1 && items.length === 0) ? '' : 'none';
+        document.getElementById('emptyState').style.display = (currentPage === 1 && items.length === 0) ? '' : 'none';
     } catch (err) {
         console.error(err);
-        showToast('加载失败，请刷新重试');
-    } finally {
-        loading = false;
-    }
+        (window.showToast || alert)('加载失败');
+    } finally { loading = false; }
 }
 
-function loadMoreGoods() {
-    if (!hasMore || loading) return;
-    currentPage++;
-    loadGoods(false);
-}
+function loadMoreGoods() { if (!hasMore || loading) return; currentPage++; loadGoods(false); }
 
-// ─── 渲染商品卡片 ──────────────────────────────
 function renderGoods(items) {
     const grid = document.getElementById('goodsGrid');
-    const fragment = document.createDocumentFragment();
-
+    const frag = document.createDocumentFragment();
     items.forEach(item => {
         const card = document.createElement('div');
         card.className = 'goods-card';
-        card.addEventListener('click', () => {
-            window.location.hash = `#detail/${item.goods_id}`;
-        });
+        card.addEventListener('click', () => { window.location.hash = `#detail/${item.goods_id}`; });
 
-        // 首图处理
-        let imgContent = '';
-        if (item.first_image) {
-            imgContent = `<img class="goods-card-img" src="${item.first_image}" alt="${item.title}" loading="lazy">`;
-        } else {
-            imgContent = `<div class="goods-card-img">📦</div>`;
-        }
+        const imgContent = item.first_image
+            ? `<img src="${escHtml(item.first_image)}" alt="" loading="lazy" onerror="this.style.display='none';this.parentElement.innerHTML='<div class=\\'goods-card-img-placeholder\\'>📦</div>'">`
+            : '<div class="goods-card-img-placeholder">📦</div>';
 
         const timeStr = item.create_time ? item.create_time.slice(0, 10) : '';
+        const likesHtml = (item.likes_count && item.likes_count > 0)
+            ? `<span class="goods-card-likes">❤️ ${item.likes_count}</span>` : '';
 
-        card.innerHTML = `
-            ${imgContent}
+        card.innerHTML = `<div class="goods-card-img-wrap">${imgContent}</div>
             <div class="goods-card-body">
-                <div class="goods-card-title" title="${item.title}">${item.title}</div>
-                <div class="goods-card-price">¥${item.price}</div>
+                <div class="goods-card-title" title="${escHtml(item.title)}">${escHtml(item.title)}</div>
+                <div class="goods-card-price">¥${escHtml(String(item.price))}</div>
                 <div class="goods-card-meta">
-                    <span>${item.seller_name || '匿名'}</span>
-                    <span>${timeStr}</span>
+                    <span>${escHtml(item.seller_name || '匿名')} · ${timeStr}</span>
+                    ${likesHtml}
                 </div>
-            </div>
-        `;
-        fragment.appendChild(card);
+            </div>`;
+        frag.appendChild(card);
     });
-
-    grid.appendChild(fragment);
+    grid.appendChild(frag);
 }
 
-// ─── 提示 Toast（复用 base 中的或简单实现） ─────
-function showToast(msg) {
-    // 如果有全局 toast 机制可用，直接调用 window.showToast
-    if (typeof window.showToast === 'function') {
-        window.showToast(msg);
+// ============================================================
+// 详情加载
+// ============================================================
+async function loadDetail(goodsId) {
+    document.getElementById('carouselTrack').innerHTML = '<div class="detail-carousel-slide"><div class="detail-carousel-placeholder">📦</div></div>';
+    document.getElementById('detailContent').innerHTML = '<div class="loading-spinner">加载中...</div>';
+    carouselIndex = 0; carouselTotal = 0;
+
+    try {
+        const resp = await fetch(`/goods/${goodsId}`);
+        const json = await resp.json();
+        if (json.code !== 0) throw new Error(json.message || '加载失败');
+        renderCarousel(json.data.images || []);
+        renderDetailInfo(json.data);
+    } catch (err) {
+        document.getElementById('detailContent').innerHTML = `<div class="empty-state"><p>${escHtml(err.message)}</p></div>`;
+    }
+}
+
+function renderCarousel(images) {
+    const track = document.getElementById('carouselTrack');
+    const dots = document.getElementById('carouselDots');
+    const prev = document.getElementById('carouselPrev');
+    const next = document.getElementById('carouselNext');
+    carouselTotal = images.length; carouselIndex = 0;
+
+    if (images.length === 0) {
+        track.innerHTML = '<div class="detail-carousel-slide"><div class="detail-carousel-placeholder">📦</div></div>';
+        dots.innerHTML = ''; prev.style.display = 'none'; next.style.display = 'none'; return;
+    }
+    track.innerHTML = images.map(s => `<div class="detail-carousel-slide"><img src="${escHtml(s)}" alt="" onerror="this.parentElement.innerHTML='<div class=\\'detail-carousel-placeholder\\'>📦</div>'"></div>`).join('');
+    dots.innerHTML = images.map((_, i) => `<span class="detail-carousel-dot${i===0?' active':''}" data-idx="${i}"></span>`).join('');
+    prev.style.display = images.length > 1 ? '' : 'none';
+    next.style.display = images.length > 1 ? '' : 'none';
+    updateCarousel();
+
+    prev.onclick = () => { carouselIndex = (carouselIndex - 1 + carouselTotal) % carouselTotal; updateCarousel(); };
+    next.onclick = () => { carouselIndex = (carouselIndex + 1) % carouselTotal; updateCarousel(); };
+    dots.querySelectorAll('.detail-carousel-dot').forEach(d => d.addEventListener('click', function() { carouselIndex = parseInt(this.dataset.idx); updateCarousel(); }));
+}
+
+function updateCarousel() {
+    document.getElementById('carouselTrack').style.transform = `translateX(-${carouselIndex * 100}%)`;
+    document.querySelectorAll('#carouselDots .detail-carousel-dot').forEach((d, i) => d.classList.toggle('active', i === carouselIndex));
+}
+
+function renderDetailInfo(g) {
+    const container = document.getElementById('detailContent');
+    const statusLabel = STATUS_MAP[g.status] || g.status;
+    const badgeClass = `badge-${g.status}`;
+    const purchaseHtml = g.purchase_price
+        ? `<span class="detail-purchase">买入价 <span>¥${escHtml(String(g.purchase_price))}</span></span>` : '';
+
+    // 想要按钮状态
+    let wantBtnHtml = '';
+    if (g.is_owner) {
+        wantBtnHtml = '<button class="btn-want" disabled>这是你的商品</button>';
+    } else if (g.is_wanted) {
+        wantBtnHtml = '<button class="btn-want wanted" disabled>❤️ 已想要</button>';
+    } else if (g.status === 'on_sale') {
+        wantBtnHtml = `<button class="btn-want" id="btnWant" data-id="${g.goods_id}">🤍 想要</button>`;
+    } else {
+        wantBtnHtml = '<button class="btn-want" disabled>已失效</button>';
+    }
+
+    container.innerHTML = `
+        <div class="detail-info">
+            <div class="detail-price-row">
+                <span class="detail-price">¥${escHtml(String(g.price))}</span>
+                ${purchaseHtml}
+            </div>
+            <div class="detail-title">${escHtml(g.title)} <span class="detail-status-badge ${badgeClass}">${statusLabel}</span></div>
+            <div class="detail-likes">❤️ ${g.likes_count || 0} 人想要</div>
+            <div class="detail-desc">${escHtml(g.description || '暂无描述')}</div>
+            <div class="detail-meta">
+                <div class="detail-meta-row"><span class="detail-meta-label">卖家</span><span class="detail-meta-value">${escHtml(g.seller_name || '匿名')}</span></div>
+                <div class="detail-meta-row"><span class="detail-meta-label">校区</span><span class="detail-meta-value">${CAMPUS_MAP[g.campus] || '未知'}</span></div>
+                <div class="detail-meta-row"><span class="detail-meta-label">发布时间</span><span class="detail-meta-value">${g.create_time ? g.create_time.slice(0, 16) : '未知'}</span></div>
+            </div>
+        </div>
+        <div class="detail-actions">
+            ${wantBtnHtml}
+            <button class="btn-contact" disabled title="功能开发中">💬 联系商家</button>
+        </div>`;
+
+    // 绑定想要按钮
+    const btnWant = document.getElementById('btnWant');
+    if (btnWant) {
+        btnWant.addEventListener('click', async function() {
+            const id = this.dataset.id;
+            this.disabled = true;
+            this.textContent = '处理中...';
+            try {
+                const resp = await fetch(`/goods/${id}/want`, { method: 'POST' });
+                const json = await resp.json();
+                if (json.code !== 0) throw new Error(json.message);
+                this.classList.add('wanted');
+                this.innerHTML = '❤️ 已想要';
+                this.disabled = true;
+                showWantToast();
+            } catch (err) {
+                (window.showToast || alert)('操作失败: ' + err.message);
+                this.disabled = false;
+                this.textContent = '🤍 想要';
+            }
+        });
+    }
+}
+
+function showWantToast() {
+    const toast = document.getElementById('wantToast');
+    toast.style.display = '';
+    requestAnimationFrame(() => { toast.style.transform = 'translate(-50%,-50%) scale(1)'; });
+    setTimeout(() => {
+        toast.style.transform = 'translate(-50%,-50%) scale(0)';
+        setTimeout(() => { toast.style.display = 'none'; }, 200);
+    }, 1800);
+}
+
+// ============================================================
+// 发布/编辑
+// ============================================================
+let cameraStream = null;
+let cameraFacing = 'environment';
+let cameraPhotos = [];
+
+async function openCamera() {
+    if (selectedFiles.length + cameraPhotos.length >= MAX_IMAGES) {
+        (window.showToast || alert)(`最多 ${MAX_IMAGES} 张图片`);
         return;
     }
-    // 简单后备
-    let toast = document.getElementById('globalToast');
-    if (!toast) {
-        toast = document.createElement('div');
-        toast.id = 'globalToast';
-        toast.style.cssText = 'position:fixed;bottom:80px;left:50%;transform:translateX(-50%);background:rgba(0,0,0,0.8);color:#fff;padding:8px 16px;border-radius:20px;font-size:14px;z-index:9999;';
-        document.body.appendChild(toast);
+    try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: cameraFacing, width: { ideal: 1280 }, height: { ideal: 720 } },
+            audio: false
+        });
+        cameraStream = stream;
+        const video = document.getElementById('cameraVideo');
+        video.srcObject = stream;
+        document.getElementById('cameraOverlay').classList.add('active');
+        updateCameraCount();
+    } catch (err) {
+        console.warn('getUserMedia 失败，降级到文件选择:', err.message);
+        // 降级：使用 capture 属性的文件选择器
+        document.getElementById('goodsCamera').click();
     }
-    toast.textContent = msg;
-    toast.style.display = 'block';
-    clearTimeout(toast._tid);
-    toast._tid = setTimeout(() => { toast.style.display = 'none'; }, 2000);
+}
+
+function closeCamera() {
+    if (cameraStream) {
+        cameraStream.getTracks().forEach(t => t.stop());
+        cameraStream = null;
+    }
+    document.getElementById('cameraOverlay').classList.remove('active');
+    document.getElementById('cameraVideo').srcObject = null;
+    // 将 camera 拍摄的照片合并到 selectedFiles
+    if (cameraPhotos.length > 0) {
+        selectedFiles = selectedFiles.concat(cameraPhotos);
+        cameraPhotos = [];
+        renderImagePreviews(selectedFiles);
+        document.getElementById('btnAiAnalyze').style.display = selectedFiles.length > 0 ? '' : 'none';
+    }
+}
+
+function flipCamera() {
+    cameraFacing = cameraFacing === 'environment' ? 'user' : 'environment';
+    if (cameraStream) {
+        cameraStream.getTracks().forEach(t => t.stop());
+    }
+    navigator.mediaDevices.getUserMedia({
+        video: { facingMode: cameraFacing, width: { ideal: 1280 }, height: { ideal: 720 } },
+        audio: false
+    }).then(stream => {
+        cameraStream = stream;
+        document.getElementById('cameraVideo').srcObject = stream;
+    }).catch(() => {});
+}
+
+function capturePhoto() {
+    if (cameraPhotos.length + selectedFiles.length >= MAX_IMAGES) {
+        (window.showToast || alert)(`最多 ${MAX_IMAGES} 张图片`);
+        return;
+    }
+    const video = document.getElementById('cameraVideo');
+    const canvas = document.getElementById('cameraCanvas');
+    canvas.width = video.videoWidth || 1280;
+    canvas.height = video.videoHeight || 720;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+    // 闪光效果
+    const flash = document.getElementById('cameraFlash');
+    flash.style.opacity = '1';
+    setTimeout(() => { flash.style.opacity = '0'; }, 80);
+
+    canvas.toBlob(blob => {
+        const file = new File([blob], `camera_${Date.now()}.jpg`, { type: 'image/jpeg' });
+        cameraPhotos.push(file);
+        updateCameraCount();
+        renderCameraMiniPreviews();
+        if (cameraPhotos.length + selectedFiles.length >= MAX_IMAGES) {
+            closeCamera();
+        }
+    }, 'image/jpeg', 0.9);
+}
+
+function updateCameraCount() {
+    const total = cameraPhotos.length + selectedFiles.length;
+    document.getElementById('cameraPhotoCount').textContent = `${total}/${MAX_IMAGES} 张`;
+}
+
+function renderCameraMiniPreviews() {
+    const container = document.getElementById('cameraMiniPreviews');
+    container.innerHTML = '';
+    cameraPhotos.slice(-3).forEach((file, i) => {
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            const img = document.createElement('img');
+            img.className = 'camera-mini-thumb';
+            img.src = e.target.result;
+            container.appendChild(img);
+        };
+        reader.readAsDataURL(file);
+    });
+}
+
+function bindPublishEvents() {
+    // 相册选择
+    document.getElementById('btnSelectImages').addEventListener('click', () => document.getElementById('goodsImages').click());
+    // 拍照 → 打开取景框
+    document.getElementById('btnTakePhoto').addEventListener('click', openCamera);
+
+    // 文件选择（仅相册 + 隐藏的相机 input 作为 fallback）
+    document.getElementById('goodsImages').addEventListener('change', function() { handleFileSelect(this.files); });
+    // 保留 goodsCamera 作为 fallback（部分桌面浏览器不支持 getUserMedia）
+    document.getElementById('goodsCamera').addEventListener('change', function() { handleFileSelect(this.files); });
+
+    // 取景框事件
+    document.getElementById('btnCloseCamera').addEventListener('click', closeCamera);
+    document.getElementById('btnCapture').addEventListener('click', capturePhoto);
+    document.getElementById('btnFlipCamera').addEventListener('click', flipCamera);
+
+    // 删除图片委托
+    document.getElementById('imagePreviewContainer').addEventListener('click', function(e) {
+        if (e.target.classList.contains('image-pick-remove')) {
+            selectedFiles.splice(parseInt(e.target.dataset.index), 1);
+            renderImagePreviews(selectedFiles);
+            document.getElementById('btnAiAnalyze').style.display = selectedFiles.length > 0 ? '' : 'none';
+        }
+    });
+
+    // AI 分析
+    document.getElementById('btnAiAnalyze').addEventListener('click', async function() {
+        if (selectedFiles.length === 0) return;
+        const fd = new FormData(); selectedFiles.forEach(f => fd.append('images', f));
+        this.disabled = true; this.textContent = 'AI 识别中...';
+        try {
+            const resp = await fetch('/goods/ai_analyze', { method: 'POST', body: fd });
+            const json = await resp.json();
+            if (json.code !== 0) throw new Error(json.message);
+            const ai = json.data;
+            if (ai.category) document.getElementById('goodsTitle').value = ai.category + (ai.brand_or_text ? ' ' + ai.brand_or_text : '');
+            if (ai.summary) document.getElementById('goodsDesc').value = ai.summary;
+            document.getElementById('aiResultHint').textContent = '✅ AI 识别完成，请核对并修改';
+        } catch (err) {
+            (window.showToast || alert)('AI 识别失败: ' + err.message);
+        } finally { this.disabled = false; this.textContent = 'AI 智能识别'; }
+    });
+
+    // 提交
+    document.getElementById('publishForm').addEventListener('submit', async function(e) {
+        e.preventDefault();
+        const title = document.getElementById('goodsTitle').value.trim();
+        const desc = document.getElementById('goodsDesc').value.trim();
+        const price = parseFloat(document.getElementById('goodsPrice').value);
+        const ppVal = document.getElementById('goodsPurchasePrice').value.trim();
+        const purchasePrice = ppVal ? parseFloat(ppVal) : '';
+
+        if (!title || isNaN(price) || price < 0) { (window.showToast || alert)('请填写标题和有效价格'); return; }
+
+        const fd = new FormData();
+        fd.append('title', title);
+        fd.append('description', desc);
+        fd.append('price', price);
+        if (purchasePrice !== '') fd.append('purchase_price', purchasePrice);
+        selectedFiles.forEach(f => fd.append('images', f));
+
+        const btn = document.getElementById('btnPublishSubmit');
+        btn.disabled = true; btn.textContent = editingGoodsId ? '保存中...' : '发布中...';
+        try {
+            const url = editingGoodsId ? `/goods/${editingGoodsId}` : '/goods/create';
+            const resp = await fetch(url, { method: editingGoodsId ? 'PUT' : 'POST', body: fd });
+            const json = await resp.json();
+            if (json.code !== 0) throw new Error(json.message);
+            (window.showToast || alert)(editingGoodsId ? '编辑成功' : '发布成功');
+            editingGoodsId = null; resetPublishForm();
+            window.location.hash = '#list'; loadGoods(true);
+        } catch (err) {
+            (window.showToast || alert)((editingGoodsId ? '编辑' : '发布') + '失败: ' + err.message);
+        } finally { btn.disabled = false; btn.textContent = editingGoodsId ? '保存' : '发布'; }
+    });
+}
+
+function handleFileSelect(fileList) {
+    const files = Array.from(fileList);
+    const currentCount = selectedFiles.length;
+    const available = MAX_IMAGES - currentCount;
+    if (files.length > available) { (window.showToast || alert)(`最多还能添加 ${available} 张`); return; }
+    selectedFiles = selectedFiles.concat(files);
+    if (selectedFiles.length > MAX_IMAGES) selectedFiles = selectedFiles.slice(0, MAX_IMAGES);
+    renderImagePreviews(selectedFiles);
+    document.getElementById('btnAiAnalyze').style.display = selectedFiles.length > 0 ? '' : 'none';
+    // 清空 input 以支持重复选择同一文件
+    document.getElementById('goodsImages').value = '';
+    document.getElementById('goodsCamera').value = '';
+}
+
+function renderImagePreviews(files) {
+    const container = document.getElementById('imagePreviewContainer');
+    container.innerHTML = '';
+    files.forEach((file, idx) => {
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            const wrapper = document.createElement('div');
+            wrapper.className = 'image-pick-wrapper';
+            wrapper.innerHTML = `<img class="image-pick-thumb" src="${e.target.result}" alt=""><button type="button" class="image-pick-remove" data-index="${idx}">×</button>`;
+            container.appendChild(wrapper);
+        };
+        reader.readAsDataURL(file);
+    });
+}
+
+function resetPublishForm() {
+    document.getElementById('goodsTitle').value = '';
+    document.getElementById('goodsDesc').value = '';
+    document.getElementById('goodsPrice').value = '';
+    document.getElementById('goodsPurchasePrice').value = '';
+    selectedFiles = [];
+    cameraPhotos = [];
+    document.getElementById('goodsImages').value = '';
+    document.getElementById('goodsCamera').value = '';
+    document.getElementById('imagePreviewContainer').innerHTML = '';
+    document.getElementById('btnAiAnalyze').style.display = 'none';
+    document.getElementById('aiResultHint').textContent = '';
+}
+
+async function loadEditData(goodsId) {
+    try {
+        const resp = await fetch(`/goods/${goodsId}`);
+        const json = await resp.json();
+        if (json.code !== 0) throw new Error(json.message);
+        const g = json.data;
+        document.getElementById('goodsTitle').value = g.title || '';
+        document.getElementById('goodsDesc').value = g.description || '';
+        document.getElementById('goodsPrice').value = g.price || '';
+        document.getElementById('goodsPurchasePrice').value = g.purchase_price || '';
+        document.getElementById('aiResultHint').textContent = '可重新上传图片替换现有图片';
+        selectedFiles = [];
+        renderImagePreviews([]);
+        document.getElementById('btnAiAnalyze').style.display = 'none';
+    } catch (err) {
+        (window.showToast || alert)('加载失败: ' + err.message);
+        window.location.hash = '#list';
+    }
+}
+
+// ============================================================
+// 我的商品
+// ============================================================
+function bindMyTabs() {
+    // 主 tab: 发布 / 想要
+    document.getElementById('myTabs').addEventListener('click', function(e) {
+        if (!e.target.classList.contains('my-tab')) return;
+        this.querySelectorAll('.my-tab').forEach(t => t.classList.remove('active'));
+        e.target.classList.add('active');
+        myTab = e.target.dataset.tab;
+        myPage = 1; myHasMore = true;
+        document.getElementById('myStatusTabs').style.display = myTab === 'published' ? '' : 'none';
+        if (myTab === 'wanted') {
+            document.getElementById('myEmptyText').textContent = '暂无想要的商品';
+        } else {
+            document.getElementById('myEmptyText').textContent = '暂无商品';
+        }
+        loadMyGoods(true);
+    });
+
+    // 状态筛选 tab
+    document.getElementById('myStatusTabs').addEventListener('click', function(e) {
+        if (!e.target.classList.contains('my-tab')) return;
+        this.querySelectorAll('.my-tab').forEach(t => t.classList.remove('active'));
+        e.target.classList.add('active');
+        myStatus = e.target.dataset.status;
+        myPage = 1; myHasMore = true;
+        loadMyGoods(true);
+    });
+}
+
+async function loadMyGoods(reset) {
+    if (myLoading) return;
+    if (!myHasMore && !reset) return;
+    myLoading = true;
+    if (reset) { myPage = 1; document.getElementById('myGoodsList').innerHTML = ''; myHasMore = true; }
+
+    try {
+        let url;
+        if (myTab === 'wanted') {
+            url = `/goods/my/wanted?page=${myPage}&per_page=30`;
+        } else {
+            url = `/goods/my?page=${myPage}&per_page=30`;
+            if (myStatus) url += `&status=${encodeURIComponent(myStatus)}`;
+        }
+        const resp = await fetch(url);
+        const json = await resp.json();
+        if (json.code !== 0) throw new Error(json.message);
+        const items = json.data || [];
+        renderMyGoods(items, reset);
+        myHasMore = items.length >= 30;
+        document.getElementById('myEmptyState').style.display = (myPage === 1 && items.length === 0) ? '' : 'none';
+        if (!reset) myPage++;
+    } catch (err) {
+        console.error(err);
+        document.getElementById('myGoodsList').innerHTML = `<div class="empty-state"><p>加载失败</p></div>`;
+    } finally { myLoading = false; }
+}
+
+function renderMyGoods(items, reset) {
+    const list = document.getElementById('myGoodsList');
+    if (reset) list.innerHTML = '';
+
+    items.forEach(item => {
+        const div = document.createElement('div');
+        div.className = 'my-goods-item';
+
+        const imgContent = item.first_image
+            ? `<img class="my-goods-img" src="${escHtml(item.first_image)}" alt="" loading="lazy" onerror="this.style.display='none';this.parentElement.querySelector('.my-goods-img-placeholder').style.display=''">`
+            : '';
+        const placeholder = item.first_image ? `<div class="my-goods-img-placeholder" style="display:none">📦</div>` : `<div class="my-goods-img-placeholder">📦</div>`;
+
+        const statusLabel = myTab === 'wanted'
+            ? `<span style="font-size:12px;color:${STATUS_COLOR[item.status] || '#6b7280'};">${STATUS_MAP[item.status] || item.status}</span>`
+            : '';
+
+        let actionsHtml = '';
+        if (myTab === 'published') {
+            if (item.status === 'on_sale') {
+                actionsHtml = `<button class="my-btn-edit" data-action="edit" data-id="${item.goods_id}">编辑</button>
+                    <button class="my-btn-off" data-action="off_shelf" data-id="${item.goods_id}">下架</button>`;
+            } else if (item.status === 'off_shelf') {
+                actionsHtml = `<button class="my-btn-relist" data-action="relist" data-id="${item.goods_id}">上架</button>`;
+            } else if (item.status === 'sold') {
+                actionsHtml = `<span style="font-size:12px;color:var(--text-muted);">已售出</span>`;
+            }
+        } else {
+            actionsHtml = `<span class="my-btn-wanted" style="font-size:11px;padding:4px 8px;border-radius:6px;background:#fecdd3;color:#be123c;">❤️ 想要</span>`;
+        }
+
+        div.innerHTML = `${imgContent}${placeholder}
+            <div class="my-goods-info">
+                <div class="title" title="${escHtml(item.title)}">${escHtml(item.title)}</div>
+                <div class="sub">
+                    <span class="price">¥${escHtml(String(item.price))}</span>
+                    ${statusLabel}
+                    ${item.likes_count ? `<span style="font-size:12px;color:#f43f5e;">❤️${item.likes_count}</span>` : ''}
+                </div>
+            </div>
+            <div class="my-goods-actions">${actionsHtml}</div>`;
+        list.appendChild(div);
+    });
+
+    // 绑定操作按钮
+    list.querySelectorAll('[data-action]').forEach(btn => {
+        btn.addEventListener('click', async function(e) {
+            e.stopPropagation();
+            const action = this.dataset.action;
+            const id = this.dataset.id;
+            if (action === 'edit') {
+                window.location.hash = `#edit/${id}`;
+            } else if (action === 'off_shelf') {
+                if (!confirm('确定下架该商品？')) return;
+                try {
+                    const resp = await fetch(`/goods/${id}/off_shelf`, { method: 'POST' });
+                    const json = await resp.json();
+                    if (json.code !== 0) throw new Error(json.message);
+                    (window.showToast || alert)('下架成功');
+                    loadMyGoods(true);
+                } catch (err) { (window.showToast || alert)('失败: ' + err.message); }
+            } else if (action === 'relist') {
+                try {
+                    const resp = await fetch(`/goods/${id}/relist`, { method: 'POST' });
+                    const json = await resp.json();
+                    if (json.code !== 0) throw new Error(json.message);
+                    (window.showToast || alert)('上架成功');
+                    loadMyGoods(true);
+                } catch (err) { (window.showToast || alert)('失败: ' + err.message); }
+            }
+        });
+    });
+
+    // 点击商品跳详情
+    list.querySelectorAll('.my-goods-item').forEach(el => {
+        el.style.cursor = 'pointer';
+        el.addEventListener('click', function(e) {
+            if (e.target.closest('button')) return; // 不拦截按钮点击
+            const btn = this.querySelector('[data-action="edit"]') || this.querySelector('[data-id]');
+            if (btn) window.location.hash = `#detail/${btn.dataset.id}`;
+        });
+    });
+}
+
+// ============================================================
+// 工具
+// ============================================================
+function escHtml(s) {
+    if (!s && s !== 0) return '';
+    const d = document.createElement('div');
+    d.textContent = String(s);
+    return d.innerHTML;
 }
 </script>
 {% endblock %}

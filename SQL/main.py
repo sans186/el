@@ -6,7 +6,7 @@ from os import environ as _environ
 from dotenv import load_dotenv
 load_dotenv()
 
-from .SQL_config import CONNECTION_INFO, TABLES
+from .SQL_config import CONNECTION_INFO, TABLES, UPGRADE_STATEMENTS
 
 # ============================================================
 # 连接池配置（可通过环境变量覆盖）
@@ -213,6 +213,38 @@ class MySQL:
             if conn:
                 conn.rollback()
             print(f"表创建失败: {e}")
+            raise
+        finally:
+            if conn:
+                conn.close()
+
+    def upgrade_db(self):
+        """执行数据库升级语句（幂等：已存在的列/表会被安全跳过）。"""
+        conn = None
+        ok = 0
+        skip = 0
+        try:
+            conn = self.connect()
+            with conn.cursor() as cur:
+                for ddl in UPGRADE_STATEMENTS:
+                    try:
+                        cur.execute(ddl)
+                        conn.commit()
+                        ok += 1
+                        print(f"[upgrade] OK: {ddl[:80]}...")
+                    except Exception as e:
+                        msg = str(e)
+                        if any(k in msg for k in (
+                            'Duplicate column', 'Duplicate key name',
+                            'already exists', '1050', '1060', '1061',
+                        )):
+                            skip += 1
+                            print(f"[upgrade] SKIP (已存在): {ddl[:80]}")
+                        else:
+                            print(f"[upgrade] FAIL: {e}\n  SQL: {ddl[:120]}")
+            print(f"[upgrade] 完成: {ok} 成功, {skip} 跳过")
+        except Exception as e:
+            print(f"数据库升级失败: {e}")
             raise
         finally:
             if conn:

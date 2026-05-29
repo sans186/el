@@ -52,10 +52,23 @@ TABLES = {
             seller_uid INT NOT NULL COMMENT '卖家uid',
             title VARCHAR(255) NOT NULL COMMENT '商品标题',
             description TEXT COMMENT '商品描述',
-            price DECIMAL(10,2) NOT NULL COMMENT '价格',
+            price DECIMAL(10,2) NOT NULL COMMENT '售价',
+            purchase_price DECIMAL(10,2) DEFAULT NULL COMMENT '买入价格（可选）',
             status VARCHAR(50) NOT NULL DEFAULT 'on_sale' COMMENT '状态: on_sale(在售), sold(已售), off_shelf(下架)',
+            likes_count INT NOT NULL DEFAULT 0 COMMENT '想要人数',
             create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '发布时间',
             FOREIGN KEY (seller_uid) REFERENCES user(uid) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+    """,
+    "user_wanted_goods": """
+        CREATE TABLE IF NOT EXISTS user_wanted_goods(
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            uid INT NOT NULL COMMENT '用户uid',
+            goods_id INT NOT NULL COMMENT '商品id',
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '想要时间',
+            FOREIGN KEY (uid) REFERENCES user(uid) ON DELETE CASCADE,
+            FOREIGN KEY (goods_id) REFERENCES goods(goods_id) ON DELETE CASCADE,
+            UNIQUE KEY uk_uid_goods (uid, goods_id)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
     """,
     "found_item": """
@@ -221,3 +234,24 @@ claim_request 认领请求表：失主对 found_item 发起的认领请求
 - updated_at  : 最后更新时间
 - 约束        : 同一用户对同一 found_item 只能发起一次认领请求 (unique_owner_found)
 """
+
+# ============================================================
+# 数据库升级语句（按版本号排序，幂等执行）
+# 每条语句的异常会被捕获并忽略（列/表已存在，重复执行安全）
+# ============================================================
+UPGRADE_STATEMENTS = [
+    # v2: 商品表 — 买入价格字段
+    "ALTER TABLE goods ADD COLUMN purchase_price DECIMAL(10,2) DEFAULT NULL COMMENT '买入价格（可选）'",
+    # v2: 商品表 — 想要人数字段
+    "ALTER TABLE goods ADD COLUMN likes_count INT NOT NULL DEFAULT 0 COMMENT '想要人数'",
+    # v2: 用户想要商品记录表
+    """CREATE TABLE IF NOT EXISTS user_wanted_goods(
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        uid INT NOT NULL COMMENT '用户uid',
+        goods_id INT NOT NULL COMMENT '商品id',
+        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '想要时间',
+        FOREIGN KEY (uid) REFERENCES user(uid) ON DELETE CASCADE,
+        FOREIGN KEY (goods_id) REFERENCES goods(goods_id) ON DELETE CASCADE,
+        UNIQUE KEY uk_uid_goods (uid, goods_id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
+]

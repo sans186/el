@@ -1,6 +1,7 @@
 import json
 import shutil
 from pathlib import Path
+from urllib.parse import quote
 
 
 class FileTool:
@@ -184,13 +185,13 @@ class GoodsFileTool(FileTool):
 
     @staticmethod
     def get_first_image(uid, goods_id):
-        """获取商品第一张图片的 URL 路径，没有则返回默认占位图"""
+        """获取商品第一张图片的 URL 路径，无文件返回 None"""
         image_dir = GoodsFileTool.get_image_dir(uid, goods_id)
         if image_dir.exists() and image_dir.is_dir():
             for f in sorted(image_dir.iterdir()):
                 if f.is_file():
-                    return f"/static/users/{uid}/upload/goods/{goods_id}/{f.name}"
-        return "/static/images/default_goods.png"
+                    return f"/static/users/{uid}/upload/goods/{goods_id}/{quote(f.name)}"
+        return None
 
     @staticmethod
     def get_all_images(uid, goods_id):
@@ -200,5 +201,5 @@ class GoodsFileTool(FileTool):
         if image_dir.exists() and image_dir.is_dir():
             for f in sorted(image_dir.iterdir()):
                 if f.is_file():
-                    urls.append(f"/static/users/{uid}/upload/goods/{goods_id}/{f.name}")
+                    urls.append(f"/static/users/{uid}/upload/goods/{goods_id}/{quote(f.name)}")
         return urls
