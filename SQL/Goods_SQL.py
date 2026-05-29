@@ -73,3 +73,107 @@ class Goods(MySQL):
         finally:
             if conn:
                 conn.close()
+
+    # -------------------- 查询方法 --------------------
+
+    @staticmethod
+    def _row_to_dict(row, cursor=None):
+        """将查询结果行转换为字典（兼容 pymysql tuple 和 remote_mysql Row）"""
+        if row is None:
+            return None
+        if hasattr(row, 'keys'):
+            return dict(zip(row.keys(), row.values()))
+        if cursor is not None and cursor.description:
+            cols = [desc[0] for desc in cursor.description]
+            return dict(zip(cols, row))
+        return None
+
+    def get_goods_by_id(self, goods_id):
+        """根据 goods_id 查询单条商品记录，返回字典"""
+        conn = None
+        try:
+            conn = self.connect()
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT goods_id, seller_uid, title, description, price, status, create_time "
+                    "FROM goods WHERE goods_id = %s",
+                    (goods_id,)
+                )
+                row = cur.fetchone()
+                return self._row_to_dict(row, cur)
+        except Exception as e:
+            print(f"查询商品失败: {e}")
+            raise
+        finally:
+            if conn:
+                conn.close()
+
+    def get_goods_detail(self, goods_id):
+        """查询商品详情，关联 user 表获取卖家昵称"""
+        conn = None
+        try:
+            conn = self.connect()
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT g.goods_id, g.seller_uid, u.username AS seller_name, "
+                    "g.title, g.description, g.price, g.status, g.create_time "
+                    "FROM goods g "
+                    "JOIN user u ON g.seller_uid = u.uid "
+                    "WHERE g.goods_id = %s",
+                    (goods_id,)
+                )
+                row = cur.fetchone()
+                return self._row_to_dict(row, cur)
+        except Exception as e:
+            print(f"查询商品详情失败: {e}")
+            raise
+        finally:
+            if conn:
+                conn.close()
+
+    def get_goods_list(self, status, limit, offset):
+        """分页查询商品列表，关联 user 表获取卖家昵称，按发布时间倒序"""
+        conn = None
+        try:
+            conn = self.connect()
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT g.goods_id, g.seller_uid, u.username AS seller_name, "
+                    "g.title, g.description, g.price, g.create_time "
+                    "FROM goods g "
+                    "JOIN user u ON g.seller_uid = u.uid "
+                    "WHERE g.status = %s "
+                    "ORDER BY g.create_time DESC "
+                    "LIMIT %s OFFSET %s",
+                    (status, limit, offset)
+                )
+                rows = cur.fetchall()
+                return [self._row_to_dict(row, cur) for row in rows]
+        except Exception as e:
+            print(f"查询商品列表失败: {e}")
+            raise
+        finally:
+            if conn:
+                conn.close()
+
+    def update_goods_info(self, goods_id, title, description, price):
+        """更新商品基本信息（非状态字段）"""
+        conn = None
+        try:
+            conn = self.connect()
+            with conn.cursor() as cur:
+                cur.execute(
+                    "UPDATE goods SET title = %s, description = %s, price = %s "
+                    "WHERE goods_id = %s",
+                    (title, description, price, goods_id)
+                )
+                conn.commit()
+                print(f"商品 {goods_id} 信息已更新")
+        except Exception as e:
+            if conn:
+                conn.rollback()
+            print(f"商品信息更新失败: {e}")
+            raise
+        finally:
+            if conn:
+                conn.close()

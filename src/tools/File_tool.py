@@ -147,3 +147,58 @@ class LostFileTool(FileTool):
         """删除 lost 图片目录"""
         image_dir = LostFileTool.get_image_dir(uid, lost_id)
         FileTool.remove_dir(image_dir)
+
+
+class GoodsFileTool(FileTool):
+    """商品图片文件操作子类 —— 管理 static/users/{uid}/upload/goods/{goods_id}/"""
+
+    CONFIG_KEY = "goods_number"
+
+    @staticmethod
+    def get_next_id(uid):
+        """获取下一个 goods ID 并自动递增"""
+        config_path = FileTool.get_user_config_path(uid)
+        FileTool.init_json(config_path, {"find_number": 0, "lost_number": 0, "goods_number": 0})
+        current = FileTool.read_json(config_path, GoodsFileTool.CONFIG_KEY) or 0
+        next_id = current + 1
+        FileTool.write_json(config_path, GoodsFileTool.CONFIG_KEY, next_id)
+        return next_id
+
+    @staticmethod
+    def get_image_dir(uid, goods_id):
+        """获取 goods 图片存储目录路径"""
+        base = Path(__file__).resolve().parent.parent.parent
+        return base / "static" / "users" / str(uid) / "upload" / "goods" / str(goods_id)
+
+    @staticmethod
+    def save_images(uid, goods_id, images):
+        """保存 goods 图片至 static/users/{uid}/upload/goods/{goods_id}/"""
+        image_dir = GoodsFileTool.get_image_dir(uid, goods_id)
+        return FileTool.save_images(image_dir, images)
+
+    @staticmethod
+    def delete_images(uid, goods_id):
+        """删除 goods 图片目录"""
+        image_dir = GoodsFileTool.get_image_dir(uid, goods_id)
+        FileTool.remove_dir(image_dir)
+
+    @staticmethod
+    def get_first_image(uid, goods_id):
+        """获取商品第一张图片的 URL 路径，没有则返回默认占位图"""
+        image_dir = GoodsFileTool.get_image_dir(uid, goods_id)
+        if image_dir.exists() and image_dir.is_dir():
+            for f in sorted(image_dir.iterdir()):
+                if f.is_file():
+                    return f"/static/users/{uid}/upload/goods/{goods_id}/{f.name}"
+        return "/static/images/default_goods.png"
+
+    @staticmethod
+    def get_all_images(uid, goods_id):
+        """获取商品所有图片的 URL 路径列表"""
+        image_dir = GoodsFileTool.get_image_dir(uid, goods_id)
+        urls = []
+        if image_dir.exists() and image_dir.is_dir():
+            for f in sorted(image_dir.iterdir()):
+                if f.is_file():
+                    urls.append(f"/static/users/{uid}/upload/goods/{goods_id}/{f.name}")
+        return urls

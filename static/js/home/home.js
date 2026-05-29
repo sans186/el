@@ -629,6 +629,13 @@ async function publishFoundItem() {
     return;
   }
 
+  // 防御：校验登录状态，避免无效 session 导致 FK 约束失败
+  if (!MAuth.isLoggedIn) {
+    showToast('请先登录后再发布', 'error');
+    Router.navigate('login');
+    return;
+  }
+
   const formData = collectFormData();
 
   const pubBtn = document.getElementById('pubBtn');
@@ -676,6 +683,12 @@ async function publishFoundItem() {
       body: fd
     });
 
+    if (resp.status === 401) {
+      const err = new Error('登录已过期，请重新登录');
+      err.status = 401;
+      throw err;
+    }
+
     const data = await resp.json();
 
     if (!data.success) {
@@ -706,7 +719,14 @@ async function publishFoundItem() {
 
   } catch (error) {
     console.error('发布失败:', error);
-    showToast('发布失败：' + error.message, 'error');
+    // 如果是 401 则引导重新登录
+    if (error.status === 401) {
+      MAuth.logout();
+      showToast('登录已过期，请重新登录', 'error');
+      Router.navigate('login');
+    } else {
+      showToast('发布失败：' + error.message, 'error');
+    }
     if (pubBtn) {
       pubBtn.disabled = false;
       pubBtn.textContent = '发 布';

@@ -1,7 +1,7 @@
 import shutil
 from pathlib import Path
 
-from src.tools.File_tool import FileTool, FindFileTool, LostFileTool
+from src.tools.File_tool import FileTool, FindFileTool, LostFileTool, GoodsFileTool
 
 
 class User_tool:
@@ -22,7 +22,7 @@ class User_tool:
         dirs = [self.path, upload, upload / "find", upload / "goods", upload / "lost"]
         for d in dirs:
             d.mkdir(parents=True, exist_ok=True)
-        FileTool.init_json(self.config_path, {"find_number": 0, "lost_number": 0})
+        FileTool.init_json(self.config_path, {"find_number": 0, "lost_number": 0, "goods_number": 0})
 
     def init_avatar(self):
         """复制默认头像（如尚未设置）"""
@@ -68,3 +68,25 @@ class User_tool:
     def delete_lost_images(self, lost_id):
         """删除 lost 图片目录"""
         LostFileTool.delete_images(self.uid, lost_id)
+
+    # ==================== goods 图片操作 ====================
+
+    def get_next_goods_id(self):
+        """从 config.json 获取下一个 goods ID 并自动递增"""
+        return GoodsFileTool.get_next_id(self.uid)
+
+    def insert_goods_images(self, goods_id, images):
+        """保存 goods 图片至 static/users/{uid}/upload/goods/{goods_id}/"""
+        return GoodsFileTool.save_images(self.uid, goods_id, images)
+
+    def delete_goods_images(self, goods_id):
+        """删除 goods 图片目录"""
+        GoodsFileTool.delete_images(self.uid, goods_id)
+
+    def get_goods_first_image(self, goods_id):
+        """获取商品第一张图片 URL"""
+        return GoodsFileTool.get_first_image(self.uid, goods_id)
+
+    def get_goods_all_images(self, goods_id):
+        """获取商品所有图片 URL 列表"""
+        return GoodsFileTool.get_all_images(self.uid, goods_id)

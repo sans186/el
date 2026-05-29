@@ -1,44 +1,409 @@
 {% extends "layouts/base.html" %}
 {% block title %}二手市场 — 404 Has Found{% endblock %}
 
+{% block extra_css %}
+<style>
+    /* ─── 商品页面专属样式 ─── */
+    .goods-page {
+        padding: 0 16px;
+        max-width: 600px;
+        margin: 0 auto;
+        min-height: 100vh;
+    }
+    .goods-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 12px 0;
+        margin-bottom: 12px;
+    }
+    .goods-header h1 {
+        font-size: 20px;
+        font-weight: 700;
+    }
+    .goods-header .btn-publish {
+        background: var(--primary);
+        color: #fff;
+        padding: 8px 16px;
+        border-radius: 20px;
+        font-weight: 700;
+        font-size: 14px;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+    }
+    /* 商品列表网格 */
+    .goods-grid {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 12px;
+        padding-bottom: 80px; /* 底部留白 */
+    }
+    .goods-card {
+        background: #fff;
+        border-radius: var(--radius);
+        box-shadow: var(--shadow-sm);
+        overflow: hidden;
+        transition: transform 0.2s;
+        cursor: pointer;
+    }
+    .goods-card:active {
+        transform: scale(0.97);
+    }
+    .goods-card-img {
+        width: 100%;
+        height: 140px;
+        object-fit: cover;
+        background: #f3f4f6;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 40px;
+        color: #ccc;
+    }
+    .goods-card-body {
+        padding: 10px 12px;
+    }
+    .goods-card-title {
+        font-size: 15px;
+        font-weight: 700;
+        margin-bottom: 4px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    .goods-card-price {
+        color: var(--primary);
+        font-weight: 800;
+        font-size: 18px;
+    }
+    .goods-card-meta {
+        font-size: 12px;
+        color: var(--text-muted);
+        margin-top: 4px;
+        display: flex;
+        justify-content: space-between;
+    }
+    /* 占位视图：详情/发布 */
+    .placeholder-view {
+        display: none;
+        padding: 40px 0;
+        text-align: center;
+        color: var(--text-muted);
+        font-size: 16px;
+    }
+    .placeholder-view .icon-placeholder {
+        font-size: 60px;
+        margin-bottom: 16px;
+        opacity: 0.6;
+    }
+    /* 返回按钮通用 */
+    .btn-back {
+        background: none;
+        border: none;
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        color: var(--text);
+        font-size: 14px;
+        padding: 4px 0;
+        cursor: pointer;
+    }
+    /* 详情视图头部 */
+    .detail-header {
+        display: flex;
+        align-items: center;
+        padding: 12px 0;
+        margin-bottom: 16px;
+    }
+    .detail-header .btn-back {
+        margin-right: 12px;
+    }
+    .detail-header .title {
+        font-size: 18px;
+        font-weight: 700;
+        flex: 1;
+    }
+    /* 发布表单预留骨架 */
+    .publish-skeleton {
+        background: #fff;
+        border-radius: var(--radius);
+        padding: 20px;
+        margin-top: 12px;
+        box-shadow: var(--shadow-sm);
+    }
+    .publish-skeleton h3 {
+        margin-bottom: 12px;
+        color: var(--text-secondary);
+    }
+    .publish-skeleton p {
+        margin: 6px 0;
+        color: var(--text-muted);
+        font-size: 14px;
+    }
+    .publish-skeleton .mock-input {
+        height: 40px;
+        background: #f9fafb;
+        border-radius: 8px;
+        margin-bottom: 12px;
+        border: 1px solid #e5e7eb;
+    }
+    .publish-skeleton .mock-textarea {
+        height: 80px;
+        background: #f9fafb;
+        border-radius: 8px;
+        border: 1px solid #e5e7eb;
+    }
+    /* 加载更多/无数据提示 */
+    .load-more {
+        text-align: center;
+        padding: 16px;
+        color: var(--text-muted);
+        cursor: pointer;
+    }
+    .empty-state {
+        text-align: center;
+        padding: 40px 20px;
+        color: var(--text-muted);
+    }
+</style>
+{% endblock %}
+
 {% block content %}
+<div class="goods-page">
+    <!-- ═══ 列表视图 ═══ -->
+    <div id="view-list" class="goods-view">
+        <div class="goods-header">
+            <h1>🛒 二手市场</h1>
+            <button class="btn-publish" id="btnGoPublish">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                    <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
+                </svg>
+                发布
+            </button>
+        </div>
+        <div id="goodsGrid" class="goods-grid">
+            <!-- JS动态渲染 -->
+        </div>
+        <div id="loadMore" class="load-more" style="display:none">加载更多...</div>
+        <div id="emptyState" class="empty-state" style="display:none">
+            <div style="font-size:60px;margin-bottom:12px;">📭</div>
+            <p>暂时没有在售商品</p>
+            <p style="font-size:13px;">快来发布第一件宝贝吧～</p>
+        </div>
+    </div>
 
-<!-- Secondhand Market View -->
-<section class="screen active" id="screen-market">
-  <div class="view-header">
-    <button type="button" class="btn-back" onclick="location.href='{{ url_for('index') }}'">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="15 18 9 12 15 6"/></svg>
-      <span>返回</span>
-    </button>
-    <h1 class="view-title">二手市场</h1>
-  </div>
-  <div class="search-box" style="margin:0 0 16px">
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-    <input type="text" class="search-input" placeholder="搜索二手物品..." id="marketSearch">
-  </div>
-  <div class="chip-scroll" id="marketChips">
-    <button class="chip active" data-filter="all">全部</button>
-    <button class="chip" data-filter="digital">数码</button>
-    <button class="chip" data-filter="book">书籍</button>
-    <button class="chip" data-filter="daily">生活</button>
-    <button class="chip" data-filter="cloth">服饰</button>
-    <button class="chip" data-filter="sport">运动</button>
-  </div>
-  <div class="market-grid" id="marketGrid"></div>
-  <div class="section-bottom-spacer"></div>
-</section>
+    <!-- ═══ 详情视图（占位） ═══ -->
+    <div id="view-detail" class="goods-view" style="display:none">
+        <div class="detail-header">
+            <button class="btn-back" id="btnBackFromDetail">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                    <polyline points="15 18 9 12 15 6"/>
+                </svg>
+                <span>返回</span>
+            </button>
+            <span class="title">商品详情</span>
+        </div>
+        <div class="placeholder-view" style="display:flex; flex-direction:column; align-items:center;">
+            <div class="icon-placeholder">🔍</div>
+            <p>商品详情页建设中</p>
+            <p style="font-size:13px; color:var(--text-muted)">即将呈现完整图文、卖家信息及联系入口</p>
+        </div>
+    </div>
 
-<!-- Detail View -->
-<section class="screen" id="screen-detail">
-  <div class="view-header">
-    <button type="button" class="btn-back" onclick="Router.navigate('market')">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="15 18 9 12 15 6"/></svg>
-      <span>返回</span>
-    </button>
-    <h1 class="view-title">物品详情</h1>
-  </div>
-  <div class="detail-content" id="detailContent"></div>
-  <div class="section-bottom-spacer"></div>
-</section>
+    <!-- ═══ 发布视图（占位） ═══ -->
+    <div id="view-publish" class="goods-view" style="display:none">
+        <div class="detail-header">
+            <button class="btn-back" id="btnBackFromPublish">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                    <polyline points="15 18 9 12 15 6"/>
+                </svg>
+                <span>返回</span>
+            </button>
+            <span class="title">发布商品</span>
+        </div>
+        <div class="publish-skeleton">
+            <h3>📷 商品图片（最多3张）</h3>
+            <div style="display:flex; gap:8px; margin-bottom:16px;">
+                <div style="width:80px;height:80px;background:#f3f4f6;border-radius:8px;display:flex;align-items:center;justify-content:center;color:#ccc;font-size:24px;">+</div>
+                <div style="width:80px;height:80px;background:#f3f4f6;border-radius:8px;"></div>
+                <div style="width:80px;height:80px;background:#f3f4f6;border-radius:8px;"></div>
+            </div>
+            <div class="mock-input" style="display:flex;align-items:center;padding-left:12px;color:#9ca3af;">标题</div>
+            <div class="mock-textarea" style="display:flex;align-items:flex-start;padding-left:12px;padding-top:10px;color:#9ca3af;">描述</div>
+            <div class="mock-input" style="display:flex;align-items:center;padding-left:12px;color:#9ca3af;">¥ 价格</div>
+            <p style="font-size:12px; color:var(--text-muted); text-align:center; margin-top:20px;">
+                ※ 发布功能将与 AI 拍照识别联动，敬请期待
+            </p>
+        </div>
+    </div>
+</div>
 
+<!-- 底部导航栏占位（沿用 base 的导航） -->
+{% endblock %}
+
+{% block extra_js %}
+<script>
+// ─── 全局状态 ──────────────────────────────────
+const CURRENT_UID = {{ session.get('uid')|tojson }};   // 未登录时为 null
+let currentView = 'list';
+let currentPage = 1;
+let hasMore = true;
+let loading = false;
+
+// ─── 初始化 ──────────────────────────────────
+document.addEventListener('DOMContentLoaded', () => {
+    // 未登录处理：可以跳转登录页或提示，此处简单处理
+    if (!CURRENT_UID) {
+        showToast('请先登录');
+        // 可跳转: location.href = '{{ url_for("auth.login") }}';
+    }
+
+    // 监听 hash 变化
+    window.addEventListener('hashchange', handleHash);
+    handleHash();
+
+    // 按钮事件
+    document.getElementById('btnGoPublish').addEventListener('click', (e) => {
+        e.preventDefault();
+        window.location.hash = '#publish';
+    });
+    document.getElementById('btnBackFromDetail').addEventListener('click', (e) => {
+        e.preventDefault();
+        window.location.hash = '#list';
+    });
+    document.getElementById('btnBackFromPublish').addEventListener('click', (e) => {
+        e.preventDefault();
+        window.location.hash = '#list';
+    });
+
+    // 加载更多（滚动触发，简单起见用按钮）
+    document.getElementById('loadMore').addEventListener('click', loadMoreGoods);
+});
+
+// ─── Hash 路由 ─────────────────────────────────
+function handleHash() {
+    const hash = window.location.hash.slice(1) || 'list';
+    const [view, id] = hash.split('/');
+
+    // 隐藏所有视图
+    document.querySelectorAll('.goods-view').forEach(v => v.style.display = 'none');
+
+    if (view === 'list') {
+        document.getElementById('view-list').style.display = '';
+        // 如果是首次进入列表或从其他视图返回，且还未加载过数据，则加载
+        if (!document.getElementById('goodsGrid').hasChildNodes()) {
+            loadGoods();
+        }
+    } else if (view === 'detail' && id) {
+        document.getElementById('view-detail').style.display = '';
+        // 预留：根据 id 加载详情数据
+        console.log('打开详情:', id);
+    } else if (view === 'publish') {
+        document.getElementById('view-publish').style.display = '';
+    } else {
+        // 默认列表
+        window.location.hash = '#list';
+    }
+
+    currentView = view;
+}
+
+// ─── 加载商品列表 ──────────────────────────────
+async function loadGoods(reset = true) {
+    if (loading) return;
+    if (!hasMore && !reset) return;
+
+    loading = true;
+    if (reset) {
+        currentPage = 1;
+        document.getElementById('goodsGrid').innerHTML = '';
+    }
+
+    try {
+        const resp = await fetch(`/goods/list?status=on_sale&page=${currentPage}&per_page=20`);
+        const data = await resp.json();
+        if (data.code !== 0) throw new Error(data.message || '加载失败');
+
+        const items = data.items || data.data || [];  // 根据实际返回调整
+        renderGoods(items);
+
+        hasMore = items.length >= 20;
+        document.getElementById('loadMore').style.display = hasMore ? '' : 'none';
+        document.getElementById('emptyState').style.display =
+            (currentPage === 1 && items.length === 0) ? '' : 'none';
+    } catch (err) {
+        console.error(err);
+        showToast('加载失败，请刷新重试');
+    } finally {
+        loading = false;
+    }
+}
+
+function loadMoreGoods() {
+    if (!hasMore || loading) return;
+    currentPage++;
+    loadGoods(false);
+}
+
+// ─── 渲染商品卡片 ──────────────────────────────
+function renderGoods(items) {
+    const grid = document.getElementById('goodsGrid');
+    const fragment = document.createDocumentFragment();
+
+    items.forEach(item => {
+        const card = document.createElement('div');
+        card.className = 'goods-card';
+        card.addEventListener('click', () => {
+            window.location.hash = `#detail/${item.goods_id}`;
+        });
+
+        // 首图处理
+        let imgContent = '';
+        if (item.first_image) {
+            imgContent = `<img class="goods-card-img" src="${item.first_image}" alt="${item.title}" loading="lazy">`;
+        } else {
+            imgContent = `<div class="goods-card-img">📦</div>`;
+        }
+
+        const timeStr = item.create_time ? item.create_time.slice(0, 10) : '';
+
+        card.innerHTML = `
+            ${imgContent}
+            <div class="goods-card-body">
+                <div class="goods-card-title" title="${item.title}">${item.title}</div>
+                <div class="goods-card-price">¥${item.price}</div>
+                <div class="goods-card-meta">
+                    <span>${item.seller_name || '匿名'}</span>
+                    <span>${timeStr}</span>
+                </div>
+            </div>
+        `;
+        fragment.appendChild(card);
+    });
+
+    grid.appendChild(fragment);
+}
+
+// ─── 提示 Toast（复用 base 中的或简单实现） ─────
+function showToast(msg) {
+    // 如果有全局 toast 机制可用，直接调用 window.showToast
+    if (typeof window.showToast === 'function') {
+        window.showToast(msg);
+        return;
+    }
+    // 简单后备
+    let toast = document.getElementById('globalToast');
+    if (!toast) {
+        toast = document.createElement('div');
+        toast.id = 'globalToast';
+        toast.style.cssText = 'position:fixed;bottom:80px;left:50%;transform:translateX(-50%);background:rgba(0,0,0,0.8);color:#fff;padding:8px 16px;border-radius:20px;font-size:14px;z-index:9999;';
+        document.body.appendChild(toast);
+    }
+    toast.textContent = msg;
+    toast.style.display = 'block';
+    clearTimeout(toast._tid);
+    toast._tid = setTimeout(() => { toast.style.display = 'none'; }, 2000);
+}
+</script>
 {% endblock %}
