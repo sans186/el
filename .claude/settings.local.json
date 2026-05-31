@@ -31,7 +31,9 @@
       "Bash(\"C:/Program Files/MySQL/MySQL Server 8.4/bin/mysql.exe\" -u root -h 127.0.0.1 -P 3306 -e \"CREATE DATABASE IF NOT EXISTS ourproject CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci\")",
       "Bash(pkill -f \"python src/app.py\")",
       "Bash(pkill -f \"python.*app.py\")",
-      "Bash(C:/Program Files/MySQL/MySQL Server 8.4/bin/mysql.exe *)"
+      "Bash(C:/Program Files/MySQL/MySQL Server 8.4/bin/mysql.exe *)",
+      "Read(//mnt/c/Users/29488/PycharmProjects/jfoot/**)",
+      "Bash(mkdir -p home lost find match goods gaode)"
     ]
   }
 }

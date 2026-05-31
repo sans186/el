@@ -119,14 +119,14 @@ def find_pwd():
         account = db.find_account("phone_number", phone_number)
         if not account:
             flash("用户不存在", "error")
-            return render_template("auth/find_pwd.html")
+            return render_template("auth/forgot_password.html")
         if Tools.verify_password(account.answer, answer):
             session["reset_phone"] = phone_number
             return redirect(url_for("auth.change_pwd"))   # 函数名已同步修改
         else:
             flash("答案错误", "error")
-            return render_template("auth/find_pwd.html")
-    return render_template("auth/find_pwd.html")
+            return render_template("auth/forgot_password.html")
+    return render_template("auth/forgot_password.html")
 
 
 @auth_bp.route("/change_pwd", methods=["GET", "POST"])
@@ -141,10 +141,10 @@ def change_pwd():   # 函数名与路由保持一致
         password_again = request.form.get("password_again")
         if not Tools.check_password(password):
             flash("密码格式错误（6-20位字母或数字）", "error")
-            return render_template("auth/change_pwd.html")
+            return render_template("auth/reset_password.html")
         if password != password_again:
             flash("两次密码不一致", "error")
-            return render_template("auth/change_pwd.html")
+            return render_template("auth/reset_password.html")
 
         db = account_db
         account = db.find_account("phone_number", reset_phone)
@@ -158,4 +158,4 @@ def change_pwd():   # 函数名与路由保持一致
             session.pop("reset_phone", None)
             return redirect(url_for("auth.find_pwd"))
 
-    return render_template("auth/change_pwd.html")
+    return render_template("auth/reset_password.html")

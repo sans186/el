@@ -37,7 +37,7 @@ def report_found_item():
 
         if not images or not any(img.filename for img in images):
             flash('请上传图片', 'error')
-            return render_template('find_upload.html')
+            return render_template('find/publish.html')
 
         find_id = user_tool.get_next_find_id()
         saved_paths = user_tool.insert_find_images(find_id, images)
@@ -80,9 +80,9 @@ def report_found_item():
 
         except Exception as e:
             flash(f'发布失败: {e},请重试', 'error')
-            return render_template('find_upload.html')
+            return render_template('find/publish.html')
 
-    return render_template('find_upload.html')
+    return render_template('find/publish.html')
 
 
 @required_login
@@ -99,7 +99,7 @@ def navigate():
 
     stations = get_nearby_stations(user_lat, user_lng)
 
-    return render_template('navigate.html',
+    return render_template('find/navigate.html',
                            item_id=item_id,
                            user_lat=user_lat,
                            user_lng=user_lng,

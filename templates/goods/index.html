@@ -888,7 +888,8 @@ function renderMyGoods(items, reset) {
                 actionsHtml = `<button class="my-btn-edit" data-action="edit" data-id="${item.goods_id}">编辑</button>
                     <button class="my-btn-off" data-action="off_shelf" data-id="${item.goods_id}">下架</button>`;
             } else if (item.status === 'off_shelf') {
-                actionsHtml = `<button class="my-btn-relist" data-action="relist" data-id="${item.goods_id}">上架</button>`;
+                actionsHtml = `<button class="my-btn-relist" data-action="relist" data-id="${item.goods_id}">上架</button>
+                    <button class="my-btn-off" data-action="delete" data-id="${item.goods_id}" style="background:#dc2626;">删除</button>`;
             } else if (item.status === 'sold') {
                 actionsHtml = `<span style="font-size:12px;color:var(--text-muted);">已售出</span>`;
             }
@@ -932,6 +933,15 @@ function renderMyGoods(items, reset) {
                     const json = await resp.json();
                     if (json.code !== 0) throw new Error(json.message);
                     (window.showToast || alert)('上架成功');
+                    loadMyGoods(true);
+                } catch (err) { (window.showToast || alert)('失败: ' + err.message); }
+            } else if (action === 'delete') {
+                if (!confirm('确定永久删除该商品？此操作不可恢复！')) return;
+                try {
+                    const resp = await fetch(`/goods/${id}/delete`, { method: 'POST' });
+                    const json = await resp.json();
+                    if (json.code !== 0) throw new Error(json.message);
+                    (window.showToast || alert)('删除成功');
                     loadMyGoods(true);
                 } catch (err) { (window.showToast || alert)('失败: ' + err.message); }
             }

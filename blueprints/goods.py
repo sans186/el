@@ -80,7 +80,7 @@ def required_login(func):
 @goods_bp.route("/page")
 def goods_page():
     """二手市场页面"""
-    return render_template('goods.html', active_tab='goods', default_route='market')
+    return render_template('goods/index.html', active_tab='goods', default_route='market')
 
 
 # ============================================================
@@ -287,9 +287,6 @@ def off_shelf_goods(goods_id):
 
         goods_db.update_goods_status(goods_id, "off_shelf")
 
-        user_tool = User_tool(uid)
-        user_tool.delete_goods_images(goods_id)
-
         return jsonify({"code": 0, "message": "下架成功"})
 
     except Exception as e:
@@ -315,6 +312,35 @@ def relist_goods(goods_id):
         goods_db.update_goods_status(goods_id, "on_sale")
 
         return jsonify({"code": 0, "message": "上架成功"})
+
+    except Exception as e:
+        return jsonify({"code": -1, "message": str(e)})
+
+
+# ============================================================
+# 删除商品（硬删除）  POST /goods/<int:goods_id>/delete
+# ============================================================
+@goods_bp.route("/<int:goods_id>/delete", methods=["POST"])
+@required_login
+def delete_goods(goods_id):
+    """永久删除商品（仅限已下架的商品，删除数据库记录和图片）"""
+    try:
+        uid = session.get("uid")
+
+        goods = goods_db.get_goods_by_id(goods_id)
+        if not goods:
+            return jsonify({"code": -1, "message": "商品不存在"})
+        if goods["seller_uid"] != uid:
+            return jsonify({"code": -1, "message": "只能删除自己的商品"})
+        if goods["status"] != "off_shelf":
+            return jsonify({"code": -1, "message": "只能删除已下架的商品，请先下架"})
+
+        user_tool = User_tool(uid)
+        user_tool.delete_goods_images(goods_id)
+
+        goods_db.delete_goods(goods_id)
+
+        return jsonify({"code": 0, "message": "删除成功"})
 
     except Exception as e:
         return jsonify({"code": -1, "message": str(e)})

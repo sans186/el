@@ -40,7 +40,7 @@ def result():
     matches = match_results["matches"]
 
     return render_template(
-        "match_result.html",
+        "match/result.html",
         source_type=source_type,
         source_id=match_results.get("source_id"),
         matches=matches,

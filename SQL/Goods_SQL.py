@@ -339,3 +339,19 @@ class Goods(MySQL):
                     )
         except Exception:
             pass  # 行为日志写入失败不影响主流程
+
+    def delete_goods(self, goods_id):
+        """硬删除商品记录（需先下架）。CASCADE 自动清理 user_wanted_goods 和 user_goods_log。"""
+        with self.txn() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT seller_uid, status FROM goods WHERE goods_id = %s FOR UPDATE",
+                    (goods_id,)
+                )
+                row = cur.fetchone()
+                if not row:
+                    raise ValueError(f"商品 {goods_id} 不存在")
+                seller_uid, status = row
+
+                cur.execute("DELETE FROM goods WHERE goods_id = %s", (goods_id,))
+                print(f"商品 {goods_id} 已永久删除")

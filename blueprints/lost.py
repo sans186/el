@@ -15,7 +15,7 @@ cross_db = Both_find_and_lost()
 @lost_bp.route("/page")
 def lost_page():
     """失物招领页面"""
-    return render_template('lost.html', active_tab='lost', default_route='lost')
+    return render_template('lost/index.html', active_tab='lost', default_route='lost')
 
 
 def required_login(func):
@@ -38,13 +38,13 @@ def upload():
 
         if not all([last_seen_time, last_seen_location, description]):
             flash('请完整填写所有字段', 'error')
-            return render_template('lost_upload.html')
+            return render_template('lost/publish.html')
 
         try:
             last_seen_dt = datetime.strptime(last_seen_time, '%Y-%m-%dT%H:%M')
         except ValueError:
             flash('时间格式不正确', 'error')
-            return render_template('lost_upload.html')
+            return render_template('lost/publish.html')
 
         try:
             # 使用 Lost_SQL 实例发布寻物启事
@@ -62,9 +62,9 @@ def upload():
             return redirect(url_for('match.result'))
         except Exception as e:
             flash(f'发布失败: {e}', 'error')
-            return render_template('lost_upload.html')
+            return render_template('lost/publish.html')
 
-    return render_template('lost_upload.html')
+    return render_template('lost/publish.html')
 
 
 @lost_bp.route('/<int:item_id>')

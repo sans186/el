@@ -79,9 +79,9 @@ def register_blueprint(app):
 def index():
     """首页路由 - 根据登录状态显示不同页面"""
     if session.get('login'):
-        return render_template('home.html', active_tab='home', default_route='home')
+        return render_template('home/index.html', active_tab='home', default_route='home')
     else:
-        return render_template('entry.html')
+        return render_template('home/landing.html')
 
 
 @app.route('/home')
@@ -89,7 +89,7 @@ def home():
     """主页路由 - 首页（需要登录）"""
     from flask import session, redirect, url_for
     if session.get('login'):
-        return render_template('home.html', active_tab='home', default_route='home')
+        return render_template('home/index.html', active_tab='home', default_route='home')
     else:
         return redirect(url_for('index'))
 
@@ -97,7 +97,7 @@ def home():
 @app.route('/publish-lost')
 def publish_lost():
     """发布寻物启事页面"""
-    return render_template('publish_lost.html')
+    return render_template('lost/publish.html')
 
 
 @app.route('/clear_flash', methods=['POST'])

@@ -130,7 +130,7 @@ def get_nearby_stations(lat, lng, radius=5000):
 @gaode_bp.route('/')
 def index():
     """渲染高德地图主页面（保留原有功能）。"""
-    return render_template('gaode_map.html', destinations=DESTINATIONS)
+    return render_template('gaode/map.html', destinations=DESTINATIONS)
 
 
 @gaode_bp.route('/proxy', methods=['POST'])
