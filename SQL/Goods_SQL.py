@@ -14,19 +14,26 @@ class Goods(MySQL):
             except Exception as e:
                 print(f"[upgrade] 自动升级失败（非致命）: {e}")
 
-    def add_goods(self, seller_uid, title, description, price, purchase_price=None):
-        """发布商品，同时 +1 在售计数。purchase_price 为买入价格（可选）。"""
+    def add_goods(self, seller_uid, title, description, price, purchase_price=None, goods_id=None):
         with self.txn() as conn:
             with conn.cursor() as cur:
-                cur.execute(
-                    "INSERT INTO goods (seller_uid, title, description, price, purchase_price) "
-                    "VALUES (%s, %s, %s, %s, %s)",
-                    (seller_uid, title, description, price, purchase_price)
-                )
-                goods_id = cur.lastrowid
+                if goods_id is not None:
+                    cur.execute(
+                        "INSERT INTO goods (goods_id, seller_uid, title, description, price, purchase_price) "
+                        "VALUES (%s, %s, %s, %s, %s, %s)",
+                        (goods_id, seller_uid, title, description, price, purchase_price)
+                    )
+                    inserted_id = goods_id
+                else:
+                    cur.execute(
+                        "INSERT INTO goods (seller_uid, title, description, price, purchase_price) "
+                        "VALUES (%s, %s, %s, %s, %s)",
+                        (seller_uid, title, description, price, purchase_price)
+                    )
+                    inserted_id = cur.lastrowid
                 self._change_user_stat(seller_uid, "goods_on_sale_count", 1, conn)
-                print(f"商品 {goods_id} 发布成功")
-                return goods_id
+                print(f"商品 {inserted_id} 发布成功")
+                return inserted_id
 
     def update_goods_status(self, goods_id, new_status):
         """更新商品状态并维护卖家计数。使用 FOR UPDATE 行锁防止并发。"""

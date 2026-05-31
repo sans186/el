@@ -203,3 +203,26 @@ class GoodsFileTool(FileTool):
                 if f.is_file():
                     urls.append(f"/static/users/{uid}/upload/goods/{goods_id}/{quote(f.name)}")
         return urls
+
+    _COUNTER_PATH = None
+
+    @staticmethod
+    def _counter_path():
+        if GoodsFileTool._COUNTER_PATH is None:
+            base = Path(__file__).resolve().parent.parent.parent  # 项目根目录
+            GoodsFileTool._COUNTER_PATH = base / "data" / "goods_counter.json"
+        return GoodsFileTool._COUNTER_PATH
+
+    @staticmethod
+    def get_next_global_goods_id():
+        """返回一个全局唯一的商品ID（简单递增，单进程安全）"""
+        path = GoodsFileTool._counter_path()
+        FileTool.init_json(path, {"last_id": 0})  # 不存在则创建
+        with open(path, "r+", encoding="utf-8") as f:
+            data = json.load(f)
+            new_id = data["last_id"] + 1
+            data["last_id"] = new_id
+            f.seek(0)
+            f.truncate()
+            json.dump(data, f, ensure_ascii=False, indent=2)
+        return new_id

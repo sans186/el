@@ -90,3 +90,8 @@ class User_tool:
     def get_goods_all_images(self, goods_id):
         """获取商品所有图片 URL 列表"""
         return GoodsFileTool.get_all_images(self.uid, goods_id)
+
+    def ensure_upload_dirs(self):
+        upload = self.path / "upload"
+        for sub in ("find", "goods", "lost"):
+            (upload / sub).mkdir(parents=True, exist_ok=True)

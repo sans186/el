@@ -34,25 +34,17 @@ def _parse_optional_decimal(value):
     except ValueError:
         return None
 
-
-# ============================================================
 # 登录验证装饰器
-# ============================================================
 def required_login(func):
     """API 登录验证装饰器，未登录返回 401 JSON"""
-
     @wraps(func)
     def wrapper(*args, **kwargs):
         if not session.get("login") or not session.get("uid"):
             return jsonify({"code": -1, "message": "请先登录"}), 401
         return func(*args, **kwargs)
-
     return wrapper
 
-
-# ============================================================
 # 页面路由
-# ============================================================
 @goods_bp.route("/page")
 def goods_page():
     """二手市场页面"""
@@ -112,7 +104,7 @@ def create_goods():
         purchase_price = _parse_optional_decimal(request.form.get("purchase_price"))
         images = request.files.getlist("images")
 
-        # 参数校验
+        # 参数校验（必须在写入数据库之前）
         if not title:
             return jsonify({"code": -1, "message": "商品标题不能为空"})
         if not price:
@@ -129,11 +121,13 @@ def create_goods():
         if len(valid_images) > MAX_GOODS_IMAGES:
             return jsonify({"code": -1, "message": f"图片数量不能超过{MAX_GOODS_IMAGES}张"})
 
-        # 写入数据库
-        goods_id = goods_db.add_goods(uid, title, description, price, purchase_price)
+        # 用全局计数器获取唯一 goods_id，然后写入数据库
+        goods_id = GoodsFileTool.get_next_global_goods_id()
+        goods_db.add_goods(uid, title, description, price, purchase_price, goods_id=goods_id)
 
         # 保存图片
         user_tool = User_tool(uid)
+        user_tool.ensure_upload_dirs()  # 确保 goods 子目录存在
         if valid_images:
             try:
                 user_tool.insert_goods_images(goods_id, valid_images)
