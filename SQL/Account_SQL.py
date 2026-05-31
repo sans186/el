@@ -30,6 +30,14 @@ class Account_SQL(MySQL):
                     (phone, pwd, ans)
                 )
                 uid = cur.lastrowid
+                if not uid:
+                    # API 模式下 lastrowid 可能为 0，回退查询
+                    cur.execute(
+                        "SELECT uid FROM account WHERE phone_number = %s",
+                        (phone,)
+                    )
+                    row = cur.fetchone()
+                    uid = row['uid'] if row else 0
                 print(f"账户 {phone} 创建成功，uid={uid}")
             self._init_user(uid, conn)
             conn.commit()

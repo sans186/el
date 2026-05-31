@@ -79,7 +79,7 @@ class Cursor:
             result = self._api('/api/execute', sql, args)
             self._data = []
             self.rowcount = result.get('row_count', 0)
-            self.lastrowid = result.get('lastrowid', 0)
+            self.lastrowid = result.get('lastrowid') or result.get('insert_id', 0)
 
         return self.rowcount
 
