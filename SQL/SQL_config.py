@@ -254,4 +254,24 @@ UPGRADE_STATEMENTS = [
         FOREIGN KEY (goods_id) REFERENCES goods(goods_id) ON DELETE CASCADE,
         UNIQUE KEY uk_uid_goods (uid, goods_id)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
+    # v3: 商品表 — AI标签与embedding字段
+    "ALTER TABLE goods ADD COLUMN category VARCHAR(50) DEFAULT NULL COMMENT '分类'",
+    "ALTER TABLE goods ADD COLUMN brand VARCHAR(100) DEFAULT NULL COMMENT '品牌'",
+    "ALTER TABLE goods ADD COLUMN condition_grade VARCHAR(50) DEFAULT NULL COMMENT '成色'",
+    "ALTER TABLE goods ADD COLUMN colors VARCHAR(255) DEFAULT NULL COMMENT '颜色，逗号分隔'",
+    "ALTER TABLE goods ADD COLUMN keywords VARCHAR(500) DEFAULT NULL COMMENT '搜索关键词，逗号分隔'",
+    "ALTER TABLE goods ADD COLUMN ai_summary TEXT DEFAULT NULL COMMENT 'AI 生成的商品描述'",
+    "ALTER TABLE goods ADD COLUMN embedding JSON DEFAULT NULL COMMENT '128维特征向量'",
+    # v3: 用户行为日志表（预留）
+    """CREATE TABLE IF NOT EXISTS user_goods_log(
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        uid INT NOT NULL,
+        goods_id INT NOT NULL,
+        action VARCHAR(50) NOT NULL COMMENT 'view, click, want',
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (uid) REFERENCES user(uid) ON DELETE CASCADE,
+        FOREIGN KEY (goods_id) REFERENCES goods(goods_id) ON DELETE CASCADE,
+        INDEX idx_uid (uid),
+        INDEX idx_goods_id (goods_id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
 ]

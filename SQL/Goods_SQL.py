@@ -1,5 +1,6 @@
-from .main import MySQL
+import json
 
+from .main import MySQL
 
 class Goods(MySQL):
     """商品交易业务"""
@@ -233,3 +234,108 @@ class Goods(MySQL):
                 )
                 rows = cur.fetchall()
                 return [self._row_to_dict(row, cur) for row in rows]
+
+    # -------------------- AI 标签与 Embedding --------------------
+
+    def update_goods_ai_tags(self, goods_id, category, brand, condition_grade,
+                             colors, keywords, ai_summary, embedding):
+        """更新商品的 AI 分析标签和向量"""
+        embedding_json = json.dumps(embedding) if embedding is not None else None
+        with self.txn() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "UPDATE goods SET category=%s, brand=%s, condition_grade=%s, "
+                    "colors=%s, keywords=%s, ai_summary=%s, embedding=%s "
+                    "WHERE goods_id=%s",
+                    (category, brand, condition_grade, colors, keywords,
+                     ai_summary, embedding_json, goods_id)
+                )
+
+    def save_goods_embedding(self, goods_id, embedding_list):
+        """仅更新向量字段"""
+        embedding_json = json.dumps(embedding_list)
+        with self.txn() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "UPDATE goods SET embedding = %s WHERE goods_id = %s",
+                    (embedding_json, goods_id)
+                )
+
+    def get_goods_embedding(self, goods_id):
+        """获取单个商品的向量，返回 list 或 None"""
+        with self.txn() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT embedding FROM goods WHERE goods_id = %s",
+                    (goods_id,)
+                )
+                row = cur.fetchone()
+                if not row:
+                    return None
+                emb = row[0] if isinstance(row, (tuple, list)) else row.get('embedding') if hasattr(row, 'get') else None
+                if emb is None:
+                    return None
+                if isinstance(emb, str):
+                    return json.loads(emb)
+                return emb
+
+    def get_all_on_sale_embeddings(self, exclude_uid=None):
+        """获取所有在售商品的基本信息+向量，用于推荐计算。排除 exclude_uid 自己的商品。"""
+        with self.txn() as conn:
+            with conn.cursor() as cur:
+                if exclude_uid is not None:
+                    cur.execute(
+                        "SELECT g.goods_id, g.seller_uid, g.title, g.price, "
+                        "g.likes_count, g.create_time, g.embedding, g.category, "
+                        "g.brand, g.condition_grade, g.colors, g.keywords, g.ai_summary, "
+                        "u.username AS seller_name, u.campus "
+                        "FROM goods g JOIN user u ON g.seller_uid = u.uid "
+                        "WHERE g.status = 'on_sale' AND g.seller_uid != %s",
+                        (exclude_uid,)
+                    )
+                else:
+                    cur.execute(
+                        "SELECT g.goods_id, g.seller_uid, g.title, g.price, "
+                        "g.likes_count, g.create_time, g.embedding, g.category, "
+                        "g.brand, g.condition_grade, g.colors, g.keywords, g.ai_summary, "
+                        "u.username AS seller_name, u.campus "
+                        "FROM goods g JOIN user u ON g.seller_uid = u.uid "
+                        "WHERE g.status = 'on_sale'"
+                    )
+                rows = cur.fetchall()
+                result = []
+                for row in rows:
+                    d = self._row_to_dict(row, cur)
+                    if d is None:
+                        continue
+                    emb = d.get('embedding')
+                    if isinstance(emb, str):
+                        try:
+                            d['embedding'] = json.loads(emb)
+                        except (json.JSONDecodeError, TypeError):
+                            d['embedding'] = None
+                    result.append(d)
+                return result
+
+    def get_user_wanted_goods_ids(self, uid):
+        """获取用户标记想要的商品 goods_id 列表"""
+        with self.txn() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT goods_id FROM user_wanted_goods WHERE uid = %s",
+                    (uid,)
+                )
+                return [row[0] if isinstance(row, (tuple, list)) else row['goods_id']
+                        for row in cur.fetchall()]
+
+    def log_user_goods_action(self, uid, goods_id, action):
+        """写入用户行为日志（view/click/want），失败不抛异常"""
+        try:
+            with self.txn() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        "INSERT INTO user_goods_log (uid, goods_id, action) VALUES (%s, %s, %s)",
+                        (uid, goods_id, action)
+                    )
+        except Exception:
+            pass  # 行为日志写入失败不影响主流程

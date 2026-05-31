@@ -8,14 +8,19 @@ from flask import Blueprint, jsonify, session, request
 from src.tools.home_tool import HomeTool
 from src.tools.ai_tool import AITool
 from src.tools.user_tool import User_tool
+from src.tools.File_tool import GoodsFileTool
+from src.tools.recommend import RecommendEngine, RECOMMEND_CONFIG
 from SQL.Find_SQL import Find_SQL
 from SQL.Feedback_SQL import Feedback_SQL
 from SQL.Both_find_and_lost import Both_find_and_lost
+from SQL.Goods_SQL import Goods
 
 home_bp = Blueprint("home", __name__)
 home_tool = HomeTool()
 find_db = Find_SQL()
 cross_db = Both_find_and_lost()
+goods_db = Goods()
+home_recommend_engine = RecommendEngine(goods_db)
 
 
 def required_login(func):
@@ -545,3 +550,37 @@ def feedback_detail(feedback_id):
     }
 
     return jsonify({"success": True, "feedback": feedback})
+
+
+# ==================== 二手推荐 ====================
+
+@home_bp.route("/goods-recommend")
+@required_login
+def goods_recommend():
+    """首页二手商品推荐
+
+    GET /api/home/goods-recommend?top_n=4
+
+    返回与用户兴趣最相似的商品列表
+    """
+    uid = session.get("uid")
+    top_n = request.args.get("top_n", RECOMMEND_CONFIG['home_top_n'], type=int)
+
+    try:
+        goods_list = home_recommend_engine.recommend_for_home(uid, top_n=top_n)
+
+        for goods in goods_list:
+            goods["first_image"] = GoodsFileTool.get_first_image(
+                goods["seller_uid"], goods["goods_id"]
+            )
+            desc = goods.get("description") or ""
+            goods["description"] = desc[:50]
+
+        return jsonify({
+            "code": 0,
+            "message": "查询成功",
+            "data": goods_list
+        })
+    except Exception as e:
+        print(f"首页推荐失败: {e}")
+        return jsonify({"code": -1, "message": str(e)}), 500

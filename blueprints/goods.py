@@ -9,6 +9,7 @@ from SQL.Goods_SQL import Goods
 from src.tools.ai_tool import AITool
 from src.tools.File_tool import GoodsFileTool
 from src.tools.user_tool import User_tool
+from src.tools.recommend import RecommendEngine, RECOMMEND_CONFIG
 
 # ============================================================
 # 常量定义
@@ -17,6 +18,7 @@ MAX_GOODS_IMAGES = 3  # 商品图片最大上传数量
 
 goods_bp = Blueprint("goods", __name__)
 goods_db = Goods()
+recommend_engine = RecommendEngine(goods_db)
 
 
 # ============================================================
@@ -33,6 +35,36 @@ def _parse_optional_decimal(value):
         return float(s)
     except ValueError:
         return None
+
+
+def _get_similar_goods(goods_id, uid, top_n=4):
+    """基于当前商品向量推荐相似商品"""
+    try:
+        target_emb = goods_db.get_goods_embedding(goods_id)
+        if not target_emb or len(target_emb) != 128:
+            return []
+        all_goods = goods_db.get_all_on_sale_embeddings(exclude_uid=None)
+        scored = []
+        for g in all_goods:
+            if g['goods_id'] == goods_id:
+                continue
+            emb = g.get('embedding')
+            if not emb or len(emb) != 128:
+                continue
+            sim = RecommendEngine.cosine_similarity(target_emb, emb)
+            scored.append((sim, g))
+        scored.sort(key=lambda x: x[0], reverse=True)
+        result = []
+        for sim, g in scored[:top_n]:
+            g['similarity'] = round(sim, 4)
+            g['first_image'] = GoodsFileTool.get_first_image(
+                g['seller_uid'], g['goods_id']
+            )
+            result.append(g)
+        return result
+    except Exception as e:
+        print(f"相似商品查询失败: {e}")
+        return []
 
 # 登录验证装饰器
 def required_login(func):
@@ -121,19 +153,62 @@ def create_goods():
         if len(valid_images) > MAX_GOODS_IMAGES:
             return jsonify({"code": -1, "message": f"图片数量不能超过{MAX_GOODS_IMAGES}张"})
 
-        # 用全局计数器获取唯一 goods_id，然后写入数据库
+        # 1. 写入数据库
         goods_id = GoodsFileTool.get_next_global_goods_id()
         goods_db.add_goods(uid, title, description, price, purchase_price, goods_id=goods_id)
 
-        # 保存图片
+        # 2. 保存图片到最终目录，获取已保存路径
         user_tool = User_tool(uid)
-        user_tool.ensure_upload_dirs()  # 确保 goods 子目录存在
+        user_tool.ensure_upload_dirs()
+        saved_paths = []
         if valid_images:
             try:
-                user_tool.insert_goods_images(goods_id, valid_images)
+                saved_paths = user_tool.insert_goods_images(goods_id, valid_images)
             except Exception:
                 user_tool.delete_goods_images(goods_id)
                 raise
+
+        # 3. AI 分析图片 + 生成 embedding（失败不阻塞发布）
+        ai_tags = None
+        embedding = None
+        if saved_paths:
+            try:
+                ai_tags = AITool.analyze_goods_images_structured(saved_paths)
+                if ai_tags:
+                    desc_parts = []
+                    if ai_tags.get('category'):
+                        desc_parts.append(f"category: {ai_tags['category']}")
+                    if ai_tags.get('brand'):
+                        desc_parts.append(f"brand: {ai_tags['brand']}")
+                    if ai_tags.get('condition_grade'):
+                        desc_parts.append(f"condition: {ai_tags['condition_grade']}")
+                    colors = ai_tags.get('colors', [])
+                    if colors:
+                        desc_parts.append(f"colors: {', '.join(colors)}")
+                    keywords = ai_tags.get('keywords', [])
+                    if keywords:
+                        desc_parts.append(f"keywords: {', '.join(keywords)}")
+                    if ai_tags.get('ai_summary'):
+                        desc_parts.append(f"summary: {ai_tags['ai_summary']}")
+                    goods_text = ", ".join(desc_parts)
+                    embedding = AITool.generate_embedding(goods_text)
+            except Exception as e:
+                print(f"AI 分析或 embedding 生成失败，降级发布: {e}")
+
+        # 4. 写入 AI 标签和向量
+        if ai_tags:
+            colors_str = ','.join(ai_tags.get('colors', [])) if ai_tags.get('colors') else None
+            keywords_str = ','.join(ai_tags.get('keywords', [])) if ai_tags.get('keywords') else None
+            goods_db.update_goods_ai_tags(
+                goods_id,
+                category=ai_tags.get('category'),
+                brand=ai_tags.get('brand'),
+                condition_grade=ai_tags.get('condition_grade'),
+                colors=colors_str,
+                keywords=keywords_str,
+                ai_summary=ai_tags.get('ai_summary'),
+                embedding=embedding
+            )
 
         return jsonify({"code": 0, "message": "发布成功", "goods_id": goods_id})
 
@@ -268,6 +343,7 @@ def want_goods(goods_id):
 
         goods_db.increment_likes(goods_id)
         goods_db.add_wanted_goods(uid, goods_id)
+        goods_db.log_user_goods_action(uid, goods_id, 'want')
 
         return jsonify({"code": 0, "message": "已标记想要"})
 
@@ -281,9 +357,9 @@ def want_goods(goods_id):
 @goods_bp.route("/list", methods=["GET"])
 @required_login
 def list_goods():
-    """商品分页列表，支持校区筛选"""
+    """商品分页列表（推荐排序），支持校区筛选"""
     try:
-        status = request.args.get("status", "on_sale")
+        uid = session.get("uid")
         page = request.args.get("page", 1, type=int)
         per_page = request.args.get("per_page", 20, type=int)
         campus = request.args.get("campus", type=int)
@@ -293,9 +369,10 @@ def list_goods():
         if per_page < 1 or per_page > 100:
             per_page = 20
 
-        offset = (page - 1) * per_page
-        goods_list = goods_db.get_goods_list(status, campus, per_page, offset)
-        total = goods_db.get_goods_count(status, campus)
+        goods_list = recommend_engine.recommend_for_market(
+            uid, page=page, per_page=per_page, campus=campus
+        )
+        total = goods_db.get_goods_count('on_sale', campus)
 
         for goods in goods_list:
             goods["first_image"] = GoodsFileTool.get_first_image(
@@ -309,6 +386,45 @@ def list_goods():
             "message": "查询成功",
             "data": goods_list,
             "total": total
+        })
+
+    except Exception as e:
+        return jsonify({"code": -1, "message": str(e)})
+
+
+# ============================================================
+# 4b. 推荐商品列表  GET /goods/recommend
+# ============================================================
+@goods_bp.route("/recommend", methods=["GET"])
+@required_login
+def recommend_goods():
+    """推荐排序的商品分页列表"""
+    try:
+        uid = session.get("uid")
+        page = request.args.get("page", 1, type=int)
+        per_page = request.args.get("per_page", RECOMMEND_CONFIG['market_page_size'], type=int)
+        campus = request.args.get("campus", type=int)
+
+        if page < 1:
+            page = 1
+        if per_page < 1 or per_page > 100:
+            per_page = RECOMMEND_CONFIG['market_page_size']
+
+        goods_list = recommend_engine.recommend_for_market(
+            uid, page=page, per_page=per_page, campus=campus
+        )
+
+        for goods in goods_list:
+            goods["first_image"] = GoodsFileTool.get_first_image(
+                goods["seller_uid"], goods["goods_id"]
+            )
+            desc = goods.get("description") or ""
+            goods["description"] = desc[:50]
+
+        return jsonify({
+            "code": 0,
+            "message": "查询成功",
+            "data": goods_list
         })
 
     except Exception as e:
@@ -335,6 +451,9 @@ def detail_goods(goods_id):
         uid = session.get("uid")
         goods["is_wanted"] = goods_db.check_user_wanted(uid, goods_id)
         goods["is_owner"] = (uid == seller_uid)
+
+        # 相似商品推荐（基于当前商品向量）
+        goods["similar_goods"] = _get_similar_goods(goods_id, uid, top_n=4)
 
         return jsonify({"code": 0, "message": "查询成功", "data": goods})
 

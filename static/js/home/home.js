@@ -3,7 +3,6 @@
    初始化入口（各模块已拆分到 core/ 和 modules/ 中）
    ======================================== */
 
-<<<<<<< HEAD
 // ─── Render: Home ─────────────────────────────────
 function renderHome() {
   // Render home feed
@@ -21,19 +20,44 @@ function renderHome() {
     `).join('');
   }
 
-  // Render market preview
+  // Render market preview — fetch real recommendations
   const homeMarketList = document.getElementById('homeMarketList');
   if (homeMarketList) {
-    homeMarketList.innerHTML = Store.secondhandItems.slice(0, 2).map(item => `
-      <div class="market-card" onclick="showToast('已联系 ${item.isTrusted ? '诚信用户' : '卖家'}')">
-        <div class="market-card-img">${getItemImage(item)}</div>
-        <div class="market-card-body">
-          <div style="font-size:13px;font-weight:700;">${item.title}</div>
-          <div class="market-price">¥${item.price}</div>
-          <div class="market-meta">${item.condition} ${item.isTrusted ? '<span class="tag tag-green" style="font-size:10px;">诚信</span>' : ''}</div>
-        </div>
-      </div>
-    `).join('');
+    homeMarketList.innerHTML = '<div class="feed-card" style="text-align:center;color:#999;">加载中...</div>';
+    fetch('/api/home/goods-recommend?top_n=4')
+      .then(resp => {
+        if (resp.status === 401) {
+          homeMarketList.innerHTML = '';
+          return;
+        }
+        return resp.json();
+      })
+      .then(data => {
+        if (!data || data.code !== 0 || !data.data || !data.data.length) {
+          homeMarketList.innerHTML = '<div class="feed-card" style="text-align:center;color:#999;">暂无推荐商品</div>';
+          return;
+        }
+        homeMarketList.innerHTML = data.data.map(item => {
+          const imgSrc = item.first_image || '';
+          const imgTag = imgSrc
+            ? `<img src="${imgSrc}" alt="${item.title || ''}" style="width:100%;height:100%;object-fit:cover;border-radius:8px;">`
+            : '<span style="font-size:28px;">📦</span>';
+          const price = Number(item.price).toFixed(2);
+          const desc = (item.ai_summary || item.description || '').substring(0, 30);
+          return `
+            <div class="feed-card" onclick="location.href='/goods/page?detail=${item.goods_id}'" style="cursor:pointer;">
+              <div class="feed-card-img" style="width:110px;height:110px;flex-shrink:0;">${imgTag}</div>
+              <div class="feed-card-body">
+                <div class="feed-card-title">${item.title || '无标题'}</div>
+                <div class="market-price">¥${price}</div>
+                <div class="feed-card-meta" style="font-size:11px;color:#999;">${desc}</div>
+              </div>
+            </div>`;
+        }).join('');
+      })
+      .catch(() => {
+        homeMarketList.innerHTML = '<div class="feed-card" style="text-align:center;color:#999;">加载失败</div>';
+      });
   }
 
   // 检查传统表单流程中暂存的匹配结果
@@ -1008,8 +1032,6 @@ function bindHomeEvents() {
   });
 }
 
-=======
->>>>>>> origin/bear
 // ─── Init Home Page ───────────────────────────────
 document.addEventListener('DOMContentLoaded', function() {
   if (document.getElementById('screen-home') ||
