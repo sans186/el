@@ -7,15 +7,23 @@ class Find_SQL(MySQL):
     """处理发现者业务"""
     def __init__(self):
         super().__init__()
-
+    # ==========find表==============
+    """
+    found_id INT AUTO_INCREMENT PRIMARY KEY,
+    finder_uid INT NOT NULL COMMENT '发现者uid',
+    found_time DATETIME NOT NULL COMMENT '发现时间',
+    found_location VARCHAR(255) NOT NULL COMMENT '发现地点',
+    description TEXT NOT NULL COMMENT '物品描述',
+    status VARCHAR(50) NOT NULL DEFAULT 'pending' COMMENT '状态: pending(待认领), claimed(已认领), expired(已过期)',
+    create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (finder_uid) REFERENCES user(uid) ON DELETE CASCADE
+    """
     def report_found_item(self, finder_uid, found_time, location, description, found_id=None):
         """
         捡到失物上报，支持图片，同时增加 finder 的 found_reported_count。
         found_id 可选，传入时使用该值作为记录 ID（与文件系统目录 ID 保持一致）。
         """
-        conn = None
-        try:
-            conn = self.connect()
+        with self.txn() as conn:
             with conn.cursor() as cur:
                 # 校验 finder_uid 在 user 表中存在，避免 FK 约束失败
                 cur.execute("SELECT uid FROM user WHERE uid = %s", (finder_uid,))
@@ -35,19 +43,10 @@ class Find_SQL(MySQL):
                         (finder_uid, found_time, location, description)
                     )
                     found_id = cur.lastrowid
-                self._change_user_stat(finder_uid, "found_reported_count", 1, conn)
 
-                conn.commit()
+                self._change_user_stat(finder_uid, "found_reported_count", 1, conn)
                 print(f"失物招领 {found_id} 已登记")
                 return found_id
-        except Exception as e:
-            if conn:
-                conn.rollback()
-            print(f"捡到物品登记失败: {e}")
-            raise
-        finally:
-            if conn:
-                conn.close()
 
     def delete_found_item(self, found_id):
         """
@@ -56,9 +55,7 @@ class Find_SQL(MySQL):
         - 删除关联图片
         - 将未处理的认领请求标记为 cancelled
         """
-        conn = None
-        try:
-            conn = self.connect()
+        with self.txn() as conn:
             with conn.cursor() as cur:
                 cur.execute(
                     "SELECT finder_uid FROM found_item WHERE found_id = %s",
@@ -69,7 +66,7 @@ class Find_SQL(MySQL):
                     raise ValueError(f"失物记录 {found_id} 不存在")
                 finder_uid = row[0]
 
-                # 将待处理的认领请求标记为 cancelled，避免悬挂引用
+                # 将待处理的认领请求标记为 cancelled
                 cur.execute(
                     "UPDATE claim_request SET status = 'cancelled' "
                     "WHERE found_id = %s AND status = 'pending'",
@@ -77,30 +74,17 @@ class Find_SQL(MySQL):
                 )
 
                 user_tool = User_tool(finder_uid)
-                user_tool.delete_found_images(found_id)
+                user_tool.delete_find_images(found_id)
 
                 cur.execute("DELETE FROM found_item WHERE found_id = %s", (found_id,))
-
                 self._change_user_stat(finder_uid, "found_reported_count", -1, conn)
-
-                conn.commit()
                 print(f"失物记录 {found_id} 已删除")
-        except Exception as e:
-            if conn:
-                conn.rollback()
-            print(f"删除失败: {e}")
-            raise
-        finally:
-            if conn:
-                conn.close()
 
     # -------------------- 查询方法 --------------------
 
     def get_user_found_items(self, uid):
         """获取用户上报的所有 found_item（我发现的失物）"""
-        conn = None
-        try:
-            conn = self.connect()
+        with self.txn() as conn:
             with conn.cursor() as cur:
                 cur.execute(
                     "SELECT fi.found_id, fi.found_time, fi.found_location, fi.description, "
@@ -114,18 +98,10 @@ class Find_SQL(MySQL):
                     (uid,)
                 )
                 return cur.fetchall()
-        except Exception as e:
-            print(f"查询用户 found_item 失败: {e}")
-            raise
-        finally:
-            if conn:
-                conn.close()
 
     def get_found_library(self, status='pending', campus=None, limit=50, offset=0):
         """获取发现者失物库（所有 found_item），可按状态/校区筛选"""
-        conn = None
-        try:
-            conn = self.connect()
+        with self.txn() as conn:
             with conn.cursor() as cur:
                 conditions = ["fi.status = %s"]
                 params = [status]
@@ -144,12 +120,6 @@ class Find_SQL(MySQL):
                     params + [limit, offset]
                 )
                 return cur.fetchall()
-        except Exception as e:
-            print(f"查询 found_item 库失败: {e}")
-            raise
-        finally:
-            if conn:
-                conn.close()
 
     # -------------------- 过期处理 --------------------
     def expire_found_items(self, days=7):
@@ -158,13 +128,11 @@ class Find_SQL(MySQL):
         先 SELECT ... FOR UPDATE 锁定待处理行，防止与 confirm_claim_request 并发导致
         found_item.status='expired' 但 claim_request 刚被 confirm 为 'confirmed' 的不一致。
         """
-        conn = None
-        try:
-            conn = self.connect()
+        with self.txn() as conn:
             with conn.cursor() as cur:
                 expiry_date = datetime.now() - timedelta(days=days)
 
-                # 锁定所有待过期的 found_item 行，串行化并发操作
+                # 锁定所有待过期的 found_item 行
                 cur.execute(
                     "SELECT found_id FROM found_item "
                     "WHERE status = 'pending' AND create_time <= %s "
@@ -174,7 +142,6 @@ class Find_SQL(MySQL):
                 expired_ids = [r[0] for r in cur.fetchall()]
 
                 if not expired_ids:
-                    conn.commit()
                     return 0, 0
 
                 cur.execute(
@@ -193,19 +160,10 @@ class Find_SQL(MySQL):
                 )
                 expired_requests = cur.rowcount
 
-                conn.commit()
                 if expired_items:
                     print(f"过期处理: {expired_items} 个 found_item, "
                           f"{expired_requests} 个认领请求 标记为 expired")
                 return expired_items, expired_requests
-        except Exception as e:
-            if conn:
-                conn.rollback()
-            print(f"过期处理失败: {e}")
-            raise
-        finally:
-            if conn:
-                conn.close()
 
     @staticmethod
     def is_expired(create_time, days=7):

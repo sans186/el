@@ -4,6 +4,7 @@ import queue
 from contextlib import contextmanager
 from os import environ as _environ
 from dotenv import load_dotenv
+
 load_dotenv()
 
 from .SQL_config import CONNECTION_INFO, TABLES, UPGRADE_STATEMENTS
@@ -153,8 +154,8 @@ class ConnectionPool:
 
 # ============================================================
 # 全局单例连接池
-# ============================================================
 _pool = ConnectionPool()
+# ============================================================
 
 
 class MySQL:
@@ -201,35 +202,21 @@ class MySQL:
     # -------------------- 表管理 --------------------
     def create_table(self):
         """创建所有数据表（幂等）。"""
-        conn = None
-        try:
-            conn = self.connect()
+        with self.txn() as conn:
             with conn.cursor() as cur:
                 for table_name, ddl in TABLES.items():
                     cur.execute(ddl)
                     print(f"{table_name} 表创建成功")
-                conn.commit()
-        except Exception as e:
-            if conn:
-                conn.rollback()
-            print(f"表创建失败: {e}")
-            raise
-        finally:
-            if conn:
-                conn.close()
 
     def upgrade_db(self):
         """执行数据库升级语句（幂等：已存在的列/表会被安全跳过）。"""
-        conn = None
         ok = 0
         skip = 0
-        try:
-            conn = self.connect()
+        with self.txn() as conn:
             with conn.cursor() as cur:
                 for ddl in UPGRADE_STATEMENTS:
                     try:
                         cur.execute(ddl)
-                        conn.commit()
                         ok += 1
                         print(f"[upgrade] OK: {ddl[:80]}...")
                     except Exception as e:
@@ -242,31 +229,15 @@ class MySQL:
                             print(f"[upgrade] SKIP (已存在): {ddl[:80]}")
                         else:
                             print(f"[upgrade] FAIL: {e}\n  SQL: {ddl[:120]}")
-            print(f"[upgrade] 完成: {ok} 成功, {skip} 跳过")
-        except Exception as e:
-            print(f"数据库升级失败: {e}")
-            raise
-        finally:
-            if conn:
-                conn.close()
+                            raise
+        print(f"[upgrade] 完成: {ok} 成功, {skip} 跳过")
 
     def delete_table(self, name):
         """删除指定表（测试用）。"""
-        conn = None
-        try:
-            conn = self.connect()
+        with self.txn() as conn:
             with conn.cursor() as cur:
                 cur.execute(f"DROP TABLE IF EXISTS {name}")
                 print(f"{name} 表删除成功")
-                conn.commit()
-        except Exception as e:
-            if conn:
-                conn.rollback()
-            print(f"{name} 表删除失败: {e}")
-            raise
-        finally:
-            if conn:
-                conn.close()
 
     # -------------------- 用户统计增减（通用） --------------------
     def _change_user_stat(self, uid, field, delta, conn=None):
@@ -281,31 +252,23 @@ class MySQL:
         if field not in allowed:
             raise ValueError(f"不允许修改的统计字段: {field}")
 
-        need_close = False
+        # 如果没有传入连接，开启独立事务
         if conn is None:
-            conn = self.connect()
-            need_close = True
-        try:
-            with conn.cursor() as cur:
-                if delta >= 0:
-                    cur.execute(
-                        f"UPDATE user SET {field} = {field} + %s WHERE uid = %s",
-                        (delta, uid)
-                    )
-                else:
-                    cur.execute(
-                        f"UPDATE user SET {field} = GREATEST({field} + %s, 0) WHERE uid = %s",
-                        (delta, uid)
-                    )
-            if need_close:
-                conn.commit()
-        except Exception as e:
-            if need_close:
-                conn.rollback()
-            raise
-        finally:
-            if need_close and conn:
-                conn.close()
+            with self.txn() as new_conn:
+                return self._change_user_stat(uid, field, delta, new_conn)
+
+        # 在已有事务中执行
+        with conn.cursor() as cur:
+            if delta >= 0:
+                cur.execute(
+                    f"UPDATE user SET {field} = {field} + %s WHERE uid = %s",
+                    (delta, uid)
+                )
+            else:
+                cur.execute(
+                    f"UPDATE user SET {field} = GREATEST({field} + %s, 0) WHERE uid = %s",
+                    (delta, uid)
+                )
 
     def _increment_user_stat(self, uid, field, conn=None):
         """+1 快捷方法，保留向后兼容。"""

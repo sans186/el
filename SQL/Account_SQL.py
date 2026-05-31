@@ -21,9 +21,18 @@ class Account_SQL(MySQL):
     # -------------------- 账户管理 --------------------
     def create_account(self, phone, pwd, ans):
         """创建账户并自动初始化用户资料和文件目录"""
-        conn = None
-        try:
-            conn = self.connect()
+
+        # ===============account建表================
+        """
+        uid INT AUTO_INCREMENT PRIMARY KEY,
+        phone_number VARCHAR(20) NOT NULL UNIQUE,
+        password VARCHAR(255) NOT NULL,
+
+        answer VARCHAR(255) NOT NULL DEFAULT '',
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+        """
+        with self.txn() as conn:
             with conn.cursor() as cur:
                 cur.execute(
                     "INSERT INTO account(phone_number, password, answer) VALUES (%s, %s, %s)",
@@ -40,32 +49,37 @@ class Account_SQL(MySQL):
                     uid = row['uid'] if row else 0
                 print(f"账户 {phone} 创建成功，uid={uid}")
             self._init_user(uid, conn)
-            conn.commit()
             return uid
-        except Exception as e:
-            if conn:
-                conn.rollback()
-            print(f"账户创建失败: {e}")
-            raise
-        finally:
-            if conn:
-                conn.close()
+        # 自动提交 + 归还连接，异常时自动回滚
 
     def _init_user(self, uid, conn):
         """内部方法：在已有连接中初始化用户记录和文件系统"""
-        try:
-            with conn.cursor() as cur:
-                cur.execute(
-                    "INSERT INTO user(uid, username, age, gender, campus) "
-                    "VALUES (%s, %s, %s, %s, %s)",
-                    (uid, "用户名", 0, "未设置", 0)
-                )
-                print(f"用户 {uid} 资料初始化成功")
-            tool = User_tool(uid)
-            tool.new_user()
-        except Exception as e:
-            print(f"用户初始化失败: {e}")
-            raise
+        # ==============user表================
+        """
+        CREATE TABLE IF NOT EXISTS user(
+            uid INT PRIMARY KEY,
+            username VARCHAR(255) NOT NULL,
+            age INT DEFAULT 0,
+            gender VARCHAR(255) DEFAULT '未设置',
+            campus INT NOT NULL COMMENT '校区',
+            
+            lost_posted_count INT NOT NULL DEFAULT 0 COMMENT '发布失物总数',
+            found_reported_count INT NOT NULL DEFAULT 0 COMMENT '发现失物总数',
+            handover_success_count INT NOT NULL DEFAULT 0 COMMENT '成功移交失物总数',
+            goods_on_sale_count INT NOT NULL DEFAULT 0 COMMENT '在卖商品数',
+            goods_sold_count INT NOT NULL DEFAULT 0 COMMENT '已卖商品数',
+            credit_score INT NOT NULL DEFAULT 100 COMMENT '信用值',
+            FOREIGN KEY (uid) REFERENCES account(uid) ON DELETE CASCADE
+        """
+        with conn.cursor() as cur:
+            cur.execute(
+                "INSERT INTO user(uid, username, age, gender, campus) "
+                "VALUES (%s, %s, %s, %s, %s)",
+                (uid, "用户名", 0, "未设置", 0)
+            )
+            print(f"用户 {uid} 资料初始化成功")
+        tool = User_tool(uid)
+        tool.new_user()
 
     def find_account(self, key, value):
         if key == "uid":
@@ -74,9 +88,7 @@ class Account_SQL(MySQL):
             col = "phone_number"
         else:
             raise ValueError("查询字段只能为 'uid' 或 'phone_number'")
-        conn = None
-        try:
-            conn = self.connect()
+        with self.txn() as conn:
             with conn.cursor() as cur:
                 cur.execute(
                     f"SELECT uid, password, phone_number, answer FROM account WHERE `{col}` = %s",
@@ -91,30 +103,13 @@ class Account_SQL(MySQL):
                         answer=row['answer']
                     )
                 return None
-        except Exception as e:
-            print(f"账号查找失败: {e}")
-            raise
-        finally:
-            if conn:
-                conn.close()
 
     def change_pwd(self, uid, new_pwd):
         """修改密码"""
-        conn = None
-        try:
-            conn = self.connect()
+        with self.txn() as conn:
             with conn.cursor() as cur:
                 cur.execute(
                     "UPDATE account SET password = %s WHERE uid = %s",
                     (new_pwd, uid)
                 )
-                conn.commit()
                 print(f"用户 {uid} 的密码已修改")
-        except Exception as e:
-            if conn:
-                conn.rollback()
-            print(f"密码修改失败: {e}")
-            raise
-        finally:
-            if conn:
-                conn.close()
