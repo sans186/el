@@ -82,3 +82,4 @@ def update_profile():
 def settings():
     """设置页面"""
     return render_template('user/settings.html', active_tab='user', default_route='profile')
+

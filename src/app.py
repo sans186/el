@@ -75,6 +75,10 @@ def register_blueprint(app):
     app.register_blueprint(match_bp, url_prefix='/match')
 
 
+# ⭐ 关键修改：在模块加载时就注册蓝图（移到外面）
+register_blueprint(app)
+
+
 @app.route('/')
 def index():
     """首页路由 - 根据登录状态显示不同页面"""
@@ -119,8 +123,10 @@ def upgrade_database():
         print(f"[app] 数据库升级失败（非致命）: {e}")
 
 
+def create_app():
+    return app
+
+
 if __name__ == "__main__":
-    register_blueprint(app)
     upgrade_database()
     app.run(host='0.0.0.0', port=8080, debug=True)
-

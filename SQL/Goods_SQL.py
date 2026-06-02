@@ -347,3 +347,53 @@ class Goods(MySQL):
 
                 cur.execute("DELETE FROM goods WHERE goods_id = %s", (goods_id,))
                 print(f"商品 {goods_id} 已永久删除")
+
+    def log_recommend(self, uid, goods_id, position, score):
+        """记录推荐展示"""
+        try:
+            with self.txn() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        "INSERT INTO recommend_log (uid, goods_id, position, score) VALUES (%s, %s, %s, %s)",
+                        (uid, goods_id, position, score)
+                    )
+        except Exception as e:
+            print(f"记录推荐日志失败: {e}")
+
+    def log_click(self, uid, goods_id):
+        """记录用户点击推荐商品（可由前端调用）"""
+        try:
+            with self.txn() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        "UPDATE recommend_log SET is_clicked = TRUE, clicked_at = NOW() "
+                        "WHERE uid = %s AND goods_id = %s AND is_clicked = FALSE ORDER BY created_at DESC LIMIT 1",
+                        (uid, goods_id)
+                    )
+        except Exception:
+            pass
+
+    def get_hot_goods(self, limit=20, campus=None):
+        """获取热门商品（按点赞数排序）"""
+        with self.txn() as conn:
+            with conn.cursor() as cur:
+                if campus is not None:
+                    cur.execute("""
+                        SELECT g.*, u.username as seller_name
+                        FROM goods g
+                        JOIN user u ON g.seller_uid = u.uid
+                        WHERE g.status = 'on_sale' AND u.campus = %s
+                        ORDER BY g.likes_count DESC, g.create_time DESC
+                        LIMIT %s
+                    """, (campus, limit))
+                else:
+                    cur.execute("""
+                        SELECT g.*, u.username as seller_name
+                        FROM goods g
+                        JOIN user u ON g.seller_uid = u.uid
+                        WHERE g.status = 'on_sale'
+                        ORDER BY g.likes_count DESC, g.create_time DESC
+                        LIMIT %s
+                    """, (limit,))
+                rows = cur.fetchall()
+                return [self._row_to_dict(row, cur) for row in rows]

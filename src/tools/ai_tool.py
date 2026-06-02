@@ -1,5 +1,6 @@
 import json
 import os
+import random
 import re
 
 from src.tools.embedding import embedding_client
@@ -60,6 +61,11 @@ class AITool:
         "请结合上面的已有信息和下面这张新角度的照片，给出更新后的综合分析。"
         "仍然严格按照之前的 JSON 格式输出，修正/补充/细化各字段。"
     )
+
+    @staticmethod
+    def _is_testing():
+        """判断是否处于测试模式（通过环境变量 TESTING=1 开启）"""
+        return os.environ.get("TESTING") == "1"
 
     @staticmethod
     def _get_llm():
@@ -188,7 +194,24 @@ class AITool:
 
     @staticmethod
     def analyze_goods_images_structured(image_paths, llm=None):
-        """多张商品图片迭代优化分析，返回最终结构化 dict"""
+        """多张商品图片迭代优化分析，返回最终结构化 dict（支持测试模式）"""
+        if AITool._is_testing():
+            # 测试模式：返回模拟的商品结构化数据
+            categories = ["电子产品", "图书教材", "生活用品", "服饰鞋包", "运动户外"]
+            brands = ["Apple", "小米", "华为", "无品牌", "Nike", "Adidas"]
+            conditions = ["全新", "9成新", "8成新", "7成新"]
+            colors = [["黑色"], ["白色"], ["红色"], ["蓝色"], ["黑", "红"]]
+            keywords = [["耐用", "实惠", "好用"], ["经典", "畅销", "正品"]]
+            import random
+            return {
+                "category": random.choice(categories),
+                "brand": random.choice(brands),
+                "condition_grade": random.choice(conditions),
+                "colors": random.choice(colors),
+                "keywords": random.choice(keywords),
+                "ai_summary": f"测试商品，{random.choice(categories)}，成色{random.choice(conditions)}"
+            }
+
         if not image_paths:
             return None
         if llm is None:
@@ -217,5 +240,8 @@ class AITool:
 
     @staticmethod
     def generate_embedding(goods_text):
-        """使用 DeepSeek Embedding API 生成文本向量，失败返回 None"""
+        """使用 DeepSeek Embedding API 生成文本向量，测试模式下返回随机向量"""
+        if AITool._is_testing():
+            # 测试模式：返回随机 128 维向量（范围 -1 到 1）
+            return [random.uniform(-1, 1) for _ in range(128)]
         return embedding_client.embed(goods_text)
