@@ -3,177 +3,366 @@
 
 {% block extra_css %}
 <style>
-    .settings-page {
-        padding: 0 16px;
-        max-width: 600px;
-        margin: 0 auto;
-    }
-    .settings-page .view-header {
-        display: flex;
-        align-items: center;
-        padding: 12px 0;
-        margin-bottom: 16px;
-    }
-    .settings-page .btn-back {
-        background: none;
-        border: none;
-        display: flex;
-        align-items: center;
-        gap: 4px;
-        color: var(--text-primary, #333);
-        cursor: pointer;
-        font-size: 14px;
-        padding: 4px 0;
-        margin-right: 12px;
-    }
-    .settings-page .view-title {
-        flex: 1;
-        font-size: 18px;
-        font-weight: 700;
-        margin: 0;
-    }
-    .settings-menu-list {
-        display: flex;
-        flex-direction: column;
-        gap: 8px;
-    }
-    .settings-menu-item {
-        display: flex;
-        align-items: center;
-        padding: 16px;
-        background: #fff;
-        border-radius: 14px;
-        text-decoration: none;
-        color: inherit;
-        cursor: pointer;
-        box-shadow: 0 1px 3px rgba(0,0,0,0.04);
-        transition: transform 0.15s;
-    }
-    .settings-menu-item:active {
-        transform: scale(0.98);
-    }
-    .settings-menu-item.disabled {
-        opacity: 0.55;
-        pointer-events: none;
-    }
-    .settings-icon {
-        width: 44px;
-        height: 44px;
-        border-radius: 12px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        margin-right: 14px;
-        flex-shrink: 0;
-    }
-    .settings-label {
-        font-weight: 600;
-        font-size: 15px;
-        color: #333;
-        flex: 1;
-    }
-    .settings-desc {
-        font-size: 12px;
-        color: #999;
-        margin-right: 8px;
-        text-align: right;
-    }
-    .settings-arrow {
-        color: #d1d5db;
-        flex-shrink: 0;
-    }
-    .settings-coming {
-        font-size: 11px;
-        color: #fff;
-        background: #ccc;
-        padding: 2px 8px;
-        border-radius: 10px;
-        flex-shrink: 0;
-        margin-left: 6px;
-    }
+  /* 设置页面容器 */
+  .settings-container {
+    max-width: 600px;
+    margin: 0 auto;
+    padding: 20px 16px 40px;
+  }
+
+  /* 头部返回栏 */
+  .settings-header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 24px;
+  }
+  .back-btn {
+    background: none;
+    border: none;
+    font-size: 24px;
+    cursor: pointer;
+    color: #666;
+    padding: 0;
+    width: 36px;
+    height: 36px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    transition: background 0.2s;
+  }
+  .back-btn:active {
+    background: #f0f0f0;
+  }
+  .settings-header h1 {
+    font-size: 24px;
+    font-weight: 700;
+    margin: 0;
+  }
+
+  /* 卡片通用样式 */
+  .settings-card {
+    background: #fff;
+    border-radius: 24px;
+    padding: 20px;
+    margin-bottom: 20px;
+    box-shadow: 0 2px 12px rgba(0,0,0,0.04);
+  }
+  .card-title {
+    font-size: 18px;
+    font-weight: 600;
+    margin-bottom: 16px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .card-title svg {
+    color: #E8734A;
+  }
+
+  /* 美化表单 */
+  .profile-form .form-group {
+    margin-bottom: 20px;
+  }
+  .profile-form label {
+    display: block;
+    font-size: 14px;
+    font-weight: 500;
+    color: #333;
+    margin-bottom: 8px;
+  }
+  .profile-form input,
+  .profile-form select {
+    width: 100%;
+    padding: 12px 16px;
+    border: 1px solid #e2e8f0;
+    border-radius: 16px;
+    font-size: 15px;
+    transition: all 0.2s;
+    background: #fafbfc;
+  }
+  .profile-form input:focus,
+  .profile-form select:focus {
+    outline: none;
+    border-color: #E8734A;
+    background: #fff;
+    box-shadow: 0 0 0 3px rgba(232,115,74,0.1);
+  }
+  .save-btn {
+    width: 100%;
+    background: #E8734A;
+    color: white;
+    border: none;
+    border-radius: 40px;
+    padding: 14px;
+    font-size: 16px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.2s;
+    margin-top: 8px;
+  }
+  .save-btn:active {
+    background: #d45f36;
+  }
+
+  /* 设置列表项 */
+  .settings-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 16px 0;
+    border-bottom: 1px solid #f0f0f0;
+    cursor: pointer;
+    transition: background 0.2s;
+  }
+  .settings-item:active {
+    background: #f9f9f9;
+  }
+  .settings-item:last-child {
+    border-bottom: none;
+  }
+  .item-left {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  .item-icon {
+    width: 40px;
+    height: 40px;
+    background: #f5f7fa;
+    border-radius: 24px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #E8734A;
+  }
+  .item-text {
+    font-weight: 500;
+    font-size: 16px;
+  }
+  .arrow {
+    color: #ccc;
+  }
+
+  /* 自定义弹窗 */
+  .custom-modal {
+    display: none;
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: rgba(0,0,0,0.5);
+    backdrop-filter: blur(4px);
+    z-index: 2000;
+    justify-content: center;
+    align-items: center;
+  }
+  .custom-modal.active {
+    display: flex;
+  }
+  .modal-box {
+    width: 280px;
+    background: white;
+    border-radius: 32px;
+    padding: 24px 20px 20px;
+    text-align: center;
+    animation: fadeUp 0.2s ease;
+  }
+  .modal-box p {
+    font-size: 17px;
+    font-weight: 500;
+    margin: 16px 0 24px;
+  }
+  .modal-buttons {
+    display: flex;
+    gap: 12px;
+  }
+  .modal-buttons button {
+    flex: 1;
+    padding: 12px;
+    border-radius: 40px;
+    border: none;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .btn-confirm {
+    background: #E8734A;
+    color: white;
+  }
+  .btn-cancel {
+    background: #f2f2f2;
+    color: #666;
+  }
+  @keyframes fadeUp {
+    from { transform: translateY(20px); opacity: 0; }
+    to { transform: translateY(0); opacity: 1; }
+  }
 </style>
 {% endblock %}
 
 {% block content %}
-<div class="settings-page">
-    <div class="view-header">
-        <button type="button" class="btn-back" onclick="location.href='{{ url_for('user.user_page') }}'">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="15 18 9 12 15 6"/></svg>
-            <span>返回</span>
-        </button>
-        <h1 class="view-title">设置</h1>
-        <div style="width:60px"></div>
+<div class="settings-container">
+  <div class="settings-header">
+    <button class="back-btn" onclick="history.back()">←</button>
+    <h1>设置</h1>
+  </div>
+
+  <!-- 1. 编辑资料卡片 -->
+  <div class="settings-card">
+    <div class="card-title">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/>
+        <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>
+      </svg>
+      编辑个人资料
     </div>
+    <form id="editProfileForm" class="profile-form">
+      <div class="form-group">
+        <label>用户名</label>
+        <input type="text" name="username" value="{{ user.username or '' }}" required>
+      </div>
+      <div class="form-group">
+        <label>年龄</label>
+        <input type="number" name="age" value="{{ user.age or '' }}" min="1" max="150">
+      </div>
+      <div class="form-group">
+        <label>性别</label>
+        <select name="gender">
+          <option value="">请选择</option>
+          <option value="男" {% if user.gender == '男' %}selected{% endif %}>男</option>
+          <option value="女" {% if user.gender == '女' %}selected{% endif %}>女</option>
+          <option value="其他" {% if user.gender == '其他' %}selected{% endif %}>其他</option>
+          <option value="保密" {% if user.gender == '保密' %}selected{% endif %}>保密</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>校区</label>
+        <select name="campus">
+          <option value="">未设置</option>
+          <option value="仙林" {% if user.campus == '仙林' %}selected{% endif %}>仙林</option>
+          <option value="鼓楼" {% if user.campus == '鼓楼' %}selected{% endif %}>鼓楼</option>
+          <option value="浦口" {% if user.campus == '浦口' %}selected{% endif %}>浦口</option>
+          <option value="苏州" {% if user.campus == '苏州' %}selected{% endif %}>苏州</option>
+        </select>
+      </div>
+      <button type="submit" class="save-btn">保存修改</button>
+    </form>
+  </div>
 
-    <div class="settings-menu-list">
-        <!-- 用户反馈 -->
-        <a href="{{ url_for('feedback.list_feedbacks') }}" class="settings-menu-item">
-            <div class="settings-icon" style="background:linear-gradient(135deg,#ECFDF5,#D1FAE5)">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#059669" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-            </div>
-            <span class="settings-label">意见反馈</span>
-            <span class="settings-desc">问题反馈、功能建议</span>
-            <svg class="settings-arrow" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#D1D5DB" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
-        </a>
-
-        <!-- 账号安全 -->
-        <div class="settings-menu-item disabled">
-            <div class="settings-icon" style="background:linear-gradient(135deg,#FFF7ED,#FFEDD5)">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#EA580C" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-            </div>
-            <span class="settings-label">账号安全</span>
-            <span class="settings-desc">修改密码、密保设置</span>
-            <span class="settings-coming">即将上线</span>
+  <!-- 2. 反馈客服（跳转） -->
+  <div class="settings-card" style="padding:0;">
+    <div class="settings-item" id="feedbackItem">
+      <div class="item-left">
+        <div class="item-icon">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+          </svg>
         </div>
-
-        <!-- 隐私设置 -->
-        <div class="settings-menu-item disabled">
-            <div class="settings-icon" style="background:linear-gradient(135deg,#F0F9FF,#E0F2FE)">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#0284C7" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
-            </div>
-            <span class="settings-label">隐私设置</span>
-            <span class="settings-desc">谁可以看我的联系方式</span>
-            <span class="settings-coming">即将上线</span>
-        </div>
-
-        <!-- 消息通知 -->
-        <div class="settings-menu-item disabled">
-            <div class="settings-icon" style="background:linear-gradient(135deg,#FEF2F2,#FEE2E2)">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#DC2626" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
-            </div>
-            <span class="settings-label">消息通知</span>
-            <span class="settings-desc">推送提醒、通知偏好</span>
-            <span class="settings-coming">即将上线</span>
-        </div>
-
-        <!-- 帮助中心 -->
-        <div class="settings-menu-item disabled">
-            <div class="settings-icon" style="background:linear-gradient(135deg,#F5F3FF,#EDE9FE)">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#7C3AED" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
-            </div>
-            <span class="settings-label">帮助中心</span>
-            <span class="settings-desc">常见问题、使用指南</span>
-            <span class="settings-coming">即将上线</span>
-        </div>
-
-        <!-- 关于我们 -->
-        <div class="settings-menu-item disabled">
-            <div class="settings-icon" style="background:linear-gradient(135deg,#FFFBEB,#FEF3C7)">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#D97706" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
-            </div>
-            <span class="settings-label">关于我们</span>
-            <span class="settings-desc">版本信息、开源协议</span>
-            <span class="settings-coming">即将上线</span>
-        </div>
+        <span class="item-text">反馈客服</span>
+      </div>
+      <svg class="arrow" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
     </div>
+  </div>
 
-    <!-- 退出登录 -->
-    <div class="settings-menu-list" style="margin-top:20px">
-        <a href="{{ url_for('auth.logout') }}" class="settings-menu-item" style="justify-content:center" onclick="return confirm('确定要退出登录吗？')">
-            <span class="settings-label" style="color:#DC2626;flex:none">退出登录</span>
-        </a>
+  <!-- 3. 退出登录（带美化弹窗） -->
+  <div class="settings-card" style="padding:0;">
+    <div class="settings-item" id="logoutItem">
+      <div class="item-left">
+        <div class="item-icon" style="background:#FEF2F2; color:#DC2626;">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/>
+          </svg>
+        </div>
+        <span class="item-text" style="color:#DC2626">退出登录</span>
+      </div>
+      <svg class="arrow" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#D1D5DB" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
     </div>
-
-    <div class="section-bottom-spacer"></div>
+  </div>
 </div>
+
+<!-- 自定义退出确认弹窗 -->
+<div id="logoutConfirmModal" class="custom-modal">
+  <div class="modal-box">
+    <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="#E8734A" stroke-width="1.5">
+      <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
+    </svg>
+    <p>确定要退出登录吗？</p>
+    <div class="modal-buttons">
+      <button class="btn-cancel" id="cancelLogout">取消</button>
+      <button class="btn-confirm" id="confirmLogout">确定</button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  function showToast(msg) {
+    if (typeof window.showToast === 'function') return window.showToast(msg);
+    let toast = document.getElementById('globalToast');
+    if (!toast) {
+      toast = document.createElement('div');
+      toast.id = 'globalToast';
+      toast.style.cssText = 'position:fixed;bottom:80px;left:50%;transform:translateX(-50%);background:rgba(0,0,0,0.8);color:#fff;padding:8px 16px;border-radius:20px;font-size:14px;z-index:9999;';
+      document.body.appendChild(toast);
+    }
+    toast.textContent = msg;
+    toast.style.display = 'block';
+    clearTimeout(toast._tid);
+    toast._tid = setTimeout(() => toast.style.display = 'none', 2000);
+  }
+
+  // 1. 编辑资料提交
+  const form = document.getElementById('editProfileForm');
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const formData = new FormData(form);
+    const data = {};
+    formData.forEach((v, k) => data[k] = v);
+    try {
+      const resp = await fetch('/user/update_profile', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data)
+      });
+      const result = await resp.json();
+      if (result.success) {
+        showToast('资料更新成功');
+        // 可选：更新页面显示的数据（如果父页面有需要）
+      } else {
+        showToast(result.message || '更新失败');
+      }
+    } catch (err) {
+      showToast('网络错误，请稍后重试');
+    }
+  });
+
+  // 2. 反馈客服（预留）
+  document.getElementById('feedbackItem').addEventListener('click', () => {
+    showToast('反馈客服功能开发中，敬请期待');
+    // 如果有反馈页面，可改为跳转：window.location.href = "{{ url_for('feedback.list_feedbacks') }}";
+  });
+
+  // 3. 退出登录 -> 弹出自定义模态框
+  const modal = document.getElementById('logoutConfirmModal');
+  const logoutItem = document.getElementById('logoutItem');
+  const cancelBtn = document.getElementById('cancelLogout');
+  const confirmBtn = document.getElementById('confirmLogout');
+
+  logoutItem.addEventListener('click', () => {
+    modal.classList.add('active');
+  });
+  cancelBtn.addEventListener('click', () => {
+    modal.classList.remove('active');
+  });
+  confirmBtn.addEventListener('click', () => {
+    window.location.href = "{{ url_for('auth.logout') }}";
+  });
+  // 点击背景关闭
+  modal.addEventListener('click', (e) => {
+    if (e.target === modal) modal.classList.remove('active');
+  });
+</script>
 {% endblock %}

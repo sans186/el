@@ -81,5 +81,27 @@ def update_profile():
 @user_bp.route("/settings")
 def settings():
     """设置页面"""
-    return render_template('user/settings.html', active_tab='user', default_route='profile')
+    if not session.get('login'):
+        return redirect(url_for('index'))
 
+    uid = session.get('uid')
+    if not uid:
+        return redirect(url_for('index'))
+
+    user_sql = User_SQL()
+    raw_user = user_sql.find_user(uid)
+    if raw_user is None:
+        session.clear()
+        return redirect(url_for('index'))
+
+    # 字段顺序必须与数据库返回的元组一致
+    user_keys = ['uid', 'username', 'age', 'gender', 'campus',
+                 'lost_posted_count', 'found_reported_count',
+                 'handover_success_count', 'goods_on_sale_count',
+                 'goods_sold_count', 'credit_score']
+    user_dict = dict(zip(user_keys, raw_user))
+
+    return render_template('user/settings.html',
+                           active_tab='user',
+                           default_route='profile',
+                           user=user_dict)
