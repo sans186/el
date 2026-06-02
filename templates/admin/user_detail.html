@@ -1,0 +1,106 @@
+{% extends "layouts/base.html" %}
+{% block title %}{{ user.username }} — 用户详情 — 管理后台{% endblock %}
+{% block extra_css %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/admin/admin.css') }}">
+{% endblock %}
+{% block fab %}{% endblock %}
+{% block tabbar %}{% endblock %}
+
+{% block content %}
+<div class="admin-page">
+  <div class="admin-header">
+    <button type="button" class="btn-back" onclick="location.href='/admin/users'">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="15 18 9 12 15 6"/></svg>
+      <span>返回</span>
+    </button>
+    <h1 class="admin-title">用户详情</h1>
+    <div style="width:40px"></div>
+  </div>
+
+  <div class="admin-detail-card">
+    <div class="dc-row"><span class="dc-label">UID</span><span class="dc-value">{{ user.uid }}</span></div>
+    <div class="dc-row"><span class="dc-label">用户名</span><span class="dc-value">{{ user.username }}</span></div>
+    <div class="dc-row"><span class="dc-label">手机号</span><span class="dc-value">{{ user.phone_number }}</span></div>
+    <div class="dc-row"><span class="dc-label">校区</span><span class="dc-value">{{ user.campus }}</span></div>
+    <div class="dc-row"><span class="dc-label">信用分</span><span class="dc-value">{{ user.credit_score }}</span></div>
+    <div class="dc-row"><span class="dc-label">在售/已售</span><span class="dc-value">{{ user.goods_on_sale_count }} / {{ user.goods_sold_count }}</span></div>
+    <div class="dc-row"><span class="dc-label">交接成功</span><span class="dc-value">{{ user.handover_success_count }}</span></div>
+    <div class="dc-row"><span class="dc-label">失物发布</span><span class="dc-value">{{ user.lost_posted_count }}</span></div>
+    <div class="dc-row"><span class="dc-label">拾物报告</span><span class="dc-value">{{ user.found_reported_count }}</span></div>
+  </div>
+
+  <div class="admin-detail-card">
+    <h3 style="font-size:15px;font-weight:700;margin:0 0 10px">角色管理</h3>
+    <div class="role-list" id="roleList">
+      {% for role in user.roles %}
+      <span class="role-tag {{ role }}">{{ role }}<span class="remove-role" onclick="revokeRole('{{ role }}')">×</span></span>
+      {% endfor %}
+      {% if not user.roles %}
+      <span style="color:#999;font-size:13px">无角色</span>
+      {% endif %}
+    </div>
+    <div style="display:flex;gap:8px;margin-top:8px">
+      <select id="roleSelect" style="padding:8px 12px;border:1px solid #e5e7eb;border-radius:10px;font-size:13px">
+        <option value="">分配角色...</option>
+        <option value="user">user</option>
+        <option value="station_manager">station_manager</option>
+        <option value="admin">admin</option>
+      </select>
+      <button class="btn-admin primary sm" onclick="assignRole()">分配</button>
+    </div>
+  </div>
+
+  {% if user.managed_stations %}
+  <div class="admin-detail-card">
+    <h3 style="font-size:15px;font-weight:700;margin:0 0 10px">管理的站点</h3>
+    {% for s in user.managed_stations %}
+    <div style="padding:6px 0;font-size:14px">📍 {{ s.name }}</div>
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  <div class="admin-bottom-spacer"></div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  var USER_UID = {{ user.uid }};
+  var USER_ROLES = {{ user.roles | tojson }};
+
+  function showToast(msg) {
+    var t = document.getElementById('globalToast');
+    if (!t) { t = document.createElement('div'); t.id = 'globalToast'; t.style.cssText = 'position:fixed;bottom:80px;left:50%;transform:translateX(-50%);background:rgba(0,0,0,0.8);color:#fff;padding:8px 16px;border-radius:20px;font-size:14px;z-index:9999;'; document.body.appendChild(t); }
+    t.textContent = msg; t.style.display = 'block';
+    clearTimeout(t._tid); t._tid = setTimeout(function() { t.style.display = 'none'; }, 2000);
+  }
+
+  async function assignRole() {
+    var sel = document.getElementById('roleSelect');
+    var role = sel.value;
+    if (!role) return;
+    try {
+      var resp = await fetch('/admin/api/users/' + USER_UID + '/roles', {
+        method: 'POST', headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({role: role, action: 'assign'})
+      });
+      var data = await resp.json();
+      showToast(data.message);
+      if (data.code === 0) location.reload();
+    } catch(e) { showToast('网络错误'); }
+  }
+
+  async function revokeRole(role) {
+    if (!confirm('确认撤销 ' + role + ' 角色？')) return;
+    try {
+      var resp = await fetch('/admin/api/users/' + USER_UID + '/roles', {
+        method: 'POST', headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({role: role, action: 'revoke'})
+      });
+      var data = await resp.json();
+      showToast(data.message);
+      if (data.code === 0) location.reload();
+    } catch(e) { showToast('网络错误'); }
+  }
+</script>
+{% endblock %}

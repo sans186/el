@@ -22,6 +22,25 @@ class User_SQL(MySQL):
             if conn:
                 conn.close()
 
+    def find_user_public(self, uid):
+        """获取用户公开资料（他人查看时使用，不含敏感统计字段）"""
+        conn = None
+        try:
+            conn = self.connect()
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT uid, username, age, gender, campus, "
+                    "credit_score, goods_on_sale_count, goods_sold_count, "
+                    "handover_success_count "
+                    "FROM user WHERE uid = %s", (uid,))
+                return cur.fetchone()
+        except Exception as e:
+            print(f"查询用户公开资料失败: {e}")
+            raise
+        finally:
+            if conn:
+                conn.close()
+
     _ALLOWED_FIELDS = {
         "username": "username",
         "age": "age",

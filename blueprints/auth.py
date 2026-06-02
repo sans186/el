@@ -56,6 +56,17 @@ def login():
                 session["phone_number"] = phone_number
                 session["uid"] = account.uid
                 session["login"] = True
+
+                # 检查站点管理者角色
+                try:
+                    from SQL.Station_SQL import Station_SQL
+                    station_sql = Station_SQL()
+                    session["is_station_manager"] = station_sql.has_role(account.uid, "station_manager")
+                    session["is_admin"] = station_sql.has_role(account.uid, "admin")
+                except Exception:
+                    session["is_station_manager"] = False
+                    session["is_admin"] = False
+
                 flash("登录成功", "success")
                 return redirect(url_for("index"))
             except Exception as e:

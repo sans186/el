@@ -324,9 +324,9 @@
           </div>
           <span class="match-card-username">
             {% if source_type == 'lost' %}
-              {{ match.finder_name }}
+              <a href="/user/{{ match.finder_uid }}" style="color:inherit;text-decoration:none;">{{ match.finder_name }}</a>
             {% else %}
-              {{ match.owner_name }}
+              <a href="/user/{{ match.owner_uid }}" style="color:inherit;text-decoration:none;">{{ match.owner_name }}</a>
             {% endif %}
           </span>
         </div>

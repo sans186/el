@@ -286,6 +286,18 @@ class Both_find_and_lost(MySQL):
 
     # ==================== 自动匹配 ====================
 
+    @classmethod
+    def _load_match_config(cls):
+        try:
+            from src.tools.config_loader import ConfigLoader
+            cls.SIMILARITY_THRESHOLD = ConfigLoader.get_float('match_similarity_threshold', 0.12)
+            cls.MAX_MATCHES = ConfigLoader.get_int('match_max_results', 10)
+            cls.USE_AI_MATCHING = ConfigLoader.get_bool('match_use_ai', False)
+        except Exception:
+            cls.SIMILARITY_THRESHOLD = 0.12
+            cls.MAX_MATCHES = 10
+            cls.USE_AI_MATCHING = False
+
     SIMILARITY_THRESHOLD = 0.12
     MAX_MATCHES = 10
     USE_AI_MATCHING = False

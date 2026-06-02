@@ -1,0 +1,49 @@
+{% extends "layouts/base.html" %}
+{% block title %}用户不存在 — 404 Has Found{% endblock %}
+
+{% block extra_css %}
+<style>
+  .notfound-page {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 80px 20px;
+    text-align: center;
+  }
+  .notfound-page h2 {
+    margin-top: 20px;
+    color: #666;
+    font-size: 20px;
+  }
+  .notfound-page p {
+    color: #999;
+    margin-top: 8px;
+    font-size: 14px;
+  }
+  .notfound-page .btn-home {
+    margin-top: 20px;
+    padding: 10px 28px;
+    background: #E8734A;
+    color: #fff;
+    border-radius: 20px;
+    text-decoration: none;
+    font-size: 14px;
+    font-weight: 600;
+    display: inline-block;
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="notfound-page">
+  <svg width="80" height="80" viewBox="0 0 24 24" fill="none" stroke="#ccc" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="12" cy="12" r="10"/>
+    <line x1="12" y1="8" x2="12" y2="12"/>
+    <line x1="12" y1="16" x2="12.01" y2="16"/>
+  </svg>
+  <h2>用户不存在</h2>
+  <p>该用户可能已注销或 ID 无效</p>
+  <a href="{{ url_for('index') }}" class="btn-home">返回首页</a>
+</div>
+{% endblock %}

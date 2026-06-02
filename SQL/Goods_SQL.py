@@ -373,6 +373,21 @@ class Goods(MySQL):
         except Exception:
             pass
 
+    def get_user_public_goods(self, uid, limit=20):
+        """获取某用户正在出售的商品（公开，供他人主页查看）"""
+        with self.txn() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT g.goods_id, g.title, g.price, g.likes_count, "
+                    "g.create_time "
+                    "FROM goods g "
+                    "WHERE g.seller_uid = %s AND g.status = 'on_sale' "
+                    "ORDER BY g.create_time DESC "
+                    "LIMIT %s",
+                    (uid, limit))
+                rows = cur.fetchall()
+                return [self._row_to_dict(row, cur) for row in rows]
+
     def get_hot_goods(self, limit=20, campus=None):
         """获取热门商品（按点赞数排序）"""
         with self.txn() as conn:

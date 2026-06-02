@@ -118,6 +118,36 @@ class Chat_SQL(MySQL):
                 return cur.fetchall()
 
     # ------------------------------------------------------------------
+    # 直接对话（不依赖具体物品）
+    # ------------------------------------------------------------------
+
+    def get_or_create_direct_conversation(self, uid1: int, uid2: int) -> int:
+        """查找或创建两个用户之间的直接对话（不需要关联物品）。返回 conversation_id。"""
+        with self.txn() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT c.id FROM conversations c "
+                    "JOIN conversation_participants p1 ON c.id = p1.conversation_id AND p1.uid = %s "
+                    "JOIN conversation_participants p2 ON c.id = p2.conversation_id AND p2.uid = %s "
+                    "WHERE c.item_id IS NULL LIMIT 1",
+                    (uid1, uid2),
+                )
+                row = cur.fetchone()
+                if row:
+                    return row[0]
+
+                cur.execute(
+                    "INSERT INTO conversations (item_id) VALUES (NULL)",
+                )
+                conv_id = cur.lastrowid
+
+                cur.execute(
+                    "INSERT INTO conversation_participants (conversation_id, uid) VALUES (%s, %s), (%s, %s)",
+                    (conv_id, uid1, conv_id, uid2),
+                )
+                return conv_id
+
+    # ------------------------------------------------------------------
     # 物品所有者查询（辅助）
     # ------------------------------------------------------------------
 

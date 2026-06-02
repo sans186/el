@@ -1,0 +1,36 @@
+{% extends "layouts/base.html" %}
+{% block title %}站点管理 — 404 Has Found{% endblock %}
+{% block extra_css %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/station/station.css') }}">
+{% endblock %}
+{% block fab %}{% endblock %}
+{% block tabbar %}{% endblock %}
+
+{% block content %}
+<div class="station-select-page">
+  <div class="station-header">
+    <button type="button" class="btn-back" onclick="location.href='{{ url_for('index') }}'">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="15 18 9 12 15 6"/></svg>
+      <span>返回</span>
+    </button>
+    <h1 class="station-title">站点管理</h1>
+    <div style="width:50px"></div>
+  </div>
+
+  <h2>选择要管理的站点</h2>
+
+  {% for s in stations %}
+  <a href="/station/{{ s.id }}" class="station-select-card">
+    <div class="ssc-name">{{ s.name }}</div>
+    <div class="ssc-addr">📍 {{ s.address }}</div>
+  </a>
+  {% endfor %}
+
+  {% if not stations %}
+  <div class="station-empty">
+    <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="#ccc" stroke-width="1.5"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/></svg>
+    <p>暂无管理的站点</p>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

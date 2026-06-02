@@ -1,0 +1,102 @@
+{% extends "layouts/base.html" %}
+{% block title %}登记物品 — {{ station.name }} — 404 Has Found{% endblock %}
+{% block extra_css %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/station/station.css') }}">
+{% endblock %}
+{% block fab %}{% endblock %}
+{% block tabbar %}{% endblock %}
+
+{% block content %}
+<div class="station-page">
+  <div class="station-header">
+    <button type="button" class="btn-back" onclick="location.href='/station/{{ station.id }}'">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="15 18 9 12 15 6"/></svg>
+      <span>返回</span>
+    </button>
+    <h1 class="station-title">登记物品</h1>
+    <div style="width:40px"></div>
+  </div>
+
+  <p style="font-size:13px;color:#999;margin-bottom:16px">
+    路人直接把物品送到站点时，由管理者帮忙登记。登记后物品状态直接为"可领取"。
+  </p>
+
+  <form class="station-form" id="registerForm">
+    <label for="desc">物品描述 *</label>
+    <input type="text" id="desc" name="description" placeholder="例如：黑色钱包、蓝色雨伞..." required>
+
+    <label for="loc">发现地点 *</label>
+    <input type="text" id="loc" name="found_location" placeholder="例如：教学楼一楼大厅" required>
+
+    <label for="time">发现时间 *</label>
+    <input type="datetime-local" id="time" name="found_time" required>
+
+    <button type="submit" class="btn-submit">登记物品</button>
+  </form>
+
+  <div class="station-bottom-spacer"></div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  // 默认时间为当前时间
+  (function() {
+    var now = new Date();
+    var pad = function(n) { return n < 10 ? '0' + n : '' + n; };
+    var dt = now.getFullYear() + '-' + pad(now.getMonth() + 1) + '-' + pad(now.getDate()) +
+             'T' + pad(now.getHours()) + ':' + pad(now.getMinutes());
+    document.getElementById('time').value = dt;
+  })();
+
+  document.getElementById('registerForm').addEventListener('submit', async function(e) {
+    e.preventDefault();
+    var btn = this.querySelector('.btn-submit');
+    btn.disabled = true;
+    btn.textContent = '提交中...';
+
+    var data = {
+      description: document.getElementById('desc').value.trim(),
+      found_location: document.getElementById('loc').value.trim(),
+      found_time: document.getElementById('time').value
+    };
+
+    try {
+      var resp = await fetch('/station/api/{{ station.id }}/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data)
+      });
+      var result = await resp.json();
+      if (result.code === 0) {
+        showToast('物品登记成功');
+        setTimeout(function() {
+          window.location.href = '/station/{{ station.id }}';
+        }, 800);
+      } else {
+        showToast(result.message || '登记失败');
+        btn.disabled = false;
+        btn.textContent = '登记物品';
+      }
+    } catch (err) {
+      showToast('网络错误，请稍后重试');
+      btn.disabled = false;
+      btn.textContent = '登记物品';
+    }
+  });
+
+  function showToast(msg) {
+    var toast = document.getElementById('globalToast');
+    if (!toast) {
+      toast = document.createElement('div');
+      toast.id = 'globalToast';
+      toast.style.cssText = 'position:fixed;bottom:80px;left:50%;transform:translateX(-50%);background:rgba(0,0,0,0.8);color:#fff;padding:8px 16px;border-radius:20px;font-size:14px;z-index:9999;';
+      document.body.appendChild(toast);
+    }
+    toast.textContent = msg;
+    toast.style.display = 'block';
+    clearTimeout(toast._tid);
+    toast._tid = setTimeout(function() { toast.style.display = 'none'; }, 2500);
+  }
+</script>
+{% endblock %}

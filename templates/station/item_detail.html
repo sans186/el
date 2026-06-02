@@ -1,0 +1,195 @@
+{% extends "layouts/base.html" %}
+{% block title %}物品详情 — 站点管理 — 404 Has Found{% endblock %}
+{% block extra_css %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/station/station.css') }}">
+{% endblock %}
+{% block fab %}{% endblock %}
+{% block tabbar %}{% endblock %}
+
+{% block content %}
+<div class="station-page">
+  <div class="station-header">
+    <button type="button" class="btn-back" onclick="location.href='/station/{{ station.id }}/items'">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="15 18 9 12 15 6"/></svg>
+      <span>返回</span>
+    </button>
+    <h1 class="station-title">物品详情</h1>
+    <div style="width:40px"></div>
+  </div>
+
+  <!-- Info Card -->
+  <div class="detail-card">
+    <div class="dc-row">
+      <span class="dc-label">物品描述</span>
+      <span class="dc-value" style="font-weight:600">{{ item.description }}</span>
+    </div>
+    <div class="dc-row">
+      <span class="dc-label">发现时间</span>
+      <span class="dc-value">{{ item.found_time[:16] if item.found_time else '未知' }}</span>
+    </div>
+    <div class="dc-row">
+      <span class="dc-label">发现地点</span>
+      <span class="dc-value">{{ item.found_location or '未知' }}</span>
+    </div>
+    <div class="dc-row">
+      <span class="dc-label">发现者</span>
+      <span class="dc-value">
+        <a href="/user/{{ item.finder_uid }}" style="color:#E8734A;text-decoration:none;">{{ item.finder_name or '匿名' }}</a>
+      </span>
+    </div>
+    <div class="dc-row">
+      <span class="dc-label">状态</span>
+      <span class="dc-value">
+        <span class="sic-status status-{{ item.station_status or 'pending' }}">
+          {% set st = item.station_status %}
+          {% if st == 'pending_review' %}待审核
+          {% elif st == 'available' %}可领取
+          {% elif st == 'claimed' %}已领取
+          {% else %}{{ st or '未设置' }}
+          {% endif %}
+        </span>
+      </span>
+    </div>
+    <div class="dc-row">
+      <span class="dc-label">登记时间</span>
+      <span class="dc-value">{{ item.create_time[:16] if item.create_time else '未知' }}</span>
+    </div>
+    {% if item.station_received_at %}
+    <div class="dc-row">
+      <span class="dc-label">接收时间</span>
+      <span class="dc-value">{{ item.station_received_at[:16] if item.station_received_at else '' }}</span>
+    </div>
+    {% endif %}
+  </div>
+
+  <!-- Actions -->
+  <div class="detail-card" id="actionPanel">
+    {% set st = item.station_status %}
+    {% if st == 'pending_review' %}
+    <div style="display:flex;gap:10px">
+      <button class="btn-station primary" onclick="handleReceive({{ item.found_id }})" style="flex:1">确认接收</button>
+      <button class="btn-station secondary" onclick="showRejectDialog({{ item.found_id }})" style="flex:1;background:#FEE2E2;color:#DC2626">退回物品</button>
+    </div>
+    <div id="rejectForm" style="display:none;margin-top:12px">
+      <textarea id="rejectReason" placeholder="请填写退回原因..." style="width:100%;padding:10px;border:1px solid #e5e7eb;border-radius:10px;font-size:14px;min-height:60px;resize:vertical;font-family:inherit"></textarea>
+      <button class="btn-station primary" onclick="handleRejectSubmit({{ item.found_id }})" style="width:100%;margin-top:8px;background:#DC2626">确认退回</button>
+    </div>
+    {% elif st == 'available' %}
+    <button class="btn-station primary" onclick="handleRelease({{ item.found_id }})" style="width:100%">确认领取</button>
+    <div style="margin-top:12px">
+      <textarea id="remarkInput" placeholder="添加备注信息（可选）..." style="width:100%;padding:10px;border:1px solid #e5e7eb;border-radius:10px;font-size:14px;min-height:50px;resize:vertical;font-family:inherit"></textarea>
+      <button class="btn-station secondary" onclick="handleRemark({{ item.found_id }})" style="width:100%;margin-top:8px">添加备注</button>
+    </div>
+    {% elif st == 'claimed' %}
+    <div style="text-align:center;padding:16px;color:#999">
+      <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#10B981" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+      <p style="margin-top:8px;font-weight:600;color:#059669">物品已领取</p>
+    </div>
+    <div style="margin-top:12px">
+      <textarea id="remarkInput" placeholder="添加备注信息..." style="width:100%;padding:10px;border:1px solid #e5e7eb;border-radius:10px;font-size:14px;min-height:50px;resize:vertical;font-family:inherit"></textarea>
+      <button class="btn-station secondary" onclick="handleRemark({{ item.found_id }})" style="width:100%;margin-top:8px">添加备注</button>
+    </div>
+    {% endif %}
+  </div>
+
+  <!-- Logs -->
+  <div class="detail-card">
+    <h3 style="font-size:15px;font-weight:700;margin:0 0 8px">操作记录</h3>
+    <div class="log-list">
+      {% if logs %}
+        {% for log in logs %}
+        <div class="log-item">
+          <div class="log-dot {{ log.action }}"></div>
+          <div class="log-info">
+            {{ log.operator_name }} ·
+            {% if log.action == 'received' %}确认接收
+            {% elif log.action == 'released' %}确认领取
+            {% elif log.action == 'rejected' %}退回
+            {% elif log.action == 'remarked' %}添加备注
+            {% else %}{{ log.action }}
+            {% endif %}
+            {% if log.detail %}<span style="color:#999"> — {{ log.detail }}</span>{% endif %}
+          </div>
+          <div class="log-time">{{ log.created_at[:16] if log.created_at else '' }}</div>
+        </div>
+        {% endfor %}
+      {% else %}
+        <div class="station-empty"><p>暂无操作记录</p></div>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="station-bottom-spacer"></div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  var STATION_ID = {{ station.id }};
+  var FOUND_ID = {{ item.found_id }};
+  var API_BASE = '/station/api/' + STATION_ID;
+
+  function showToast(msg) {
+    var toast = document.getElementById('globalToast');
+    if (!toast) {
+      toast = document.createElement('div');
+      toast.id = 'globalToast';
+      toast.style.cssText = 'position:fixed;bottom:80px;left:50%;transform:translateX(-50%);background:rgba(0,0,0,0.8);color:#fff;padding:8px 16px;border-radius:20px;font-size:14px;z-index:9999;';
+      document.body.appendChild(toast);
+    }
+    toast.textContent = msg;
+    toast.style.display = 'block';
+    clearTimeout(toast._tid);
+    toast._tid = setTimeout(function() { toast.style.display = 'none'; }, 2500);
+  }
+
+  async function apiCall(url, method, body) {
+    var opts = { method: method, headers: { 'Content-Type': 'application/json' } };
+    if (body) opts.body = JSON.stringify(body);
+    var resp = await fetch(url, opts);
+    return await resp.json();
+  }
+
+  async function handleReceive(foundId) {
+    if (!confirm('确认接收此物品？')) return;
+    try {
+      var data = await apiCall(API_BASE + '/items/' + foundId + '/receive', 'POST');
+      if (data.code === 0) { showToast('已确认接收'); setTimeout(function() { location.reload(); }, 800); }
+      else { showToast(data.message); }
+    } catch (e) { showToast('网络错误'); }
+  }
+
+  function showRejectDialog(foundId) {
+    document.getElementById('rejectForm').style.display = 'block';
+  }
+
+  async function handleRejectSubmit(foundId) {
+    var reason = document.getElementById('rejectReason').value.trim();
+    if (!reason) { showToast('请填写退回原因'); return; }
+    try {
+      var data = await apiCall(API_BASE + '/items/' + foundId + '/reject', 'POST', { reason: reason });
+      if (data.code === 0) { showToast('已退回'); setTimeout(function() { location.reload(); }, 800); }
+      else { showToast(data.message); }
+    } catch (e) { showToast('网络错误'); }
+  }
+
+  async function handleRelease(foundId) {
+    if (!confirm('确认此物品已被失主领取？')) return;
+    try {
+      var data = await apiCall(API_BASE + '/items/' + foundId + '/release', 'POST');
+      if (data.code === 0) { showToast('已确认领取'); setTimeout(function() { location.reload(); }, 800); }
+      else { showToast(data.message); }
+    } catch (e) { showToast('网络错误'); }
+  }
+
+  async function handleRemark(foundId) {
+    var detail = document.getElementById('remarkInput').value.trim();
+    if (!detail) { showToast('请输入备注内容'); return; }
+    try {
+      var data = await apiCall(API_BASE + '/items/' + foundId + '/remark', 'POST', { detail: detail });
+      if (data.code === 0) { showToast('备注已添加'); location.reload(); }
+      else { showToast(data.message); }
+    } catch (e) { showToast('网络错误'); }
+  }
+</script>
+{% endblock %}

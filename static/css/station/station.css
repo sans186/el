@@ -1,0 +1,378 @@
+/* ========================================
+   Station Manager Pages — 站点管理者样式
+   延续 404 Has Found 设计风格
+   ======================================== */
+
+.station-page {
+  max-width: 600px;
+  margin: 0 auto;
+  padding: 0 16px;
+  color: #333;
+}
+
+.station-header {
+  display: flex;
+  align-items: center;
+  padding: 12px 0;
+  gap: 10px;
+}
+.station-header .btn-back {
+  background: none;
+  border: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: #333;
+  cursor: pointer;
+  font-size: 14px;
+  padding: 4px 0;
+  flex-shrink: 0;
+}
+.station-header .station-title {
+  flex: 1;
+  font-size: 17px;
+  font-weight: 700;
+  margin: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.station-header .station-actions {
+  flex-shrink: 0;
+}
+
+/* ---------- Stats Cards ---------- */
+.stats-row {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.stat-card {
+  flex: 1;
+  background: #fff;
+  border-radius: 14px;
+  padding: 14px 10px;
+  text-align: center;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+}
+.stat-card .stat-num {
+  font-size: 24px;
+  font-weight: 700;
+  color: #333;
+  line-height: 1.2;
+}
+.stat-card .stat-label {
+  font-size: 12px;
+  color: #999;
+  margin-top: 2px;
+}
+.stat-card.accent-pending { border-bottom: 3px solid #F59E0B; }
+.stat-card.accent-pending .stat-num { color: #D97706; }
+.stat-card.accent-available { border-bottom: 3px solid #10B981; }
+.stat-card.accent-available .stat-num { color: #059669; }
+.stat-card.accent-claimed { border-bottom: 3px solid #6B7280; }
+.stat-card.accent-claimed .stat-num { color: #4B5563; }
+
+/* ---------- Action Buttons ---------- */
+.station-actions-row {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 20px;
+}
+.btn-station {
+  flex: 1;
+  padding: 12px;
+  border: none;
+  border-radius: 12px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  text-decoration: none;
+  transition: transform 0.15s, background 0.2s;
+}
+.btn-station:active { transform: scale(0.97); }
+.btn-station.primary {
+  background: #E8734A;
+  color: #fff;
+}
+.btn-station.secondary {
+  background: #F3F4F6;
+  color: #333;
+}
+
+/* ---------- Section Heading ---------- */
+.station-section {
+  margin-bottom: 20px;
+}
+.station-section h3 {
+  font-size: 15px;
+  font-weight: 700;
+  color: #333;
+  margin: 0 0 10px;
+}
+
+/* ---------- Item Card ---------- */
+.station-item-card {
+  background: #fff;
+  border-radius: 12px;
+  padding: 14px;
+  margin-bottom: 8px;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+  text-decoration: none;
+  color: inherit;
+  display: block;
+  transition: transform 0.15s;
+}
+.station-item-card:active { transform: scale(0.98); }
+.station-item-card .sic-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  margin-bottom: 6px;
+}
+.station-item-card .sic-desc {
+  font-size: 14px;
+  font-weight: 600;
+  color: #333;
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.station-item-card .sic-status {
+  font-size: 11px;
+  padding: 3px 8px;
+  border-radius: 10px;
+  font-weight: 600;
+  flex-shrink: 0;
+  margin-left: 8px;
+}
+.status-pending_review { background: #FEF3C7; color: #D97706; }
+.status-available { background: #D1FAE5; color: #059669; }
+.status-claimed { background: #F3F4F6; color: #6B7280; }
+
+.station-item-card .sic-meta {
+  font-size: 12px;
+  color: #999;
+  display: flex;
+  gap: 12px;
+}
+.station-item-card .sic-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+.btn-sm {
+  padding: 6px 14px;
+  border: none;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 0.15s;
+}
+.btn-sm:active { transform: scale(0.95); }
+.btn-sm.confirm {
+  background: #10B981;
+  color: #fff;
+}
+.btn-sm.reject {
+  background: #FEE2E2;
+  color: #DC2626;
+}
+.btn-sm.release {
+  background: #E8734A;
+  color: #fff;
+}
+
+/* ---------- Detail Page ---------- */
+.detail-card {
+  background: #fff;
+  border-radius: 14px;
+  padding: 18px;
+  margin-bottom: 16px;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+}
+.detail-card .dc-row {
+  display: flex;
+  padding: 8px 0;
+  border-bottom: 1px solid #f5f5f5;
+  font-size: 14px;
+}
+.detail-card .dc-row:last-child { border-bottom: none; }
+.detail-card .dc-label {
+  color: #999;
+  width: 80px;
+  flex-shrink: 0;
+}
+.detail-card .dc-value {
+  color: #333;
+  flex: 1;
+}
+
+/* ---------- Log List ---------- */
+.log-list { margin-top: 12px; }
+.log-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 0;
+  border-bottom: 1px solid #f5f5f5;
+  font-size: 13px;
+}
+.log-item:last-child { border-bottom: none; }
+.log-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  margin-top: 4px;
+}
+.log-dot.received { background: #10B981; }
+.log-dot.released { background: #E8734A; }
+.log-dot.rejected { background: #EF4444; }
+.log-dot.remarked { background: #6B7280; }
+.log-info { flex: 1; color: #666; }
+.log-time { color: #bbb; font-size: 11px; flex-shrink: 0; }
+
+/* ---------- Empty State ---------- */
+.station-empty {
+  text-align: center;
+  padding: 40px 20px;
+  color: #bbb;
+  font-size: 14px;
+}
+.station-empty svg {
+  margin-bottom: 12px;
+  opacity: 0.5;
+}
+
+/* ---------- Filter Tabs ---------- */
+.filter-tabs {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 16px;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+.filter-tab {
+  padding: 7px 16px;
+  border: none;
+  border-radius: 20px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  background: #F3F4F6;
+  color: #666;
+  white-space: nowrap;
+  transition: all 0.2s;
+}
+.filter-tab.active {
+  background: #E8734A;
+  color: #fff;
+}
+
+/* ---------- Register Form ---------- */
+.station-form {
+  background: #fff;
+  border-radius: 14px;
+  padding: 20px;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+}
+.station-form label {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 13px;
+  color: #666;
+  font-weight: 600;
+}
+.station-form input,
+.station-form textarea {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+  font-size: 14px;
+  margin-bottom: 14px;
+  outline: none;
+  font-family: inherit;
+}
+.station-form input:focus,
+.station-form textarea:focus {
+  border-color: #E8734A;
+}
+.station-form textarea {
+  resize: vertical;
+  min-height: 90px;
+}
+.station-form .btn-submit {
+  width: 100%;
+  padding: 12px;
+  background: #E8734A;
+  color: #fff;
+  border: none;
+  border-radius: 12px;
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+/* ---------- Select Page ---------- */
+.station-select-page {
+  max-width: 600px;
+  margin: 0 auto;
+  padding: 24px 16px;
+}
+.station-select-page h2 {
+  font-size: 20px;
+  font-weight: 700;
+  color: #333;
+  margin-bottom: 20px;
+}
+.station-select-card {
+  display: block;
+  background: #fff;
+  border-radius: 14px;
+  padding: 18px;
+  margin-bottom: 10px;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+  text-decoration: none;
+  color: inherit;
+  transition: transform 0.15s;
+}
+.station-select-card:active { transform: scale(0.98); }
+.station-select-card .ssc-name {
+  font-size: 16px;
+  font-weight: 700;
+  color: #333;
+}
+.station-select-card .ssc-addr {
+  font-size: 13px;
+  color: #999;
+  margin-top: 4px;
+}
+
+/* ---------- Page Bottom Spacer ---------- */
+.station-bottom-spacer {
+  height: 40px;
+}
+
+/* ---------- Toast (reuse or define) ---------- */
+.station-toast {
+  position: fixed;
+  bottom: 80px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(0,0,0,0.8);
+  color: #fff;
+  padding: 8px 16px;
+  border-radius: 20px;
+  font-size: 14px;
+  z-index: 9999;
+  display: none;
+}

@@ -1,0 +1,33 @@
+{% extends "layouts/base.html" %}
+{% block title %}用户管理 — 管理后台 — 404 Has Found{% endblock %}
+{% block extra_css %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/admin/admin.css') }}">
+{% endblock %}
+{% block fab %}{% endblock %}
+{% block tabbar %}{% endblock %}
+
+{% block content %}
+<div class="admin-page">
+  <div class="admin-header">
+    <button type="button" class="btn-back" onclick="location.href='/admin'">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="15 18 9 12 15 6"/></svg>
+      <span>返回</span>
+    </button>
+    <h1 class="admin-title">用户管理</h1>
+    <div style="width:40px"></div>
+  </div>
+
+  <div class="admin-search">
+    <input type="text" id="searchInput" placeholder="搜索用户名或手机号..." autocomplete="off">
+    <button onclick="searchUsers()">搜索</button>
+  </div>
+
+  <div id="usersContainer"><div class="admin-loading">加载中...</div></div>
+  <div id="pagination" class="admin-pagination"></div>
+  <div class="admin-bottom-spacer"></div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{{ url_for('static', filename='js/admin/users.js') }}"></script>
+{% endblock %}

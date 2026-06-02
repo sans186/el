@@ -431,7 +431,7 @@ function renderGoods(items) {
                 <div class="goods-card-title" title="${escHtml(item.title)}">${escHtml(item.title)}</div>
                 <div class="goods-card-price">¥${escHtml(String(item.price))}</div>
                 <div class="goods-card-meta">
-                    <span>${escHtml(item.seller_name || '匿名')} · ${timeStr}</span>
+                    <span><a href="/user/${escHtml(String(item.seller_uid || ''))}" style="color:#E8734A;text-decoration:none;">${escHtml(item.seller_name || '匿名')}</a> · ${timeStr}</span>
                     ${likesHtml}
                 </div>
             </div>`;
@@ -515,7 +515,7 @@ function renderDetailInfo(g) {
             <div class="detail-likes">❤️ ${g.likes_count || 0} 人想要</div>
             <div class="detail-desc">${escHtml(g.description || '暂无描述')}</div>
             <div class="detail-meta">
-                <div class="detail-meta-row"><span class="detail-meta-label">卖家</span><span class="detail-meta-value">${escHtml(g.seller_name || '匿名')}</span></div>
+                <div class="detail-meta-row"><span class="detail-meta-label">卖家</span><span class="detail-meta-value"><a href="/user/${escHtml(String(g.seller_uid || ''))}" style="color:#E8734A;text-decoration:none;">${escHtml(g.seller_name || '匿名')}</a></span></div>
                 <div class="detail-meta-row"><span class="detail-meta-label">校区</span><span class="detail-meta-value">${CAMPUS_MAP[g.campus] || '未知'}</span></div>
                 <div class="detail-meta-row"><span class="detail-meta-label">发布时间</span><span class="detail-meta-value">${g.create_time ? g.create_time.slice(0, 16) : '未知'}</span></div>
             </div>
