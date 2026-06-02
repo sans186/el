@@ -1,7 +1,9 @@
 """二手商品智能推荐引擎 —— 基于 embedding 向量余弦相似度 + 多维加权排序"""
 
 import math
+import time
 from datetime import datetime
+from functools import lru_cache
 
 
 RECOMMEND_CONFIG = {
@@ -50,7 +52,7 @@ class RecommendEngine:
         vectors = []
         for gid in wanted_ids:
             emb = self.db.get_goods_embedding(gid)
-            if emb and len(emb) == 128:
+            if emb:                     # 只要向量有效即可，不再限制长度
                 vectors.append(emb)
         if not vectors:
             return None
@@ -62,6 +64,17 @@ class RecommendEngine:
         for i in range(dim):
             avg[i] /= len(vectors)
         return avg
+
+    # ---------- 缓存全量向量（每分钟刷新） ----------
+
+    @lru_cache(maxsize=1)
+    def _get_all_on_sale_embeddings_cached(self, uid: int, cache_buster: int):
+        """缓存 60 秒的全局商品向量列表，cache_buster 用于强制刷新"""
+        return self.db.get_all_on_sale_embeddings(exclude_uid=uid)
+
+    def _get_all_on_sale(self, uid):
+        """获取当前分钟对应的缓存数据"""
+        return self._get_all_on_sale_embeddings_cached(uid, int(time.time() // 60))
 
     # ---------- 首页推荐 ----------
 
@@ -75,13 +88,13 @@ class RecommendEngine:
         if user_vec is None:
             return self._cold_start_recommend(uid, top_n)
 
-        all_goods = self.db.get_all_on_sale_embeddings(exclude_uid=uid)
+        all_goods = self._get_all_on_sale(uid)
         _normalize_campus(all_goods)
 
         scored = []
         for g in all_goods:
             emb = g.get('embedding')
-            if not emb or len(emb) != 128:
+            if not emb:                 # 不再检查长度，只要求非空
                 continue
             sim = self.cosine_similarity(user_vec, emb)
             if sim >= min_similarity:
@@ -98,7 +111,6 @@ class RecommendEngine:
 
     def recommend_for_market(self, uid, page=1, per_page=None, campus=None,
                              campus_weight=None, want_weight=None, time_decay=None):
-        # TODO: 商品量超过500后，get_all_on_sale_embeddings 需添加缓存机制（如 lru_cache 或定时刷新）
         """市场页推荐：综合相似度+同校区+想要数+时间新鲜度，加权排序分页"""
         per_page = per_page or RECOMMEND_CONFIG['market_page_size']
         campus_weight = campus_weight if campus_weight is not None else self.CAMPUS_WEIGHT
@@ -106,7 +118,7 @@ class RecommendEngine:
         time_decay = time_decay if time_decay is not None else self.TIME_DECAY
 
         user_vec = self.user_interest_vector(uid)
-        all_goods = self.db.get_all_on_sale_embeddings(exclude_uid=uid)
+        all_goods = self._get_all_on_sale(uid)
         _normalize_campus(all_goods)
 
         already_filtered = False
@@ -126,7 +138,7 @@ class RecommendEngine:
         scored = []
         for g in all_goods:
             emb = g.get('embedding')
-            sim = self.cosine_similarity(user_vec, emb) if (emb and len(emb) == 128) else 0.0
+            sim = self.cosine_similarity(user_vec, emb) if emb else 0.0
 
             # 同校区加分
             campus_bonus = 1.0 if (user_campus is not None and g.get('campus') == user_campus) else 0.0
@@ -166,25 +178,31 @@ class RecommendEngine:
 
     def _cold_start_recommend(self, uid, top_n):
         """新用户冷启动：按发布时间倒序 + 同校区优先"""
-        all_goods = self.db.get_all_on_sale_embeddings(exclude_uid=uid)
+        all_goods = self._get_all_on_sale(uid)   # 使用缓存
         _normalize_campus(all_goods)
         strategy = RECOMMEND_CONFIG.get('cold_start', 'recency')
+        user_campus = self._get_user_campus(uid)
 
         if strategy == 'popular':
             all_goods.sort(key=lambda g: g.get('likes_count', 0), reverse=True)
+            return all_goods[:top_n]
         elif strategy == 'random':
             import random
             random.shuffle(all_goods)
-        else:
-            # recency: 同校区优先，同校区内按时间降序
-            user_campus = self._get_user_campus(uid)
-            same_campus = [g for g in all_goods if g.get('campus') == user_campus]
-            diff_campus = [g for g in all_goods if g.get('campus') != user_campus]
-            same_campus.sort(key=lambda g: str(g.get('create_time', '')), reverse=True)
-            diff_campus.sort(key=lambda g: str(g.get('create_time', '')), reverse=True)
-            all_goods = same_campus + diff_campus
+            return all_goods[:top_n]
 
-        return all_goods[:top_n]
+        # recency 策略
+        if user_campus is None:
+            # 无校区信息，直接按时间降序
+            all_goods.sort(key=lambda g: str(g.get('create_time', '')), reverse=True)
+            return all_goods[:top_n]
+
+        # 同校区优先
+        same_campus = [g for g in all_goods if g.get('campus') == user_campus]
+        diff_campus = [g for g in all_goods if g.get('campus') != user_campus]
+        same_campus.sort(key=lambda g: str(g.get('create_time', '')), reverse=True)
+        diff_campus.sort(key=lambda g: str(g.get('create_time', '')), reverse=True)
+        return (same_campus + diff_campus)[:top_n]
 
     def _cold_start_market(self, all_goods, uid, page, per_page, already_filtered=False):
         """新用户市场列表冷启动。
@@ -196,11 +214,14 @@ class RecommendEngine:
             all_goods.sort(key=lambda g: str(g.get('create_time', '')), reverse=True)
         else:
             user_campus = self._get_user_campus(uid)
-            same_campus = [g for g in all_goods if g.get('campus') == user_campus]
-            diff_campus = [g for g in all_goods if g.get('campus') != user_campus]
-            same_campus.sort(key=lambda g: str(g.get('create_time', '')), reverse=True)
-            diff_campus.sort(key=lambda g: str(g.get('create_time', '')), reverse=True)
-            all_goods = same_campus + diff_campus
+            if user_campus is None:
+                all_goods.sort(key=lambda g: str(g.get('create_time', '')), reverse=True)
+            else:
+                same_campus = [g for g in all_goods if g.get('campus') == user_campus]
+                diff_campus = [g for g in all_goods if g.get('campus') != user_campus]
+                same_campus.sort(key=lambda g: str(g.get('create_time', '')), reverse=True)
+                diff_campus.sort(key=lambda g: str(g.get('create_time', '')), reverse=True)
+                all_goods = same_campus + diff_campus
 
         offset = (page - 1) * per_page
         return all_goods[offset:offset + per_page]

@@ -300,4 +300,4 @@ if __name__ == "__main__":
 # 切换至远程 API 网关模式：
 #   注释掉下面这行即可切回 pymysql 直连模式
 # ============================================================
-from .remote_mysql import MySQL  # noqa: F811, E402 — 覆盖本地 MySQL 类，使所有业务子类透明切换
+# 注释于6/2日修改   from .remote_mysql import MySQL  # noqa: F811, E402 — 覆盖本地 MySQL 类，使所有业务子类透明切换

@@ -59,11 +59,11 @@ def login():
                 flash("登录成功", "success")
                 return redirect(url_for("index"))
             except Exception as e:
-                flash(f"登录失败: {e}", "error")   # 修正类别错误
+                flash(f"登录失败: {e}", "error")
                 print(e)
         else:
             flash("密码错误", "error")
-            return render_template("auth/login.html")   # 修正：原为 url_for
+            return render_template("auth/login.html")
     return render_template("auth/login.html")
 
 
@@ -122,7 +122,7 @@ def find_pwd():
             return render_template("auth/forgot_password.html")
         if Tools.verify_password(account.answer, answer):
             session["reset_phone"] = phone_number
-            return redirect(url_for("auth.change_pwd"))   # 函数名已同步修改
+            return redirect(url_for("auth.change_pwd"))
         else:
             flash("答案错误", "error")
             return render_template("auth/forgot_password.html")
@@ -130,7 +130,7 @@ def find_pwd():
 
 
 @auth_bp.route("/change_pwd", methods=["GET", "POST"])
-def change_pwd():   # 函数名与路由保持一致
+def change_pwd():
     reset_phone = session.get("reset_phone")
     if not reset_phone:
         flash("请先验证密保问题", "error")

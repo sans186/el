@@ -1,20 +1,13 @@
 import json
 import os
 import re
-import sys
-from pathlib import Path
 
-_ai_src = Path(__file__).resolve().parent.parent.parent / "AI" / "src"
-if str(_ai_src) not in sys.path:
-    sys.path.insert(0, str(_ai_src))
-
-# DeepSeek 单例
-_deepseek_instance = None
-_deepseek_initialized = False
+from src.tools.embedding import embedding_client
+from src.tools.llm_client import get_vision_client
 
 
 class AITool:
-    """AI 图片识别工具类 —— 封装 AI/src 的视觉模型调用"""
+    """AI 图片识别工具类 —— 封装视觉模型调用"""
 
     DEFAULT_PROMPT = (
         "请用中文简要描述这张照片中的物品，包括物品类别、颜色、品牌、材质、"
@@ -43,8 +36,6 @@ class AITool:
         "仍然严格按照之前的 JSON 格式输出，修正/补充/细化各字段。"
     )
 
-    # ---------- 二手商品专用提示词 ----------
-
     GOODS_STRUCTURED_PROMPT = (
         "请严格按以下 JSON 格式输出这张二手商品照片的分析结果，不要包含任何额外解释或标记：\n"
         "{\n"
@@ -70,21 +61,37 @@ class AITool:
         "仍然严格按照之前的 JSON 格式输出，修正/补充/细化各字段。"
     )
 
-    GOODS_EMBEDDING_PROMPT = (
-        "请将以下二手商品信息转换为一个128维的浮点数向量（embedding），"
-        "每个维度的值在 -1 到 1 之间。向量应能反映商品的类别、品牌、成色、颜色和关键词等语义特征，"
-        "使得相似商品的向量余弦相似度更高。\n\n"
-        "商品信息：\n"
-        "{goods_text}\n\n"
-        "请严格按 JSON 数组格式输出 128 个浮点数，不要包含任何额外解释或标记。"
-        "示例格式: [0.12, -0.34, 0.56, ...]"
-    )
-
     @staticmethod
     def _get_llm():
-        """延迟加载 LLM 实例，避免模块导入时连接 API"""
-        from LLM_CLASS import current_llm
-        return current_llm
+        """延迟加载视觉模型客户端"""
+        return get_vision_client()
+
+    # ---------- JSON 解析 ----------
+
+    @staticmethod
+    def _parse_json_response(text):
+        """从 AI 返回文本中提取 JSON 对象"""
+        if not text:
+            return None
+        try:
+            return json.loads(text)
+        except json.JSONDecodeError:
+            pass
+        match = re.search(r'```(?:json)?\s*\n?([\s\S]*?)```', text)
+        if match:
+            try:
+                return json.loads(match.group(1))
+            except json.JSONDecodeError:
+                pass
+        match = re.search(r'\{[\s\S]*\}', text)
+        if match:
+            try:
+                return json.loads(match.group(0))
+            except json.JSONDecodeError:
+                pass
+        return None
+
+    # ---------- 通用图片分析 ----------
 
     @staticmethod
     def analyze_image(image_path, llm=None):
@@ -122,31 +129,7 @@ class AITool:
             combined = combined[:500] + "..."
         return combined
 
-    @staticmethod
-    def _parse_json_response(text):
-        """从 AI 返回文本中提取 JSON 对象"""
-        if not text:
-            return None
-        # 尝试直接解析
-        try:
-            return json.loads(text)
-        except json.JSONDecodeError:
-            pass
-        # 尝试提取 ```json ... ``` 代码块
-        match = re.search(r'```(?:json)?\s*\n?([\s\S]*?)```', text)
-        if match:
-            try:
-                return json.loads(match.group(1))
-            except json.JSONDecodeError:
-                pass
-        # 尝试提取 { ... } 最外层
-        match = re.search(r'\{[\s\S]*\}', text)
-        if match:
-            try:
-                return json.loads(match.group(0))
-            except json.JSONDecodeError:
-                pass
-        return None
+    # ---------- 失物结构分析 ----------
 
     @staticmethod
     def analyze_image_structured(image_path, llm=None):
@@ -163,13 +146,7 @@ class AITool:
 
     @staticmethod
     def analyze_images_structured(image_paths, llm=None):
-        """逐张分析多张图片并迭代优化，返回最终的结构化 JSON 字典
-
-        流程：
-        1. 第一张图片 → 结构化分析
-        2. 后续图片 → 携带前一轮结果作为上下文，逐步修正/补充
-        3. 返回最后一轮的优化结果
-        """
+        """逐张分析多张图片并迭代优化，返回最终的结构化 JSON 字典"""
         if not image_paths:
             return None
         if llm is None:
@@ -180,7 +157,6 @@ class AITool:
             if i == 0:
                 result = AITool.analyze_image_structured(path, llm)
             else:
-                # 将前一轮结果传给下一轮作为优化上下文
                 prev_json = json.dumps(result, ensure_ascii=False, indent=2) if result else "无"
                 refinement_prompt = AITool.REFINEMENT_PROMPT.replace("{previous_result}", prev_json)
                 try:
@@ -195,7 +171,7 @@ class AITool:
                 print(f"AI 分析第 {i+1}/{len(image_paths)} 张: {result.get('category', '未知')}")
         return result
 
-    # ---------- 二手商品专用方法 ----------
+    # ---------- 二手商品分析 ----------
 
     @staticmethod
     def analyze_goods_image(image_path, llm=None):
@@ -237,58 +213,9 @@ class AITool:
                 print(f"商品 AI 分析第 {i+1}/{len(image_paths)} 张: {result.get('category', '未知')}")
         return result
 
+    # ---------- Embedding ----------
+
     @staticmethod
-    def generate_embedding(goods_text, llm=None):
-        """使用 DeepSeek 根据商品描述文本生成 128 维向量，失败返回 None"""
-        if llm is None:
-            llm = get_deepseek()
-            if llm is None:
-                print("[embedding] DeepSeek 不可用，跳过向量生成")
-                return None
-        try:
-            prompt = AITool.GOODS_EMBEDDING_PROMPT.replace("{goods_text}", goods_text)
-            response = llm.resp(
-                messages=[{"role": "user", "content": prompt}],
-                temperature=0.3,
-                max_tokens=2048,
-            )
-            content = response.choices[0].message.content.strip()
-            vec = json.loads(content)
-            if isinstance(vec, list) and len(vec) == 128 and all(isinstance(v, (int, float)) for v in vec):
-                return [float(v) for v in vec]
-            # 尝试从代码块提取
-            match = re.search(r'\[[\s\S]*?\]', content)
-            if match:
-                vec = json.loads(match.group(0))
-                if isinstance(vec, list) and len(vec) == 128:
-                    return [float(v) for v in vec]
-            print(f"[embedding] 向量格式异常: 长度={len(vec) if isinstance(vec, list) else 'N/A'}")
-            return None
-        except Exception as e:
-            print(f"[embedding] 生成失败: {e}")
-            return None
-
-
-def get_deepseek():
-    """获取 DeepSeek 客户端单例，用于文本生成和 embedding"""
-    global _deepseek_instance, _deepseek_initialized
-    if _deepseek_instance is not None:
-        return _deepseek_instance
-    api_key = os.environ.get("DEEPSEEK_API_KEY")
-    base_url = os.environ.get("DEEPSEEK_BASE_URL", "https://api.deepseek.com")
-    model = os.environ.get("DEEPSEEK_MODEL", "deepseek-v4-flash")
-    if not api_key:
-        if not _deepseek_initialized:
-            print("[deepseek] DEEPSEEK_API_KEY 未设置，embedding 功能不可用")
-            _deepseek_initialized = True
-        return None
-    try:
-        from LLM_CLASS import LLM
-        _deepseek_instance = LLM(model=model, api_key=api_key, url=base_url)
-        print(f"[deepseek] 已连接: {model}")
-        _deepseek_initialized = True
-        return _deepseek_instance
-    except Exception as e:
-        print(f"[deepseek] 初始化失败: {e}")
-        _deepseek_initialized = True
-        return None
+    def generate_embedding(goods_text):
+        """使用 DeepSeek Embedding API 生成文本向量，失败返回 None"""
+        return embedding_client.embed(goods_text)

@@ -46,7 +46,7 @@ class Account_SQL(MySQL):
                         (phone,)
                     )
                     row = cur.fetchone()
-                    uid = row['uid'] if row else 0
+                    uid = row['uid'] if hasattr(row, 'keys') else row[0] if row else 0
                 print(f"账户 {phone} 创建成功，uid={uid}")
             self._init_user(uid, conn)
             return uid
@@ -96,11 +96,21 @@ class Account_SQL(MySQL):
                 )
                 row = cur.fetchone()
                 if row:
+                    if hasattr(row, 'keys'):
+                        uid_val = int(row['uid'])
+                        pwd_val = row['password']
+                        phone_val = row['phone_number']
+                        ans_val = row['answer']
+                    else:
+                        uid_val = int(row[0])
+                        pwd_val = row[1]
+                        phone_val = row[2]
+                        ans_val = row[3]
                     return Account(
-                        uid=int(row['uid']),
-                        password=row['password'],
-                        phone_number=row['phone_number'],
-                        answer=row['answer']
+                        uid=uid_val,
+                        password=pwd_val,
+                        phone_number=phone_val,
+                        answer=ans_val
                     )
                 return None
 
