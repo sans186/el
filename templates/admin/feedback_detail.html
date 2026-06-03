@@ -1,0 +1,105 @@
+{% extends "layouts/base.html" %}
+{% block title %}反馈详情 — 管理后台 — 404 Has Found{% endblock %}
+{% block extra_css %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/admin/admin.css') }}">
+{% endblock %}
+{% block fab %}{% endblock %}
+{% block tabbar %}{% endblock %}
+
+{% block content %}
+<div class="admin-page">
+  <div class="admin-header">
+    <button type="button" class="btn-back" onclick="location.href='/admin/feedbacks'">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="15 18 9 12 15 6"/></svg>
+      <span>返回</span>
+    </button>
+    <h1 class="admin-title">反馈详情</h1>
+    <div style="width:40px"></div>
+  </div>
+
+  <div class="admin-detail-card">
+    <div class="dc-row"><span class="dc-label">标题</span><span class="dc-value" style="font-weight:600">{{ feedback.title }}</span></div>
+    <div class="dc-row"><span class="dc-label">类型</span><span class="dc-value">{{ feedback.type }}</span></div>
+    <div class="dc-row"><span class="dc-label">提交者</span><span class="dc-value"><a href="/user/{{ feedback.uid }}" style="color:#2563EB;text-decoration:none">{{ feedback.username }}</a></span></div>
+    <div class="dc-row"><span class="dc-label">状态</span><span class="dc-value"><span class="status-tag {{ feedback.status }}" id="fbStatus">{{ feedback.status }}</span></span></div>
+    <div class="dc-row"><span class="dc-label">时间</span><span class="dc-value">{{ feedback.created_at[:16] if feedback.created_at else '' }}</span></div>
+    <div class="dc-row"><span class="dc-label">内容</span><span class="dc-value" style="white-space:pre-wrap">{{ feedback.content }}</span></div>
+  </div>
+
+  <!-- Status Actions -->
+  <div class="admin-actions">
+    {% if feedback.status != 'processing' %}
+    <button class="btn-admin primary" onclick="updateStatus('processing')">标记为处理中</button>
+    {% endif %}
+    {% if feedback.status != 'resolved' %}
+    <button class="btn-admin success" onclick="updateStatus('resolved')">标记为已解决</button>
+    {% endif %}
+  </div>
+
+  <!-- Replies -->
+  <div class="admin-detail-card">
+    <h3 style="font-size:15px;font-weight:700;margin:0 0 10px">回复记录</h3>
+    {% if feedback.replies %}
+      {% for r in feedback.replies %}
+      <div class="reply-item {% if r.is_staff %}staff{% else %}user-reply{% endif %}">
+        <div class="reply-meta">
+          {{ r.username }}
+          {% if r.is_staff %}<span style="color:#2563EB;font-weight:600"> [管理员]</span>{% endif %}
+          · {{ r.created_at[:16] if r.created_at else '' }}
+        </div>
+        <div>{{ r.content }}</div>
+      </div>
+      {% endfor %}
+    {% else %}
+      <div class="admin-empty"><p>暂无回复</p></div>
+    {% endif %}
+
+    <!-- Reply Form -->
+    <div class="reply-box">
+      <textarea id="replyContent" placeholder="输入管理员回复..."></textarea>
+      <button class="btn-admin primary" onclick="submitReply()">发送回复</button>
+    </div>
+  </div>
+
+  <div class="admin-bottom-spacer"></div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  var FB_ID = {{ feedback.feedback_id }};
+
+  function showToast(msg) {
+    var t = document.getElementById('globalToast');
+    if (!t) { t = document.createElement('div'); t.id = 'globalToast'; t.style.cssText = 'position:fixed;bottom:80px;left:50%;transform:translateX(-50%);background:rgba(0,0,0,0.8);color:#fff;padding:8px 16px;border-radius:20px;font-size:14px;z-index:9999;'; document.body.appendChild(t); }
+    t.textContent = msg; t.style.display = 'block';
+    clearTimeout(t._tid); t._tid = setTimeout(function() { t.style.display = 'none'; }, 2000);
+  }
+
+  async function updateStatus(status) {
+    try {
+      var resp = await fetch('/admin/api/feedbacks/' + FB_ID + '/status', {
+        method: 'POST', headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({status: status})
+      });
+      var data = await resp.json();
+      showToast(data.message);
+      if (data.code === 0) location.reload();
+    } catch(e) { showToast('网络错误'); }
+  }
+
+  async function submitReply() {
+    var content = document.getElementById('replyContent').value.trim();
+    if (!content) { showToast('请输入回复内容'); return; }
+    try {
+      var resp = await fetch('/admin/api/feedbacks/' + FB_ID + '/reply', {
+        method: 'POST', headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({content: content})
+      });
+      var data = await resp.json();
+      showToast(data.message);
+      if (data.code === 0) location.reload();
+    } catch(e) { showToast('网络错误'); }
+  }
+</script>
+{% endblock %}

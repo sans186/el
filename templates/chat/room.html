@@ -156,7 +156,11 @@
         <button class="btn-back" onclick="history.back()">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="15 18 9 12 15 6"/></svg>
         </button>
+        {% if other_uid %}
+        <a href="/user/{{ other_uid }}" class="chat-title" style="text-decoration:none;color:#333;">{{ other_name }}</a>
+        {% else %}
         <span class="chat-title">{{ other_name }}</span>
+        {% endif %}
         <span class="chat-badge">聊天功能测试中</span>
     </div>
 

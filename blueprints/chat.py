@@ -47,6 +47,41 @@ def start_conversation(item_id):
 
 
 @required_login
+@chat_bp.route("/start-with-user", methods=["POST"])
+def start_conversation_with_user():
+    """直接与某用户发起对话（不通过具体物品）"""
+    uid = session.get("uid")
+    data = request.get_json() or {}
+    target_uid = data.get("target_uid")
+
+    if not target_uid:
+        return jsonify({"success": False, "message": "缺少目标用户"}), 400
+    try:
+        target_uid = int(target_uid)
+    except (TypeError, ValueError):
+        return jsonify({"success": False, "message": "无效的用户ID"}), 400
+
+    if target_uid == uid:
+        return jsonify({"success": False, "message": "不能与自己聊天"}), 400
+
+    # 验证目标用户存在
+    user_sql = None
+    try:
+        from SQL.User_SQL import User_SQL
+        user_sql = User_SQL()
+        if user_sql.find_user_public(target_uid) is None:
+            return jsonify({"success": False, "message": "用户不存在"}), 404
+    except Exception:
+        pass
+
+    try:
+        conv_id = chat_db.get_or_create_direct_conversation(uid, target_uid)
+        return jsonify({"success": True, "conv_id": conv_id})
+    except Exception as e:
+        return jsonify({"success": False, "message": f"创建会话失败: {e}"}), 500
+
+
+@required_login
 @chat_bp.route("/<int:conversation_id>")
 def room(conversation_id):
     """聊天页面"""
@@ -55,9 +90,11 @@ def room(conversation_id):
 
     # 确定对方用户名（从消息中找第一条例外的发送者）
     other_name = "对方"
+    other_uid = None
     for m in messages:
         if m['sender_uid'] != uid:
             other_name = m.get('username', '对方')
+            other_uid = m['sender_uid']
             break
 
     return render_template("chat/room.html",
@@ -65,6 +102,7 @@ def room(conversation_id):
                            messages=messages,
                            current_uid=uid,
                            other_name=other_name,
+                           other_uid=other_uid,
                            active_tab="lost",
                            default_route="lost")
 

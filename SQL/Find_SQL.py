@@ -18,29 +18,36 @@ class Find_SQL(MySQL):
     create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (finder_uid) REFERENCES user(uid) ON DELETE CASCADE
     """
-    def report_found_item(self, finder_uid, found_time, location, description, found_id=None):
+    def report_found_item(self, finder_uid, found_time, location, description, found_id=None,
+                          station_id=None, handover_action='keep_in_place'):
         """
         捡到失物上报，支持图片，同时增加 finder 的 found_reported_count。
         found_id 可选，传入时使用该值作为记录 ID（与文件系统目录 ID 保持一致）。
+        station_id 可选，物品送往的站点ID。
+        handover_action: 'keep_in_place'（留在原地）或 'take_to_station'（送去站点）。
         """
+        station_status = 'pending_review' if handover_action == 'take_to_station' and station_id else None
         with self.txn() as conn:
             with conn.cursor() as cur:
-                # 校验 finder_uid 在 user 表中存在，避免 FK 约束失败
                 cur.execute("SELECT uid FROM user WHERE uid = %s", (finder_uid,))
                 if not cur.fetchone():
                     raise ValueError(f"用户 {finder_uid} 不存在")
 
                 if found_id is not None:
                     cur.execute(
-                        "INSERT INTO found_item (found_id, finder_uid, found_time, found_location, description) "
-                        "VALUES (%s, %s, %s, %s, %s)",
-                        (found_id, finder_uid, found_time, location, description)
+                        "INSERT INTO found_item (found_id, finder_uid, found_time, found_location, "
+                        "description, station_id, handover_action, station_status) "
+                        "VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
+                        (found_id, finder_uid, found_time, location, description,
+                         station_id, handover_action, station_status)
                     )
                 else:
                     cur.execute(
-                        "INSERT INTO found_item (finder_uid, found_time, found_location, description) "
-                        "VALUES (%s, %s, %s, %s)",
-                        (finder_uid, found_time, location, description)
+                        "INSERT INTO found_item (finder_uid, found_time, found_location, "
+                        "description, station_id, handover_action, station_status) "
+                        "VALUES (%s, %s, %s, %s, %s, %s, %s)",
+                        (finder_uid, found_time, location, description,
+                         station_id, handover_action, station_status)
                     )
                     found_id = cur.lastrowid
 
@@ -122,12 +129,18 @@ class Find_SQL(MySQL):
                 return cur.fetchall()
 
     # -------------------- 过期处理 --------------------
-    def expire_found_items(self, days=7):
+    def expire_found_items(self, days=None):
         """将超时 pending 的 found_item 及关联 claim_request 标记为 expired。
 
         先 SELECT ... FOR UPDATE 锁定待处理行，防止与 confirm_claim_request 并发导致
         found_item.status='expired' 但 claim_request 刚被 confirm 为 'confirmed' 的不一致。
         """
+        if days is None:
+            try:
+                from src.tools.config_loader import ConfigLoader
+                days = ConfigLoader.get_int('found_item_expire_days', 7)
+            except Exception:
+                days = 7
         with self.txn() as conn:
             with conn.cursor() as cur:
                 expiry_date = datetime.now() - timedelta(days=days)

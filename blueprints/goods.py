@@ -14,7 +14,15 @@ from src.tools.recommend import RecommendEngine, RECOMMEND_CONFIG
 # ============================================================
 # 常量定义
 # ============================================================
-MAX_GOODS_IMAGES = 3  # 商品图片最大上传数量
+
+def _get_max_goods_images():
+    try:
+        from src.tools.config_loader import ConfigLoader
+        return ConfigLoader.get_int('upload_max_goods_images', 3)
+    except Exception:
+        return 3
+
+MAX_GOODS_IMAGES = _get_max_goods_images()
 
 goods_bp = Blueprint("goods", __name__)
 goods_db = Goods()

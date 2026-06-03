@@ -1,0 +1,55 @@
+{% extends "layouts/base.html" %}
+{% block title %}站点管理 — 管理后台 — 404 Has Found{% endblock %}
+{% block extra_css %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/admin/admin.css') }}">
+{% endblock %}
+{% block fab %}{% endblock %}
+{% block tabbar %}{% endblock %}
+
+{% block content %}
+<div class="admin-page">
+  <div class="admin-header">
+    <button type="button" class="btn-back" onclick="location.href='/admin'">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="15 18 9 12 15 6"/></svg>
+      <span>返回</span>
+    </button>
+    <h1 class="admin-title">站点管理</h1>
+    <div style="width:40px"></div>
+  </div>
+
+  <div id="stationsContainer">
+    {% for s in stations %}
+    <div class="station-admin-card" id="stationCard{{ s.id }}">
+      <div class="sa-active">
+        <label class="toggle-switch">
+          <input type="checkbox" {% if s.is_active %}checked{% endif %} onchange="toggleStation({{ s.id }}, this.checked)">
+          <span class="toggle-slider"></span>
+        </label>
+      </div>
+      <div class="sa-name">{{ s.name }}</div>
+      <div class="sa-addr">📍 {{ s.address }}</div>
+      <div class="sa-managers">
+        <span style="font-size:12px;color:#999">管理者:</span>
+        {% for m in s.managers %}
+        <span class="role-tag station_manager">{{ m.username }}<span class="remove-role" onclick="removeManager({{ s.id }}, {{ m.uid }})">×</span></span>
+        {% endfor %}
+        {% if not s.managers %}
+        <span style="font-size:12px;color:#bbb">无</span>
+        {% endif %}
+        <button class="btn-admin sm" style="margin-left:auto" onclick="showAddManager({{ s.id }})">+ 添加</button>
+      </div>
+      <div id="addManagerForm{{ s.id }}" style="display:none;margin-top:8px;display:flex;gap:6px">
+        <input type="number" id="managerUid{{ s.id }}" placeholder="输入用户UID" style="flex:1;padding:6px 10px;border:1px solid #e5e7eb;border-radius:8px;font-size:13px">
+        <button class="btn-admin primary sm" onclick="addManager({{ s.id }})">确认</button>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+
+  <div class="admin-bottom-spacer"></div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{{ url_for('static', filename='js/admin/stations.js') }}"></script>
+{% endblock %}

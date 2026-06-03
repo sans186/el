@@ -33,7 +33,18 @@
       "Bash(pkill -f \"python.*app.py\")",
       "Bash(C:/Program Files/MySQL/MySQL Server 8.4/bin/mysql.exe *)",
       "Read(//mnt/c/Users/29488/PycharmProjects/jfoot/**)",
-      "Bash(mkdir -p home lost find match goods gaode)"
+      "Bash(mkdir -p home lost find match goods gaode)",
+      "Bash(where python *)",
+      "Bash(where py *)",
+      "Bash(cmd //c \"where python\")",
+      "Bash(/c/Users/xumen/AppData/Local/Programs/Python/Python*/python.exe --version)",
+      "Read(//c/Users/xumen/AppData/Local/Programs/**)",
+      "Read(//c/Program Files/**)",
+      "Read(//c/Users/xumen/AppData/Local/Microsoft/WindowsApps/**)",
+      "Read(//c/Users/xumen/**)",
+      "Bash(/c/Users/xumen/AppData/Local/Microsoft/WindowsApps/python3.exe *)",
+      "Bash(powershell.exe *)",
+      "Bash(cmd *)"
     ]
   }
 }

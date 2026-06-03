@@ -62,6 +62,8 @@ def register_blueprint(app):
     from blueprints.feedback import feedback_bp
     from blueprints.chat import chat_bp
     from blueprints.match import match_bp
+    from blueprints.station import station_bp
+    from blueprints.admin import admin_bp
 
     app.register_blueprint(auth_bp, url_prefix='/auth')
     app.register_blueprint(user_bp, url_prefix='/user')
@@ -73,6 +75,8 @@ def register_blueprint(app):
     app.register_blueprint(feedback_bp, url_prefix='/feedback')
     app.register_blueprint(chat_bp, url_prefix='/chat')
     app.register_blueprint(match_bp, url_prefix='/match')
+    app.register_blueprint(station_bp, url_prefix='/station')
+    app.register_blueprint(admin_bp, url_prefix='/admin')
 
 
 # ⭐ 关键修改：在模块加载时就注册蓝图（移到外面）

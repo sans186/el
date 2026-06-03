@@ -8,32 +8,48 @@ from datetime import datetime
 from functools import lru_cache
 
 
-RECOMMEND_CONFIG = {
-    # 首页推荐
-    'home_top_n': 4,
-    'home_min_similarity': 0.7,
-    # 市场推荐权重
-    'market_page_size': 20,
-    'campus_weight': 0.4,
-    'want_weight': 0.15,
-    'time_decay': 0.08,
-    # 冷启动策略: 'recency' | 'random' | 'popular'
-    'cold_start': 'recency',
-    # 协同过滤开关
-    'use_collaborative': True,
-    'collaborative_weight': 0.3,
-    # 内容相似度权重
-    'content_weight': 0.7,
-    # 混合推荐比例（用于市场页）
-    'hybrid_personal_ratio': 0.7,   # 70% 个性化
-    'hybrid_hot_ratio': 0.3,        # 30% 热门
-}
+def _load_recommend_config():
+    """从系统配置加载推荐参数，DB不可用时回退到默认值"""
+    try:
+        from src.tools.config_loader import ConfigLoader
+        return {
+            'home_top_n': ConfigLoader.get_int('recommend_home_top_n', 4),
+            'home_min_similarity': ConfigLoader.get_float('recommend_home_min_similarity', 0.7),
+            'market_page_size': 20,
+            'campus_weight': ConfigLoader.get_float('recommend_campus_weight', 0.4),
+            'want_weight': ConfigLoader.get_float('recommend_want_weight', 0.15),
+            'time_decay': ConfigLoader.get_float('recommend_time_decay', 0.08),
+            'cold_start': ConfigLoader.get_str('recommend_cold_start', 'recency'),
+            'use_collaborative': True,
+            'collaborative_weight': 0.3,
+            'content_weight': 0.7,
+            'hybrid_personal_ratio': ConfigLoader.get_float('recommend_hybrid_personal_ratio', 0.7),
+            'hybrid_hot_ratio': ConfigLoader.get_float('recommend_hybrid_hot_ratio', 0.3),
+        }
+    except Exception:
+        return {
+            'home_top_n': 4, 'home_min_similarity': 0.7, 'market_page_size': 20,
+            'campus_weight': 0.4, 'want_weight': 0.15, 'time_decay': 0.08,
+            'cold_start': 'recency', 'use_collaborative': True,
+            'collaborative_weight': 0.3, 'content_weight': 0.7,
+            'hybrid_personal_ratio': 0.7, 'hybrid_hot_ratio': 0.3,
+        }
+
+
+RECOMMEND_CONFIG = _load_recommend_config()
+
 
 
 class RecommendEngine:
-    CAMPUS_WEIGHT = RECOMMEND_CONFIG['campus_weight']
-    WANT_WEIGHT = RECOMMEND_CONFIG['want_weight']
-    TIME_DECAY = RECOMMEND_CONFIG['time_decay']
+    _cfg = RECOMMEND_CONFIG
+    CAMPUS_WEIGHT = _cfg['campus_weight']
+    WANT_WEIGHT = _cfg['want_weight']
+    TIME_DECAY = _cfg['time_decay']
+    USE_COLLABORATIVE = _cfg['use_collaborative']
+    COLLABORATIVE_WEIGHT = _cfg['collaborative_weight']
+    CONTENT_WEIGHT = _cfg['content_weight']
+    HYBRID_PERSONAL_RATIO = _cfg['hybrid_personal_ratio']
+    HYBRID_HOT_RATIO = _cfg['hybrid_hot_ratio']
 
     def __init__(self, goods_db):
         self.db = goods_db

@@ -1,0 +1,75 @@
+{% extends "layouts/base.html" %}
+{% block title %}参数配置 — 管理后台 — 404 Has Found{% endblock %}
+{% block extra_css %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/admin/admin.css') }}">
+{% endblock %}
+{% block fab %}{% endblock %}
+{% block tabbar %}{% endblock %}
+
+{% block content %}
+<div class="admin-page">
+  <div class="admin-header">
+    <button type="button" class="btn-back" onclick="location.href='/admin'">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="15 18 9 12 15 6"/></svg>
+      <span>返回</span>
+    </button>
+    <h1 class="admin-title">参数配置</h1>
+    <div style="width:40px"></div>
+  </div>
+
+  <!-- Category Tabs -->
+  <div class="admin-filter-tabs" id="configTabs" style="margin-bottom:20px">
+    {% for cat, items in configs.items() %}
+    <button class="admin-filter-tab {% if loop.first %}active{% endif %}" data-cat="{{ cat }}">{{ cat_labels.get(cat, cat) }}</button>
+    {% endfor %}
+  </div>
+
+  <!-- Config Sections -->
+  {% set cat_labels = {'credit': '信用积分', 'recommend': '推荐算法', 'match': '匹配引擎', 'upload': '上传限制', 'general': '通用设置'} %}
+  {% for cat, items in configs.items() %}
+  <div class="config-category" id="catSection{{ cat }}" {% if not loop.first %}style="display:none"{% endif %}>
+    <h3>{{ cat_labels.get(cat, cat) }}</h3>
+    {% for c in items %}
+    <div class="config-item">
+      <div class="config-info">
+        <div class="config-key">{{ c.config_key }}</div>
+        <div class="config-desc">{{ c.description }}</div>
+      </div>
+      <div class="config-control">
+        {% set ctype = c.config_type %}
+        {% if ctype == 'bool' %}
+        <label class="toggle-switch">
+          <input type="checkbox" data-key="{{ c.config_key }}" {% if c.config_value in ('true', 'True', '1') %}checked{% endif %}>
+          <span class="toggle-slider"></span>
+        </label>
+        {% elif ctype == 'int' %}
+        <input type="number" data-key="{{ c.config_key }}" value="{{ c.config_value }}" class="wide" step="1">
+        {% elif ctype == 'float' %}
+        <input type="number" data-key="{{ c.config_key }}" value="{{ c.config_value }}" class="wide" step="0.01">
+        {% elif c.config_key == 'recommend_cold_start' %}
+        <select data-key="{{ c.config_key }}">
+          <option value="recency" {% if c.config_value == 'recency' %}selected{% endif %}>recency</option>
+          <option value="random" {% if c.config_value == 'random' %}selected{% endif %}>random</option>
+          <option value="popular" {% if c.config_value == 'popular' %}selected{% endif %}>popular</option>
+        </select>
+        {% else %}
+        <input type="text" data-key="{{ c.config_key }}" value="{{ c.config_value }}">
+        {% endif %}
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  {% endfor %}
+
+  <!-- Save Bar -->
+  <div class="save-bar">
+    <button class="btn-save" onclick="saveAllConfigs()">保存全部修改</button>
+  </div>
+
+  <div class="admin-bottom-spacer"></div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{{ url_for('static', filename='js/admin/config.js') }}"></script>
+{% endblock %}

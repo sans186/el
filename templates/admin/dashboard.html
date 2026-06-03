@@ -1,0 +1,77 @@
+{% extends "layouts/base.html" %}
+{% block title %}管理后台 — 404 Has Found{% endblock %}
+{% block extra_css %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/admin/admin.css') }}">
+{% endblock %}
+{% block fab %}{% endblock %}
+{% block tabbar %}{% endblock %}
+
+{% block content %}
+<div class="admin-page">
+  <div class="admin-header">
+    <button type="button" class="btn-back" onclick="location.href='{{ url_for('index') }}'">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="15 18 9 12 15 6"/></svg>
+      <span>返回</span>
+    </button>
+    <h1 class="admin-title">管理后台</h1>
+    <div style="width:40px"></div>
+  </div>
+
+  <!-- Stats -->
+  <div class="admin-stats">
+    <div class="admin-stat-card"><div class="stat-num" id="statUsers">{{ stats.total_users }}</div><div class="stat-label">用户</div></div>
+    <div class="admin-stat-card"><div class="stat-num" id="statGoods">{{ stats.total_goods }}</div><div class="stat-label">在售商品</div></div>
+    <div class="admin-stat-card"><div class="stat-num" id="statFound">{{ stats.total_found }}</div><div class="stat-label">拾物记录</div></div>
+    <div class="admin-stat-card"><div class="stat-num" id="statLost">{{ stats.total_lost }}</div><div class="stat-label">失物寻找</div></div>
+    <div class="admin-stat-card"><div class="stat-num" id="statHandovers">{{ stats.total_handovers }}</div><div class="stat-label">成功交接</div></div>
+    <div class="admin-stat-card" style="position:relative">
+      <div class="stat-num" id="statFeedbacks" style="color:{{ stats.pending_feedbacks and stats.pending_feedbacks > 0 and '#DC2626' or '#2563EB' }}">{{ stats.pending_feedbacks }}</div>
+      <div class="stat-label">待处理反馈</div>
+    </div>
+  </div>
+
+  <!-- Quick Links -->
+  <div class="admin-links">
+    <a href="/admin/users" class="admin-link-card">
+      <div class="admin-link-icon" style="background:#DBEAFE"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#2563EB" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg></div>
+      <div><div class="admin-link-label">用户管理</div><div class="admin-link-desc">角色分配、用户查询</div></div>
+    </a>
+    <a href="/admin/stations" class="admin-link-card">
+      <div class="admin-link-icon" style="background:#D1FAE5"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#059669" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/></svg></div>
+      <div><div class="admin-link-label">站点管理</div><div class="admin-link-desc">站点与管理者配置</div></div>
+    </a>
+    <a href="/admin/feedbacks" class="admin-link-card">
+      <div class="admin-link-icon" style="background:#FEF3C7"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#D97706" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></div>
+      <div><div class="admin-link-label">反馈管理</div><div class="admin-link-desc">处理用户反馈</div></div>
+    </a>
+    <a href="/admin/config" class="admin-link-card">
+      <div class="admin-link-icon" style="background:#F3E8FF"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#7C3AED" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></div>
+      <div><div class="admin-link-label">参数配置</div><div class="admin-link-desc">系统参数调整</div></div>
+    </a>
+  </div>
+
+  <!-- Pending Feedbacks -->
+  <div class="admin-section">
+    <h3>待处理反馈</h3>
+    {% if pending_feedbacks %}
+      {% for fb in pending_feedbacks %}
+      <a href="/admin/feedbacks/{{ fb.feedback_id }}" class="fb-admin-card">
+        <div class="fb-header">
+          <span class="fb-title">{{ fb.title }}</span>
+          <span class="status-tag pending">待处理</span>
+        </div>
+        <div class="fb-meta">{{ fb.username }} · {{ fb.created_at[:10] if fb.created_at else '' }} · {{ fb.type }}</div>
+      </a>
+      {% endfor %}
+    {% else %}
+      <div class="admin-empty"><p>暂无待处理反馈</p></div>
+    {% endif %}
+  </div>
+
+  <div class="admin-bottom-spacer"></div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{{ url_for('static', filename='js/admin/dashboard.js') }}"></script>
+{% endblock %}

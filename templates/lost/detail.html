@@ -145,7 +145,7 @@
             <div class="detail-meta">
                 <span>📍 {{ item.get('last_seen_location', item.get('location', '未知')) }}</span>
                 <span>🕐 {{ item.get('lost_time', item.get('last_seen_time', item.get('create_time', ''))) }}</span>
-                <span>👤 {{ item.get('username', '匿名') }}</span>
+                <span>👤 <a href="/user/{{ item['owner_uid'] }}" style="color:#E8734A;text-decoration:none;">{{ item.get('username', '匿名') }}</a></span>
             </div>
             <div class="detail-desc">{{ item.get('description', '暂无描述') }}</div>
             <div class="detail-status status-{{ item.get('status', 'searching') }}">

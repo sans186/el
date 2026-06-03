@@ -1,0 +1,549 @@
+/* ========================================
+   Admin Panel Styles — 管理后台样式
+   蓝色主题区分于普通用户橙色
+   ======================================== */
+
+.admin-page {
+  max-width: 800px;
+  margin: 0 auto;
+  padding: 0 16px;
+  color: #333;
+}
+
+.admin-header {
+  display: flex;
+  align-items: center;
+  padding: 12px 0;
+  gap: 10px;
+}
+.admin-header .btn-back {
+  background: none;
+  border: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: #333;
+  cursor: pointer;
+  font-size: 14px;
+  padding: 4px 0;
+  flex-shrink: 0;
+}
+.admin-header .admin-title {
+  flex: 1;
+  font-size: 17px;
+  font-weight: 700;
+  margin: 0;
+}
+
+/* ---------- Stats Grid ---------- */
+.admin-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-bottom: 20px;
+}
+.admin-stat-card {
+  background: #fff;
+  border-radius: 14px;
+  padding: 16px 10px;
+  text-align: center;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+}
+.admin-stat-card .stat-num {
+  font-size: 24px;
+  font-weight: 700;
+  color: #2563EB;
+  line-height: 1.2;
+}
+.admin-stat-card .stat-label {
+  font-size: 11px;
+  color: #999;
+  margin-top: 2px;
+}
+
+/* ---------- Quick Links ---------- */
+.admin-links {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+  margin-bottom: 20px;
+}
+.admin-link-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: #fff;
+  border-radius: 14px;
+  padding: 16px;
+  text-decoration: none;
+  color: inherit;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+  transition: transform 0.15s;
+}
+.admin-link-card:active { transform: scale(0.97); }
+.admin-link-icon {
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.admin-link-label {
+  font-size: 14px;
+  font-weight: 600;
+  color: #333;
+}
+.admin-link-desc {
+  font-size: 11px;
+  color: #999;
+}
+
+/* ---------- Section ---------- */
+.admin-section {
+  margin-bottom: 20px;
+}
+.admin-section h3 {
+  font-size: 15px;
+  font-weight: 700;
+  color: #333;
+  margin: 0 0 10px;
+}
+
+/* ---------- Tables ---------- */
+.admin-table {
+  width: 100%;
+  background: #fff;
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+}
+.admin-table-row {
+  display: flex;
+  align-items: center;
+  padding: 12px 14px;
+  border-bottom: 1px solid #f5f5f5;
+  font-size: 14px;
+  text-decoration: none;
+  color: inherit;
+  transition: background 0.15s;
+}
+.admin-table-row:last-child { border-bottom: none; }
+.admin-table-row:hover { background: #f9fafb; }
+.admin-table-row.header {
+  font-weight: 700;
+  font-size: 12px;
+  color: #999;
+  text-transform: uppercase;
+  background: #fafafa;
+}
+.admin-table-row .col { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.admin-table-row .col-sm { width: 80px; flex-shrink: 0; text-align: center; }
+.admin-table-row .col-md { width: 120px; flex-shrink: 0; }
+
+/* ---------- Role Tags ---------- */
+.role-tag {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 10px;
+  font-size: 11px;
+  font-weight: 600;
+  margin: 0 2px;
+}
+.role-tag.user { background: #F3F4F6; color: #6B7280; }
+.role-tag.station_manager { background: #D1FAE5; color: #059669; }
+.role-tag.admin { background: #DBEAFE; color: #2563EB; }
+
+/* ---------- Status Tags ---------- */
+.status-tag {
+  display: inline-block;
+  padding: 3px 10px;
+  border-radius: 10px;
+  font-size: 11px;
+  font-weight: 600;
+}
+.status-tag.pending { background: #FEF3C7; color: #D97706; }
+.status-tag.processing { background: #DBEAFE; color: #2563EB; }
+.status-tag.resolved { background: #D1FAE5; color: #059669; }
+
+/* ---------- Buttons ---------- */
+.btn-admin {
+  padding: 8px 18px;
+  border: none;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 0.15s, background 0.2s;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.btn-admin:active { transform: scale(0.95); }
+.btn-admin.primary { background: #2563EB; color: #fff; }
+.btn-admin.danger { background: #FEE2E2; color: #DC2626; }
+.btn-admin.success { background: #10B981; color: #fff; }
+.btn-admin.sm { padding: 5px 12px; font-size: 12px; border-radius: 8px; }
+
+/* ---------- Search Bar ---------- */
+.admin-search {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.admin-search input {
+  flex: 1;
+  padding: 10px 14px;
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+  font-size: 14px;
+  outline: none;
+}
+.admin-search input:focus { border-color: #2563EB; }
+.admin-search button {
+  padding: 10px 20px;
+  background: #2563EB;
+  color: #fff;
+  border: none;
+  border-radius: 12px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* ---------- Filter Tabs ---------- */
+.admin-filter-tabs {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 14px;
+  overflow-x: auto;
+}
+.admin-filter-tab {
+  padding: 6px 14px;
+  border: none;
+  border-radius: 16px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  background: #F3F4F6;
+  color: #666;
+  white-space: nowrap;
+  transition: all 0.2s;
+}
+.admin-filter-tab.active { background: #2563EB; color: #fff; }
+
+/* ---------- Feedback Card ---------- */
+.fb-admin-card {
+  display: block;
+  background: #fff;
+  border-radius: 12px;
+  padding: 14px;
+  margin-bottom: 8px;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+  text-decoration: none;
+  color: inherit;
+  transition: transform 0.15s;
+}
+.fb-admin-card:active { transform: scale(0.98); }
+.fb-admin-card .fb-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 6px;
+}
+.fb-admin-card .fb-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: #333;
+  flex: 1;
+}
+.fb-admin-card .fb-meta {
+  font-size: 12px;
+  color: #999;
+}
+
+/* ---------- Detail Card ---------- */
+.admin-detail-card {
+  background: #fff;
+  border-radius: 14px;
+  padding: 18px;
+  margin-bottom: 16px;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+}
+.admin-detail-card .dc-row {
+  display: flex;
+  padding: 8px 0;
+  border-bottom: 1px solid #f5f5f5;
+  font-size: 14px;
+}
+.admin-detail-card .dc-row:last-child { border-bottom: none; }
+.admin-detail-card .dc-label {
+  color: #999;
+  width: 90px;
+  flex-shrink: 0;
+}
+.admin-detail-card .dc-value {
+  color: #333;
+  flex: 1;
+}
+
+/* ---------- Action Row ---------- */
+.admin-actions {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 16px;
+  flex-wrap: wrap;
+}
+
+/* ---------- Reply Box ---------- */
+.reply-box {
+  margin-top: 16px;
+}
+.reply-box textarea {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+  font-size: 14px;
+  min-height: 70px;
+  resize: vertical;
+  font-family: inherit;
+  outline: none;
+}
+.reply-box textarea:focus { border-color: #2563EB; }
+.reply-box button {
+  margin-top: 8px;
+}
+
+.reply-item {
+  padding: 10px 14px;
+  border-radius: 10px;
+  margin-bottom: 8px;
+  font-size: 13px;
+}
+.reply-item.staff {
+  background: #EFF6FF;
+  border-left: 3px solid #2563EB;
+}
+.reply-item.user-reply {
+  background: #F9FAFB;
+  border-left: 3px solid #D1D5DB;
+}
+.reply-meta {
+  font-size: 11px;
+  color: #999;
+  margin-bottom: 4px;
+}
+
+/* ---------- Config Page ---------- */
+.config-category {
+  margin-bottom: 24px;
+}
+.config-category h3 {
+  font-size: 15px;
+  font-weight: 700;
+  color: #333;
+  margin: 0 0 12px;
+  padding-bottom: 8px;
+  border-bottom: 2px solid #2563EB;
+}
+.config-item {
+  display: flex;
+  align-items: center;
+  padding: 14px;
+  background: #fff;
+  border-radius: 12px;
+  margin-bottom: 8px;
+  box-shadow: 0 1px 2px rgba(0,0,0,0.03);
+}
+.config-info {
+  flex: 1;
+  min-width: 0;
+}
+.config-info .config-key {
+  font-size: 13px;
+  font-weight: 600;
+  color: #333;
+  font-family: monospace;
+}
+.config-info .config-desc {
+  font-size: 11px;
+  color: #999;
+  margin-top: 2px;
+}
+.config-control {
+  flex-shrink: 0;
+  margin-left: 12px;
+}
+.config-control input[type="text"],
+.config-control input[type="number"] {
+  width: 120px;
+  padding: 8px 10px;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  font-size: 14px;
+  text-align: right;
+  outline: none;
+}
+.config-control input:focus { border-color: #2563EB; }
+.config-control input[type="number"].wide { width: 80px; }
+
+/* Toggle switch */
+.toggle-switch {
+  position: relative;
+  width: 48px;
+  height: 26px;
+  flex-shrink: 0;
+}
+.toggle-switch input {
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+.toggle-slider {
+  position: absolute;
+  cursor: pointer;
+  top: 0; left: 0; right: 0; bottom: 0;
+  background: #D1D5DB;
+  border-radius: 26px;
+  transition: 0.2s;
+}
+.toggle-slider:before {
+  content: "";
+  position: absolute;
+  height: 20px; width: 20px;
+  left: 3px; bottom: 3px;
+  background: #fff;
+  border-radius: 50%;
+  transition: 0.2s;
+}
+.toggle-switch input:checked + .toggle-slider { background: #2563EB; }
+.toggle-switch input:checked + .toggle-slider:before { transform: translateX(22px); }
+
+/* Config select */
+.config-control select {
+  padding: 8px 10px;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  font-size: 13px;
+  outline: none;
+  background: #fff;
+}
+.config-control select:focus { border-color: #2563EB; }
+
+/* ---------- Save Bar ---------- */
+.save-bar {
+  position: sticky;
+  bottom: 0;
+  background: #fff;
+  padding: 14px 16px;
+  border-top: 1px solid #f0f0f0;
+  display: flex;
+  gap: 10px;
+  margin: 0 -16px;
+}
+.save-bar button {
+  flex: 1;
+  padding: 12px;
+  border: none;
+  border-radius: 12px;
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.save-bar .btn-save {
+  background: #2563EB;
+  color: #fff;
+}
+
+/* ---------- User Detail ---------- */
+.role-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.role-list .role-tag {
+  font-size: 13px;
+  padding: 4px 12px;
+}
+.role-list .role-tag .remove-role {
+  margin-left: 6px;
+  cursor: pointer;
+  opacity: 0.6;
+}
+.role-list .role-tag .remove-role:hover { opacity: 1; }
+
+/* ---------- Station Card ---------- */
+.station-admin-card {
+  background: #fff;
+  border-radius: 14px;
+  padding: 16px;
+  margin-bottom: 10px;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+  position: relative;
+}
+.station-admin-card .sa-name {
+  font-size: 16px;
+  font-weight: 700;
+  color: #333;
+}
+.station-admin-card .sa-addr {
+  font-size: 13px;
+  color: #999;
+  margin-top: 2px;
+}
+.station-admin-card .sa-managers {
+  margin-top: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.station-admin-card .sa-active {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+}
+
+/* ---------- Empty & Loading ---------- */
+.admin-empty {
+  text-align: center;
+  padding: 40px 20px;
+  color: #bbb;
+  font-size: 14px;
+}
+.admin-loading {
+  text-align: center;
+  padding: 30px;
+  color: #999;
+}
+
+/* ---------- Pagination ---------- */
+.admin-pagination {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 16px;
+}
+.admin-pagination button {
+  padding: 6px 12px;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  background: #fff;
+  cursor: pointer;
+  font-size: 13px;
+}
+.admin-pagination button.active {
+  background: #2563EB;
+  color: #fff;
+  border-color: #2563EB;
+}
+.admin-pagination button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/* ---------- Spacer ---------- */
+.admin-bottom-spacer { height: 40px; }
