@@ -135,6 +135,8 @@
   padding: 6px 14px; color: var(--text-muted);
   font-size: 10.5px; font-weight: 700;
   transition: all var(--transition); position: relative; cursor: pointer;
+  border: none; background: none; outline: none;
+  font-family: inherit;
 }
 .tab.active { color: var(--primary); }
 .tab:active { opacity: 0.6; }

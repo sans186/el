@@ -125,30 +125,29 @@ const Router = {
     if (mainContent && this.currentRoute) {
       this.scrollPositions[this.currentRoute] = mainContent.scrollTop;
     }
-    
+
     this.currentRoute = route;
-    
+
     // Hide all screens
     $$('.screen').forEach(s => s.classList.remove('active'));
-    
+
     // Show target screen
     const targetScreen = $(`#screen-${route}`);
     if (targetScreen) {
       targetScreen.classList.add('active');
     }
-    
+
     // Update tabbar
     $$('.tab').forEach(t => t.classList.remove('active'));
     const activeTab = $(`.tab[data-route="${route}"]`);
     if (activeTab) activeTab.classList.add('active');
-    
+
     // 先渲染内容（确保DOM已更新）
     if (route === 'home' && typeof renderHome === 'function') {
       renderHome();
     } else if (route === 'lost' && typeof renderLostList === 'function') {
       renderLostList();
     } else if (route === 'camera') {
-      // camera页面需要先渲染UI，再绑定事件
       if (typeof renderCamera === 'function') {
         renderCamera();
       }
@@ -158,18 +157,16 @@ const Router = {
     } else if (route === 'personal' && typeof renderProfile === 'function') {
       renderProfile();
     } else if (route === 'settings') {
-      // 隐藏反馈表单（每次进入设置页重置）
       const fbForm = document.getElementById('feedbackFormCard');
       if (fbForm) fbForm.style.display = 'none';
       if (typeof bindSettingsEvents === 'function') {
         bindSettingsEvents();
       }
     }
-    
-    // 渲染完成后再恢复滚动位置（避免DOM重建导致位置失效）
+
+    // 渲染完成后再恢复滚动位置
     if (mainContent) {
       const savedScroll = this.scrollPositions[route];
-      // 使用 setTimeout 确保 DOM 完全渲染后再设置滚动位置
       setTimeout(() => {
         mainContent.scrollTop = savedScroll !== undefined ? savedScroll : 0;
       }, 0);

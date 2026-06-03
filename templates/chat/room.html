@@ -1,59 +1,79 @@
 {% extends "layouts/base.html" %}
-{% block title %}聊天 — 404 Has Found{% endblock %}
+{% block title %}与 {{ other_name }} 聊天 — 404 Has Found{% endblock %}
 
 {% block extra_css %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/chat-widget.css') }}">
 <style>
-    .chat-page {
+    .chat-room-page {
         display: flex;
         flex-direction: column;
-        height: calc(100vh - 120px);
-        max-width: 600px;
+        height: calc(100vh - 56px - var(--tabbar-height, 64px));
+        max-width: 640px;
         margin: 0 auto;
+        padding: 0;
     }
-    .chat-header {
+
+    .chat-room-header {
         display: flex;
         align-items: center;
         padding: 10px 16px;
         background: #fff;
         border-bottom: 1px solid #f0f0f0;
-        gap: 10px;
+        gap: 12px;
+        flex-shrink: 0;
     }
-    .chat-header .btn-back {
+    .chat-room-back {
         background: none;
         border: none;
         color: #333;
         cursor: pointer;
         padding: 4px;
         display: flex;
+        align-items: center;
+        gap: 4px;
+        font-size: 14px;
     }
-    .chat-header .chat-title {
+    .chat-room-title {
         flex: 1;
         font-weight: 700;
-        font-size: 16px;
+        font-size: 17px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
     }
-    .chat-header .chat-badge {
+    .chat-room-avatar {
+        width: 36px;
+        height: 36px;
+        border-radius: 50%;
+        background: linear-gradient(135deg, #FFF0EB, #FFE0D5);
+        color: #E8734A;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 15px;
+        font-weight: 700;
+    }
+    .chat-room-status {
         font-size: 11px;
-        background: #FEF3C7;
-        color: #D97706;
-        padding: 3px 10px;
-        border-radius: 12px;
-        font-weight: 600;
+        color: #9ca3af;
+        font-weight: 400;
     }
 
-    .chat-messages {
+    /* 消息区 */
+    .chat-room-messages {
         flex: 1;
         overflow-y: auto;
         padding: 16px;
+        background: #f8f8f8;
         display: flex;
         flex-direction: column;
         gap: 12px;
-        background: #fafafa;
     }
 
     .msg-row {
         display: flex;
         gap: 8px;
-        max-width: 85%;
+        max-width: 82%;
     }
     .msg-row.mine {
         align-self: flex-end;
@@ -63,27 +83,32 @@
         align-self: flex-start;
     }
 
-    .msg-avatar {
-        width: 32px;
-        height: 32px;
+    .msg-avatar-sm {
+        width: 30px;
+        height: 30px;
         border-radius: 50%;
         display: flex;
         align-items: center;
         justify-content: center;
-        font-size: 12px;
+        font-size: 11px;
         font-weight: 700;
         color: #fff;
         flex-shrink: 0;
     }
-    .msg-avatar.mine { background: #E8734A; }
-    .msg-avatar.other { background: #6B7280; }
+    .msg-avatar-sm.mine { background: #E8734A; }
+    .msg-avatar-sm.other { background: #6B7280; }
 
     .msg-bubble {
         padding: 10px 14px;
         border-radius: 16px;
         font-size: 14px;
-        line-height: 1.6;
+        line-height: 1.55;
         word-break: break-word;
+        animation: msgIn 0.25s ease;
+    }
+    @keyframes msgIn {
+        from { opacity: 0; transform: translateY(8px); }
+        to   { opacity: 1; transform: translateY(0); }
     }
     .msg-row.mine .msg-bubble {
         background: #E8734A;
@@ -94,114 +119,280 @@
         background: #fff;
         color: #333;
         border-bottom-left-radius: 4px;
-        box-shadow: 0 1px 2px rgba(0,0,0,0.05);
+        box-shadow: 0 1px 2px rgba(0,0,0,0.04);
     }
     .msg-time {
         font-size: 10px;
-        color: #999;
-        margin-top: 2px;
+        color: #bbb;
+        margin-top: 3px;
     }
-    .msg-row.mine .msg-time {
-        text-align: right;
+    .msg-row.mine .msg-time { text-align: right; color: rgba(255,255,255,0.65); }
+
+    .msg-divider {
+        text-align: center;
+        font-size: 11px;
+        color: #ccc;
+        margin: 6px 0;
     }
 
-    .chat-input-bar {
+    /* 输入栏 */
+    .chat-room-input-bar {
         display: flex;
         gap: 10px;
-        padding: 10px 16px;
+        padding: 10px 14px;
         background: #fff;
         border-top: 1px solid #f0f0f0;
-        align-items: center;
+        align-items: flex-end;
+        flex-shrink: 0;
     }
-    .chat-input-bar input {
+    .chat-room-input-bar textarea {
         flex: 1;
-        padding: 12px 16px;
-        border: 1px solid #e5e7eb;
-        border-radius: 24px;
+        padding: 10px 16px;
+        border: 1.5px solid #e5e7eb;
+        border-radius: 22px;
         font-size: 14px;
         outline: none;
+        resize: none;
+        max-height: 80px;
+        line-height: 1.4;
+        font-family: inherit;
+        transition: border-color 0.2s;
     }
-    .chat-input-bar input:focus {
-        border-color: #E8734A;
-    }
-    .chat-input-bar button {
+    .chat-room-input-bar textarea:focus { border-color: #E8734A; }
+    .chat-room-input-bar button {
+        width: 42px;
+        height: 42px;
+        border-radius: 50%;
+        border: none;
         background: #E8734A;
         color: #fff;
-        border: none;
-        width: 44px;
-        height: 44px;
-        border-radius: 50%;
+        cursor: pointer;
+        flex-shrink: 0;
         display: flex;
         align-items: center;
         justify-content: center;
-        cursor: pointer;
-        flex-shrink: 0;
+        transition: all 0.2s;
     }
+    .chat-room-input-bar button:hover { background: #d4653c; }
+    .chat-room-input-bar button:active { transform: scale(0.95); }
+    .chat-room-input-bar button:disabled { background: #ccc; cursor: not-allowed; }
 
-    .chat-empty {
+    .chat-room-empty {
         flex: 1;
         display: flex;
+        flex-direction: column;
         align-items: center;
         justify-content: center;
         color: #ccc;
+        gap: 10px;
         font-size: 14px;
+    }
+    .chat-room-empty-icon { font-size: 54px; opacity: 0.4; }
+
+    /* 加载指示器 */
+    .chat-loading-dots {
+        text-align: center;
+        padding: 16px;
+        color: #ccc;
+        font-size: 13px;
     }
 </style>
 {% endblock %}
 
 {% block content %}
-<div class="chat-page">
+<div class="chat-room-page">
     <!-- 顶栏 -->
-    <div class="chat-header">
-        <button class="btn-back" onclick="history.back()">
+    <div class="chat-room-header">
+        <button class="chat-room-back" onclick="window.history.back()">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="15 18 9 12 15 6"/></svg>
         </button>
-        <span class="chat-title">{{ other_name }}</span>
-        <span class="chat-badge">聊天功能测试中</span>
+        <div class="chat-room-avatar">{{ other_name[0] | upper if other_name else '?' }}</div>
+        <div class="chat-room-title">
+            {{ other_name }}
+            <span class="chat-room-status">● 在线</span>
+        </div>
     </div>
 
     <!-- 消息列表 -->
-    <div class="chat-messages" id="chatMessages">
+    <div class="chat-room-messages" id="chatRoomMessages">
         {% if messages %}
+            {% set last_date = namespace(value='') %}
             {% for m in messages %}
-            <div class="msg-row {% if m['sender_uid'] == current_uid %}mine{% else %}other{% endif %}">
-                <div class="msg-avatar {% if m['sender_uid'] == current_uid %}mine{% else %}other{% endif %}">
-                    {{ m['username'][0] | upper if m['username'] else '?' }}
+                {% set msg_date = m.get('created_at', '')[:10] if m.get('created_at') else '' %}
+                {% if msg_date and msg_date != last_date.value %}
+                    {% set last_date.value = msg_date %}
+                    <div class="msg-divider">{{ msg_date }}</div>
+                {% endif %}
+                <div class="msg-row {% if m['sender_uid'] == current_uid %}mine{% else %}other{% endif %}">
+                    <div class="msg-avatar-sm {% if m['sender_uid'] == current_uid %}mine{% else %}other{% endif %}">
+                        {{ m.get('username', '?')[0] | upper if m.get('username') else '?' }}
+                    </div>
+                    <div>
+                        <div class="msg-bubble">{{ m['content'] }}</div>
+                        <div class="msg-time">{{ m.get('created_at', '')[-8:-3] if m.get('created_at') else '' }}</div>
+                    </div>
                 </div>
-                <div>
-                    <div class="msg-bubble">{{ m['content'] }}</div>
-                    <div class="msg-time">{{ m['created_at'] }}</div>
-                </div>
-            </div>
             {% endfor %}
         {% else %}
-            <div class="chat-empty">发送第一条消息开始对话</div>
+            <div class="chat-room-empty">
+                <div class="chat-room-empty-icon">💬</div>
+                <div>发送第一条消息开始对话</div>
+            </div>
         {% endif %}
     </div>
 
-    <!-- 底部输入栏 -->
-    <form method="POST" action="{{ url_for('chat.send_message', conversation_id=conversation_id) }}" style="margin:0">
-        <div class="chat-input-bar">
-            <input type="text" name="content" placeholder="输入消息..." required autocomplete="off" id="chatInput">
-            <button type="submit" aria-label="发送">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5" stroke-linecap="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
-            </button>
-        </div>
-    </form>
+    <!-- 输入栏 -->
+    <div class="chat-room-input-bar">
+        <textarea id="chatRoomInput" rows="1" placeholder="输入消息..." autocomplete="off"></textarea>
+        <button id="chatRoomSendBtn" aria-label="发送" title="发送 (Enter)">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M2 21l21-9L2 3v7l15 2-15 2v7z"/>
+            </svg>
+        </button>
+    </div>
 </div>
 
 <script>
-// 发送后自动滚动到底部
 (function() {
-    var container = document.getElementById('chatMessages');
-    if (container) {
-        container.scrollTop = container.scrollHeight;
+    'use strict';
+
+    var convId = {{ conversation_id }};
+    var myUid = {{ current_uid }};
+    var lastMsgId = {% if messages %}{{ messages[-1].id }}{% else %}0{% endif %};
+    var POLL_INTERVAL = 3000;
+    var pollTimer = null;
+
+    var $messages = document.getElementById('chatRoomMessages');
+    var $input = document.getElementById('chatRoomInput');
+    var $sendBtn = document.getElementById('chatRoomSendBtn');
+
+    // 滚动到底部
+    function scrollBottom() {
+        if ($messages) {
+            $messages.scrollTop = $messages.scrollHeight;
+        }
     }
-    // 输入框自动聚焦
-    var input = document.getElementById('chatInput');
-    if (input) {
-        input.focus();
+    scrollBottom();
+
+    // 发送消息 (AJAX)
+    function sendMessage() {
+        var content = $input.value.trim();
+        if (!content) return;
+
+        $sendBtn.disabled = true;
+        $input.disabled = true;
+
+        fetch('/chat/' + convId + '/send', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ content: content })
+        })
+        .then(function(r) { return r.json(); })
+        .then(function(data) {
+            if (data.error) {
+                alert(data.error);
+                return;
+            }
+            $input.value = '';
+            $input.style.height = 'auto';
+            // 乐观追加
+            appendMessage({
+                id: Date.now(),
+                sender_uid: myUid,
+                username: '我',
+                content: content,
+                created_at: new Date().toISOString().replace('T', ' ').substring(0, 19)
+            });
+            $input.focus();
+        })
+        .catch(function() {
+            alert('发送失败，请重试');
+        })
+        .finally(function() {
+            $sendBtn.disabled = false;
+            $input.disabled = false;
+        });
     }
+
+    // 追加消息到DOM
+    function appendMessage(m) {
+        var empty = $messages.querySelector('.chat-room-empty');
+        if (empty) $messages.innerHTML = '';
+
+        var isMine = m.sender_uid === myUid;
+        var row = document.createElement('div');
+        row.className = 'msg-row ' + (isMine ? 'mine' : 'other');
+
+        // 日期分割线（简化：不添加，因为快速对话不需要）
+        row.innerHTML =
+            '<div class="msg-avatar-sm ' + (isMine ? 'mine' : 'other') + '">' +
+                (m.username || '?')[0].toUpperCase() +
+            '</div>' +
+            '<div>' +
+                '<div class="msg-bubble">' + escHtml(m.content) + '</div>' +
+                '<div class="msg-time">' + (m.created_at || '').substring(11, 16) + '</div>' +
+            '</div>';
+
+        $messages.appendChild(row);
+        scrollBottom();
+
+        if (m.id > lastMsgId) lastMsgId = m.id;
+    }
+
+    // 轮询新消息
+    function pollMessages() {
+        fetch('/chat/' + convId + '/messages')
+            .then(function(r) { return r.json(); })
+            .then(function(msgs) {
+                if (!msgs || !msgs.length) return;
+                var newMsgs = msgs.filter(function(m) { return m.id > lastMsgId; });
+                newMsgs.forEach(function(m) {
+                    appendMessage(m);
+                    lastMsgId = Math.max(lastMsgId, m.id);
+                });
+            })
+            .catch(function() {});
+    }
+
+    function startPolling() {
+        stopPolling();
+        pollTimer = setInterval(pollMessages, POLL_INTERVAL);
+    }
+
+    function stopPolling() {
+        if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+    }
+
+    function escHtml(s) {
+        if (!s && s !== 0) return '';
+        var d = document.createElement('div');
+        d.textContent = String(s);
+        return d.innerHTML;
+    }
+
+    // 事件绑定
+    $sendBtn.addEventListener('click', sendMessage);
+
+    $input.addEventListener('keydown', function(e) {
+        if (e.key === 'Enter' && !e.shiftKey) {
+            e.preventDefault();
+            sendMessage();
+        }
+    });
+
+    // 自动调整高度
+    $input.addEventListener('input', function() {
+        this.style.height = 'auto';
+        this.style.height = Math.min(this.scrollHeight, 80) + 'px';
+    });
+
+    // 页面离开时停止轮询
+    window.addEventListener('beforeunload', stopPolling);
+    window.addEventListener('pagehide', stopPolling);
+
+    // 开始轮询 & 聚焦输入框
+    startPolling();
+    $input.focus();
 })();
 </script>
 {% endblock %}

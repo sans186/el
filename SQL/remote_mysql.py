@@ -30,6 +30,13 @@ class Row:
             return self._map[key]
         raise TypeError(f"Row 索引必须为 int 或 str，不能为 {type(key).__name__}")
 
+    def __iter__(self):
+        """支持 for ... in row 和 zip/dict 等迭代操作"""
+        return iter(self._values)
+
+    def __len__(self):
+        return len(self._values)
+
     def __repr__(self):
         return f"Row({self._map})"
 

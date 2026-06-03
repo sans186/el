@@ -13,6 +13,7 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='css/components/components.css') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/features/features.css') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/transitions/meteor-tear.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/chat-widget.css') }}">
 {% block extra_css %}{% endblock %}
 </head>
 <body data-default-route="{{ default_route|default('home') }}">
@@ -66,22 +67,22 @@
   {% block tabbar %}
   <!-- ===== Bottom Tab Bar ===== -->
   <nav class="tabbar" id="tabbar">
-    <a href="{{ url_for('index') }}" class="tab {% if active_tab == 'home' %}active{% endif %}" data-route="home">
+    <button class="tab {% if active_tab == 'home' %}active{% endif %}" onclick="location.href='{{ url_for('index') }}'">
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
       <span>首页</span>
-    </a>
-    <a href="{{ url_for('lost.lost_page') }}" class="tab {% if active_tab == 'lost' %}active{% endif %}" data-route="lost">
+    </button>
+    <button class="tab {% if active_tab == 'lost' %}active{% endif %}" onclick="location.href='{{ url_for('lost.lost_page') }}'">
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
       <span>失物</span>
-    </a>
-    <a href="{{ url_for('goods.goods_page') }}" class="tab {% if active_tab == 'goods' %}active{% endif %}" data-route="market">
+    </button>
+    <button class="tab {% if active_tab == 'goods' %}active{% endif %}" onclick="location.href='{{ url_for('goods.goods_page') }}'">
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>
       <span>二手</span>
-    </a>
-    <a href="{{ url_for('user.user_page') }}" class="tab {% if active_tab == 'user' %}active{% endif %}" data-route="profile" id="tabProfile">
+    </button>
+    <button class="tab {% if active_tab == 'user' %}active{% endif %}" onclick="location.href='{{ url_for('user.user_page') }}'" id="tabProfile">
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
       <span>我的</span>
-    </a>
+    </button>
   </nav>
   {% endblock %}
 
@@ -118,6 +119,18 @@
 <script src="{{ url_for('static', filename='js/auth/login.js') }}"></script>
 <script src="{{ url_for('static', filename='js/auth/register.js') }}"></script>
 <script src="{{ url_for('static', filename='js/auth/logout.js') }}"></script>
+<!-- 聊天 Widget（用户间即时通讯） -->
+<script src="{{ url_for('static', filename='js/chat-widget.js') }}"></script>
+{% if session.get('login') %}
+<script>
+    var CURRENT_UID = {{ session.get('uid', 0) | tojson }};
+    document.addEventListener("DOMContentLoaded", function () {
+        if (typeof ChatWidget !== 'undefined') {
+            ChatWidget.init();
+        }
+    });
+</script>
+{% endif %}
 {% block extra_js %}{% endblock %}
 </body>
 </html>
