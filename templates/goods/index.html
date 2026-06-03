@@ -505,6 +505,12 @@ function renderDetailInfo(g) {
         wantBtnHtml = '<button class="btn-want" disabled>已失效</button>';
     }
 
+    // 联系商家按钮状态 — 通过聊天 Widget 发起对话
+    let contactBtnHtml = '';
+    if (!g.is_owner && g.status === 'on_sale') {
+        contactBtnHtml = `<button class="btn-contact" id="btnContact" data-goods-id="${g.goods_id}" data-seller-name="${escHtml(g.seller_name || '卖家')}">💬 联系商家</button>`;
+    }
+
     container.innerHTML = `
         <div class="detail-info">
             <div class="detail-price-row">
@@ -522,7 +528,7 @@ function renderDetailInfo(g) {
         </div>
         <div class="detail-actions">
             ${wantBtnHtml}
-            <button class="btn-contact" disabled title="功能开发中">💬 联系商家</button>
+            ${contactBtnHtml}
         </div>`;
 
     // 绑定想要按钮
@@ -544,6 +550,21 @@ function renderDetailInfo(g) {
                 (window.showToast || alert)('操作失败: ' + err.message);
                 this.disabled = false;
                 this.textContent = '🤍 想要';
+            }
+        });
+    }
+
+    // 绑定联系商家按钮 → 打开聊天 Widget
+    const btnContact = document.getElementById('btnContact');
+    if (btnContact) {
+        btnContact.addEventListener('click', function() {
+            const goodsId = parseInt(this.dataset.goodsId);
+            const sellerName = this.dataset.sellerName;
+            if (goodsId && typeof ChatWidget !== 'undefined') {
+                ChatWidget.openWithItem(goodsId, sellerName);
+            } else if (goodsId) {
+                // 降级：导航到聊天起始页
+                window.location.href = '/chat/start/' + goodsId;
             }
         });
     }

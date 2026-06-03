@@ -364,19 +364,29 @@
 
       <div class="match-card-actions">
         {% if source_type == 'lost' %}
-          <!-- 失主视角：立即认领 -->
+          <!-- 失主视角：立即认领 + 联系拾到者 -->
           <button class="btn-claim"
                   onclick="handleClaim({{ match.found_id }}, this)"
                   data-found-id="{{ match.found_id }}">
             立即认领
           </button>
+          <button class="btn-notify"
+                  onclick="openChatFromMatch({{ match.found_id }}, '{{ match.finder_name }}')"
+                  title="联系拾到者">
+            💬 联系
+          </button>
           <button class="btn-skip" onclick="skipMatch(this)">不是我的</button>
         {% else %}
-          <!-- 发现者视角：通知失主 -->
+          <!-- 发现者视角：通知失主 + 联系失主 -->
           <button class="btn-notify"
                   onclick="handleNotify({{ match.lost_id }}, this)"
                   data-lost-id="{{ match.lost_id }}">
             通知失主
+          </button>
+          <button class="btn-claim"
+                  onclick="openChatFromMatch({{ match.lost_id }}, '{{ match.owner_name }}')"
+                  title="联系失主">
+            💬 联系
           </button>
           <button class="btn-skip" onclick="skipMatch(this)">跳过</button>
         {% endif %}
@@ -499,6 +509,15 @@ function setBtnLoading(btn, loading) {
   } else {
     btn.textContent = btn.dataset.originalText || btn.textContent;
     btn.disabled = false;
+  }
+}
+
+/** 通过匹配结果打开聊天 */
+function openChatFromMatch(itemId, otherName) {
+  if (typeof ChatWidget !== 'undefined') {
+    ChatWidget.openWithItem(itemId, otherName);
+  } else {
+    window.location.href = '/chat/start/' + itemId;
   }
 }
 

@@ -24,6 +24,7 @@ def user_profile(uid):
     is_self = (viewer_uid == uid)
 
     user_sql = User_SQL()
+<<<<<<< HEAD
     if is_self:
         raw_user = user_sql.find_user(uid)
         user_keys = ['uid', 'username', 'age', 'gender', 'campus',
@@ -38,6 +39,47 @@ def user_profile(uid):
 
     if raw_user is None:
         return render_template('user/not_found.html', uid=uid), 404
+=======
+    try:
+        raw_user = user_sql.find_user(uid)
+    except Exception as e:
+        print(f"[user_page] 查询用户失败 (uid={uid}): {e}")
+        raw_user = None
+
+    # 用户记录不存在时，尝试自动初始化（容错恢复）
+    if raw_user is None:
+        from SQL.Account_SQL import Account_SQL
+        from src.tools.user_tool import User_tool
+        try:
+            account_db = Account_SQL()
+            account = account_db.find_account("uid", uid)
+            if account:
+                # 账户存在但 user 记录缺失 → 自动补建
+                with user_sql.txn() as conn:
+                    with conn.cursor() as cur:
+                        cur.execute(
+                            "INSERT INTO user(uid, username, age, gender, campus) "
+                            "VALUES (%s, %s, %s, %s, %s)",
+                            (uid, "用户名", 0, "未设置", 0)
+                        )
+                    tool = User_tool(uid)
+                    tool.new_user()
+                # 重新查询
+                raw_user = user_sql.find_user(uid)
+        except Exception as e:
+            print(f"[user_page] 自动初始化用户失败 (uid={uid}): {e}")
+
+    if raw_user is None:
+        # 最终仍然失败 → 不清理 session，传入空用户数据
+        return render_template('user/profile.html',
+                               active_tab='user',
+                               default_route='personal',
+                               user={'uid': uid, 'username': '加载中...', 'age': 0, 'gender': '',
+                                     'campus': '', 'lost_posted_count': 0, 'found_reported_count': 0,
+                                     'handover_success_count': 0, 'goods_on_sale_count': 0,
+                                     'goods_sold_count': 0, 'credit_score': 0},
+                               error='用户数据加载失败，请稍后重试')
+>>>>>>> origin/zhi
 
     user_dict = dict(zip(user_keys, raw_user))
 
@@ -119,10 +161,21 @@ def settings():
         return redirect(url_for('index'))
 
     user_sql = User_SQL()
-    raw_user = user_sql.find_user(uid)
+    try:
+        raw_user = user_sql.find_user(uid)
+    except Exception as e:
+        print(f"[settings] 查询用户失败 (uid={uid}): {e}")
+        raw_user = None
+
     if raw_user is None:
-        session.clear()
-        return redirect(url_for('index'))
+        # 不清理 session，传入空数据（避免登录态丢失）
+        return render_template('user/settings.html',
+                               active_tab='user',
+                               default_route='profile',
+                               user={'uid': uid, 'username': '加载中...', 'age': 0, 'gender': '',
+                                     'campus': '', 'lost_posted_count': 0, 'found_reported_count': 0,
+                                     'handover_success_count': 0, 'goods_on_sale_count': 0,
+                                     'goods_sold_count': 0, 'credit_score': 0})
 
     # 字段顺序必须与数据库返回的元组一致
     user_keys = ['uid', 'username', 'age', 'gender', 'campus',
