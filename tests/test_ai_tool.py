@@ -1,6 +1,6 @@
 ﻿# tests/test_ai_tool.py
 import unittest
-from src.tools.ai_tool import AITool
+from utils.ai_tool import AITool
 
 class TestAITool(unittest.TestCase):
 

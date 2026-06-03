@@ -1,5 +1,6 @@
-"""二手商品智能推荐引擎 —— 基于 embedding 向量余弦相似度 + 多维加权排序 + 协同过滤"""
-
+"""
+二手商品智能推荐引擎 —— 基于 embedding 向量余弦相似度 + 多维加权排序 + 协同过滤
+"""
 import math
 import time
 import json
@@ -11,7 +12,7 @@ from functools import lru_cache
 def _load_recommend_config():
     """从系统配置加载推荐参数，DB不可用时回退到默认值"""
     try:
-        from src.tools.config_loader import ConfigLoader
+        from utils.config_loader import ConfigLoader
         return {
             'home_top_n': ConfigLoader.get_int('recommend_home_top_n', 4),
             'home_min_similarity': ConfigLoader.get_float('recommend_home_min_similarity', 0.7),
@@ -39,8 +40,8 @@ def _load_recommend_config():
 RECOMMEND_CONFIG = _load_recommend_config()
 
 
-
-class RecommendEngine:
+class RecommendService:
+    """二手商品推荐服务"""
     _cfg = RECOMMEND_CONFIG
     CAMPUS_WEIGHT = _cfg['campus_weight']
     WANT_WEIGHT = _cfg['want_weight']

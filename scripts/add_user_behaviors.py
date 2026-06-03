@@ -7,7 +7,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.environ["TESTING"] = "1"
 
 from src.app import app
-from SQL.Goods_SQL import Goods
+from dal.Goods_SQL import Goods
 
 
 def add_wanted_for_user():

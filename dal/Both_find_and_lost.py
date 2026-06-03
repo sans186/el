@@ -289,7 +289,7 @@ class Both_find_and_lost(MySQL):
     @classmethod
     def _load_match_config(cls):
         try:
-            from src.tools.config_loader import ConfigLoader
+            from utils.config_loader import ConfigLoader
             cls.SIMILARITY_THRESHOLD = ConfigLoader.get_float('match_similarity_threshold', 0.12)
             cls.MAX_MATCHES = ConfigLoader.get_int('match_max_results', 10)
             cls.USE_AI_MATCHING = ConfigLoader.get_bool('match_use_ai', False)
@@ -359,7 +359,7 @@ class Both_find_and_lost(MySQL):
     @staticmethod
     def compare_descriptions_ai(desc1, desc2):
         try:
-            from src.tools.ai_tool import AITool
+            from utils.ai_tool import AITool
             # TODO: 调用 AITool 的语义比较能力
             return 0.0
         except ImportError:

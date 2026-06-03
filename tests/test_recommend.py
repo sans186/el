@@ -1,7 +1,7 @@
 ﻿# tests/test_recommend.py
 import unittest
 import random
-from src.tools.recommend import RecommendEngine
+from utils.recommend import RecommendEngine
 
 class TestRecommendEngine(unittest.TestCase):
 

@@ -78,7 +78,7 @@ class FileTool:
     @staticmethod
     def get_user_config_path(uid):
         """获取用户配置文件路径"""
-        base = Path(__file__).resolve().parent.parent.parent
+        base = Path(__file__).resolve().parent.parent
         return base / "static" / "users" / str(uid) / "upload" / "config.json"
 
 
@@ -100,7 +100,7 @@ class FindFileTool(FileTool):
     @staticmethod
     def get_image_dir(uid, find_id):
         """获取 find 图片存储目录路径"""
-        base = Path(__file__).resolve().parent.parent.parent
+        base = Path(__file__).resolve().parent.parent
         return base / "static" / "users" / str(uid) / "upload" / "find" / str(find_id)
 
     @staticmethod
@@ -134,7 +134,7 @@ class LostFileTool(FileTool):
     @staticmethod
     def get_image_dir(uid, lost_id):
         """获取 lost 图片存储目录路径"""
-        base = Path(__file__).resolve().parent.parent.parent
+        base = Path(__file__).resolve().parent.parent
         return base / "static" / "users" / str(uid) / "upload" / "lost" / str(lost_id)
 
     @staticmethod
@@ -154,6 +154,7 @@ class GoodsFileTool(FileTool):
     """商品图片文件操作子类 —— 管理 static/users/{uid}/upload/goods/{goods_id}/"""
 
     CONFIG_KEY = "goods_number"
+    _COUNTER_PATH = None
 
     @staticmethod
     def get_next_id(uid):
@@ -168,7 +169,7 @@ class GoodsFileTool(FileTool):
     @staticmethod
     def get_image_dir(uid, goods_id):
         """获取 goods 图片存储目录路径"""
-        base = Path(__file__).resolve().parent.parent.parent
+        base = Path(__file__).resolve().parent.parent
         return base / "static" / "users" / str(uid) / "upload" / "goods" / str(goods_id)
 
     @staticmethod
@@ -207,6 +208,6 @@ class GoodsFileTool(FileTool):
     @staticmethod
     def _counter_path():
         if GoodsFileTool._COUNTER_PATH is None:
-            base = Path(__file__).resolve().parent.parent.parent  # 项目根目录
+            base = Path(__file__).resolve().parent.parent
             GoodsFileTool._COUNTER_PATH = base / "data" / "goods_counter.json"
         return GoodsFileTool._COUNTER_PATH

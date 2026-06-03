@@ -6,7 +6,7 @@ from functools import wraps
 from flask import (Blueprint, render_template, session, redirect,
                    url_for, request, jsonify, flash)
 
-from SQL.Station_SQL import Station_SQL
+from dal.Station_SQL import Station_SQL
 
 station_bp = Blueprint("station", __name__)
 station_db = Station_SQL()

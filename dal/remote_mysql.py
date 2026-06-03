@@ -7,10 +7,10 @@ remote_mysql.py — API 网关数据库访问层
       涉及多步写操作的方法（如 confirm_claim_request、report_found_item 等）
       在迁移后将变为多条独立请求，任一步骤失败不会回滚已执行的步骤。
 """
-
+import os
 import requests
 from contextlib import contextmanager
-from .SQL_config import API_CONFIG, TABLES, UPGRADE_STATEMENTS
+from .SQL_config import API_CONFIG, TABLES,UPGRADE_STATEMENTS
 
 
 class Row:
@@ -154,14 +154,16 @@ class MySQL:
             'X-API-Key': self._api_key,
         }
         body = {'sql': sql, 'params': args if args is not None else []}
-        print(f"[API] {endpoint} → {sql} | params={args}")
+
+        # 注释掉所有调试打印
+        # if os.environ.get('DEBUG_SQL', 'false').lower() == 'true':
+        #     print(f"[API] {endpoint} → {sql[:100]}...")
 
         try:
             resp = requests.post(url, json=body, headers=headers, timeout=10)
             resp.raise_for_status()
             data = resp.json()
         except requests.exceptions.RequestException as e:
-            # 500 错误时尝试打印服务端返回的详情
             detail = ""
             try:
                 detail = f" | body={resp.text[:500]}"

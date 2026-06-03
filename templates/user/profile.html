@@ -228,12 +228,8 @@
       </div>
     </div>
 
-<<<<<<< HEAD
-    <!-- ========== 编辑模式（原有功能，保持不变） ========== -->
-=======
     <!-- ========== 编辑模式（仅自己可见） ========== -->
     {% if is_self %}
->>>>>>> origin/meng
     <div id="profile-edit" style="display:none;">
       <button class="settings-gear-btn" id="btn-close-edit" aria-label="返回" style="color:#333;background:rgba(255,255,255,0.8);">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -242,17 +238,10 @@
       </button>
       <form id="profile-edit-form" class="profile-edit-form">
         <label for="edit-username">用户名</label>
-<<<<<<< HEAD
-        <input type="text" id="edit-username" name="username" value="{{ user.username or '' }}" required>
-        <label for="edit-age">年龄</label>
-        <input type="number" id="edit-age" name="age" value="{{ user.age or '' }}" min="1" max="150">
-=======
         <input type="text" id="edit-username" name="username" value="{{ profile_user.username or '' }}" required>
 
         <label for="edit-age">年龄</label>
         <input type="number" id="edit-age" name="age" value="{{ profile_user.age or '' }}" min="1" max="150">
-
->>>>>>> origin/meng
         <label for="edit-gender">性别</label>
         <select id="edit-gender" name="gender">
           <option value="">请选择</option>
@@ -417,13 +406,8 @@
 
 {% block extra_js %}
 <script>
-<<<<<<< HEAD
-  // 原有的 showToast 函数（如果已存在则跳过）
-=======
   var _isSelf = {{ 'true' if is_self else 'false' }};
   var _profileUid = {{ profile_user.uid }};
-
->>>>>>> origin/meng
   function showToast(msg) {
     if (typeof window.showToast === 'function') {
       window.showToast(msg);
@@ -442,9 +426,6 @@
     toast._tid = setTimeout(function() { toast.style.display = 'none'; }, 2000);
   }
 
-<<<<<<< HEAD
-  // 原有编辑功能的 JS（保持不变）
-=======
   async function startChatWithUser(targetUid) {
     try {
       var resp = await fetch('/chat/start-with-user', {
@@ -496,7 +477,6 @@
   }
 
   // 编辑功能（仅自己可见）
->>>>>>> origin/meng
   document.addEventListener('DOMContentLoaded', function() {
     if (_isSelf) {
       var displayDiv = document.getElementById('profile-display');

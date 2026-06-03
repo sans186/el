@@ -1,19 +1,10 @@
 from flask import Blueprint, request, render_template, redirect, session, url_for, flash, jsonify
 
-from SQL.Chat_SQL import Chat_SQL
+from dal.Chat_SQL import Chat_SQL
+from utils.auth_decorators import required_login
 
 chat_db = Chat_SQL()
 chat_bp = Blueprint("chat", __name__)
-
-
-def required_login(func):
-    def wrapper(*args, **kwargs):
-        if session.get("login") and session.get("uid"):
-            return func(*args, **kwargs)
-        else:
-            return redirect(url_for("auth.login"))
-    return wrapper
-
 
 @required_login
 @chat_bp.route("/start/<int:item_id>")
@@ -67,7 +58,7 @@ def start_conversation_with_user():
     # 验证目标用户存在
     user_sql = None
     try:
-        from SQL.User_SQL import User_SQL
+        from dal.User_SQL import User_SQL
         user_sql = User_SQL()
         if user_sql.find_user_public(target_uid) is None:
             return jsonify({"success": False, "message": "用户不存在"}), 404

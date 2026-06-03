@@ -206,20 +206,13 @@
         <button class="chat-room-back" onclick="window.history.back()">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="15 18 9 12 15 6"/></svg>
         </button>
-<<<<<<< HEAD
+        <div class="chat-room-avatar">{{ other_name[0] | upper if other_name else '?' }}</div>
         {% if other_uid %}
-        <a href="/user/{{ other_uid }}" class="chat-title" style="text-decoration:none;color:#333;">{{ other_name }}</a>
+        <a href="/user/{{ other_uid }}" class="chat-room-title" style="text-decoration:none;color:#333;">{{ other_name }}</a>
         {% else %}
-        <span class="chat-title">{{ other_name }}</span>
+        <div class="chat-room-title">{{ other_name }}</div>
         {% endif %}
         <span class="chat-badge">聊天功能测试中</span>
-=======
-        <div class="chat-room-avatar">{{ other_name[0] | upper if other_name else '?' }}</div>
-        <div class="chat-room-title">
-            {{ other_name }}
-            <span class="chat-room-status">● 在线</span>
-        </div>
->>>>>>> origin/zhi
     </div>
 
     <!-- 消息列表 -->

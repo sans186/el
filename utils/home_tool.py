@@ -1,8 +1,6 @@
-from SQL.Find_SQL import Find_SQL
-from SQL.Lost_SQL import Lost_SQL
-from SQL.Both_find_and_lost import Both_find_and_lost
-
-
+from dal.Find_SQL import Find_SQL
+from dal.Lost_SQL import Lost_SQL
+from dal.Both_find_and_lost import Both_find_and_lost
 class HomeTool:
     """首页数据聚合工具 —— 组合两库数据与跨库连接"""
 

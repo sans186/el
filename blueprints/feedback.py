@@ -1,18 +1,10 @@
 from flask import Blueprint, request, render_template, redirect, session, url_for, flash
 
-from SQL.Feedback_SQL import Feedback_SQL
+from dal.Feedback_SQL import Feedback_SQL
+from utils.auth_decorators import required_login
 
 feedback_db = Feedback_SQL()
 feedback_bp = Blueprint("feedback", __name__)
-
-
-def required_login(func):
-    def wrapper(*args, **kwargs):
-        if session.get("login") and session.get("uid"):
-            return func(*args, **kwargs)
-        else:
-            return redirect(url_for("auth.login"))
-    return wrapper
 
 
 @required_login

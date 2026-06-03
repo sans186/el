@@ -30,9 +30,9 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.environ["TESTING"] = "1"
 
 from src.app import app
-from SQL.Goods_SQL import Goods
-from SQL.Account_SQL import Account
-from SQL.User_SQL import User
+from dal.Goods_SQL import Goods
+from dal.Account_SQL import Account
+from dal.User_SQL import User
 
 
 class DeveloperTools:
@@ -195,7 +195,7 @@ class DeveloperTools:
 
     def precompute_similarity(self):
         """预计算商品-商品相似度表"""
-        from src.tools.recommend import RecommendEngine
+        from utils.recommend import RecommendEngine
 
         print("🔄 开始预计算商品相似度...")
         engine = RecommendEngine(self.goods_db)
@@ -402,7 +402,7 @@ class DeveloperTools:
         """检查 embedding 质量"""
         print("\n🔍 检查 Embedding 质量...")
 
-        from src.tools.recommend import RecommendEngine
+        from utils.recommend import RecommendEngine
         engine = RecommendEngine(self.goods_db)
 
         with self.goods_db.txn() as conn:

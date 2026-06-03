@@ -1,7 +1,7 @@
 ﻿# tests/test_goods_sql.py
 import unittest
-from SQL.Goods_SQL import save_goods_embedding, get_goods_embedding
-from SQL.main import txn
+from dal.Goods_SQL import save_goods_embedding, get_goods_embedding
+from dal.main import txn
 
 class TestGoodsSQL(unittest.TestCase):
 

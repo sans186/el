@@ -203,10 +203,12 @@
 {% endblock %}
 
 {% block content %}
-<<<<<<< HEAD
 <div class="settings-container">
   <div class="settings-header">
-    <button class="back-btn" onclick="history.back()">←</button>
+    <button class="back-btn" onclick="location.href='{{ url_for('user.user_profile', uid=session.get('uid', 0)) if session.get('uid') else url_for('auth.login') }}'">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="15 18 9 12 15 6"/></svg>
+      <span style="font-size:14px;margin-left:4px;">返回</span>
+    </button>
     <h1>设置</h1>
   </div>
 
@@ -218,16 +220,6 @@
         <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>
       </svg>
       编辑个人资料
-=======
-<div class="settings-page">
-    <div class="view-header">
-        <button type="button" class="btn-back" onclick="location.href='{{ url_for('user.user_profile', uid=session.get('uid', 0)) }}'">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="15 18 9 12 15 6"/></svg>
-            <span>返回</span>
-        </button>
-        <h1 class="view-title">设置</h1>
-        <div style="width:60px"></div>
->>>>>>> origin/meng
     </div>
     <form id="editProfileForm" class="profile-form">
       <div class="form-group">

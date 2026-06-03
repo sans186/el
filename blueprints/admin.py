@@ -6,8 +6,8 @@ from functools import wraps
 from flask import (Blueprint, render_template, session, redirect,
                    url_for, request, jsonify, flash)
 
-from SQL.Admin_SQL import Admin_SQL
-from SQL.Station_SQL import Station_SQL
+from dal.Admin_SQL import Admin_SQL
+from dal.Station_SQL import Station_SQL
 
 admin_bp = Blueprint("admin", __name__)
 admin_db = Admin_SQL()
@@ -282,7 +282,7 @@ def api_set_config():
         admin_db.batch_set_configs(configs)
         # 清除 ConfigLoader 缓存
         try:
-            from src.tools.config_loader import ConfigLoader
+            from utils.config_loader import ConfigLoader
             ConfigLoader.invalidate_cache()
         except Exception:
             pass

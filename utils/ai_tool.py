@@ -2,9 +2,8 @@ import json
 import os
 import random
 import re
-
-from src.tools.embedding import embedding_client
-from src.tools.llm_client import get_vision_client
+from utils.embedding_utils import embedding_client
+from utils.llm_client import get_vision_client
 
 
 class AITool:
@@ -202,7 +201,6 @@ class AITool:
             conditions = ["全新", "9成新", "8成新", "7成新"]
             colors = [["黑色"], ["白色"], ["红色"], ["蓝色"], ["黑", "红"]]
             keywords = [["耐用", "实惠", "好用"], ["经典", "畅销", "正品"]]
-            import random
             return {
                 "category": random.choice(categories),
                 "brand": random.choice(brands),

@@ -34,7 +34,7 @@ import os
 # 确保项目根目录在 sys.path
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from SQL.Find_SQL import Find_SQL
+from dal.Find_SQL import Find_SQL
 
 find_db = Find_SQL()
 

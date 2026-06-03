@@ -2,7 +2,7 @@ from flask import Blueprint, render_template, request, redirect, url_for, flash,
 import re
 import bcrypt
 
-from SQL.Account_SQL import Account_SQL
+from dal.Account_SQL import Account_SQL
 
 auth_bp = Blueprint("auth", __name__)
 account_db = Account_SQL()
@@ -59,7 +59,7 @@ def login():
 
                 # 检查站点管理者角色
                 try:
-                    from SQL.Station_SQL import Station_SQL
+                    from dal.Station_SQL import Station_SQL
                     station_sql = Station_SQL()
                     session["is_station_manager"] = station_sql.has_role(account.uid, "station_manager")
                     session["is_admin"] = station_sql.has_role(account.uid, "admin")
@@ -130,14 +130,14 @@ def find_pwd():
         account = db.find_account("phone_number", phone_number)
         if not account:
             flash("用户不存在", "error")
-            return render_template("auth/forgot_password.html")
+            return render_template("auth/find_pwd.html")
         if Tools.verify_password(account.answer, answer):
             session["reset_phone"] = phone_number
             return redirect(url_for("auth.change_pwd"))
         else:
             flash("答案错误", "error")
-            return render_template("auth/forgot_password.html")
-    return render_template("auth/forgot_password.html")
+            return render_template("auth/find_pwd.html")
+    return render_template("auth/find_pwd.html")
 
 
 @auth_bp.route("/change_pwd", methods=["GET", "POST"])
@@ -152,10 +152,10 @@ def change_pwd():
         password_again = request.form.get("password_again")
         if not Tools.check_password(password):
             flash("密码格式错误（6-20位字母或数字）", "error")
-            return render_template("auth/reset_password.html")
+            return render_template("auth/change_pwd.html")
         if password != password_again:
             flash("两次密码不一致", "error")
-            return render_template("auth/reset_password.html")
+            return render_template("auth/change_pwd.html")
 
         db = account_db
         account = db.find_account("phone_number", reset_phone)
@@ -169,4 +169,4 @@ def change_pwd():
             session.pop("reset_phone", None)
             return redirect(url_for("auth.find_pwd"))
 
-    return render_template("auth/reset_password.html")
+    return render_template("auth/change_pwd.html")

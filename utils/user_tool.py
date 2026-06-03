@@ -1,7 +1,7 @@
 """用户工具类 —— 管理用户文件目录和图片操作"""
 from pathlib import Path
 
-from src.tools.File_tool import FileTool, FindFileTool, GoodsFileTool, LostFileTool
+from utils.file_utils import FileTool, FindFileTool, GoodsFileTool, LostFileTool
 
 
 class User_tool:
@@ -13,8 +13,7 @@ class User_tool:
     # ---------- 目录管理 ----------
 
     def _base_dir(self):
-        return Path(__file__).resolve().parent.parent.parent / "static" / "users" / str(self.uid) / "upload"
-
+        return Path(__file__).resolve().parent.parent / "static" / "users" / str(self.uid) / "upload"
     def ensure_upload_dirs(self):
         """确保用户上传目录结构存在"""
         base = self._base_dir()

@@ -1,6 +1,5 @@
 from .main import MySQL
-from src.tools.user_tool import User_tool
-
+from utils.user_tool import User_tool
 
 class Account:
     """账户信息对象 —— 支持属性访问。"""

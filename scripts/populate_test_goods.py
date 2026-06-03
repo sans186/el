@@ -23,8 +23,8 @@ os.environ["TESTING"] = "1"
 from flask import Flask
 from src.app import create_app  # 假设你的 app 工厂函数在这里
 from blueprints.goods import goods_bp
-from SQL.Goods_SQL import Goods
-from src.tools.user_tool import User_tool
+from dal.Goods_SQL import Goods
+from utils.user_tool import User_tool
 
 # 商品配置
 TOTAL_GOODS = 100

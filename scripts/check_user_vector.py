@@ -7,8 +7,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.environ["TESTING"] = "1"
 
 from src.app import app
-from SQL.Goods_SQL import Goods
-from src.tools.recommend import RecommendEngine
+from dal.Goods_SQL import Goods
+from utils.recommend import RecommendEngine
 
 
 def check_user_interest_vector():

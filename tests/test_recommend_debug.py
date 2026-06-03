@@ -7,7 +7,7 @@ os.environ["TESTING"] = "1"
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from src.app import app
-from SQL.Goods_SQL import Goods
+from dal.Goods_SQL import Goods
 
 
 def check_recommend_response():

@@ -17,7 +17,7 @@ class ConfigLoader:
         if cls._cache and (now - cls._cache_time) < cls._cache_ttl:
             return
         try:
-            from SQL.Admin_SQL import Admin_SQL
+            from dal.Admin_SQL import Admin_SQL
             db = Admin_SQL()
             configs = db.get_all_configs()
             cls._cache = {}
