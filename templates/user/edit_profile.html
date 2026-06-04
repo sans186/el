@@ -51,7 +51,11 @@
     justify-content: center;
     box-shadow: 0 4px 16px rgba(232,115,74,0.3);
     margin-bottom: 12px;
+    cursor: pointer;
+    overflow: hidden;
+    transition: opacity 0.2s;
   }
+  .avatar-circle:active { opacity: 0.85; }
   .avatar-initial {
     font-size: 32px;
     font-weight: 700;
@@ -150,10 +154,17 @@
   </div>
 
   <div class="avatar-section">
-    <div class="avatar-circle">
-      <span class="avatar-initial">{{ (user.username or '?')[0] }}</span>
+    <div class="avatar-circle" id="avatarCircle" onclick="document.getElementById('avatarInput').click()" title="点击更换头像">
+      {% set avatar_url = url_for('static', filename='users/' ~ (user.uid|string) ~ '/avatar.jpg') %}
+      <img src="{{ avatar_url }}" alt="" class="avatar-img" id="avatarImg"
+           onerror="this.style.display='none';this.nextElementSibling.style.display='flex';"
+           style="width:100%;height:100%;border-radius:50%;object-fit:cover;">
+      <div class="avatar-placeholder" style="display:none;width:100%;height:100%;border-radius:50%;align-items:center;justify-content:center;background:linear-gradient(135deg, #E8734A, #f4a261);">
+        <span class="avatar-initial">{{ (user.username or '?')[0] }}</span>
+      </div>
     </div>
-    <span class="avatar-hint">头像根据用户名自动生成</span>
+    <input type="file" id="avatarInput" accept="image/*" style="display:none;">
+    <span class="avatar-hint">点击头像更换照片</span>
   </div>
 
   <div class="form-card">
@@ -241,6 +252,36 @@
       btn.disabled = false;
       btn.textContent = '保存修改';
     }
+  });
+
+  // 头像上传
+  var avatarInput = document.getElementById('avatarInput');
+  avatarInput.addEventListener('change', async function() {
+    var file = avatarInput.files[0];
+    if (!file) return;
+
+    var fd = new FormData();
+    fd.append('avatar', file);
+
+    try {
+      var resp = await fetch('/user/update_avatar', {
+        method: 'POST',
+        body: fd
+      });
+      var result = await resp.json();
+      if (result.success) {
+        showFeedback('头像更新成功', 'success');
+        var avatarImg = document.getElementById('avatarImg');
+        avatarImg.src = '/static/users/{{ user.uid }}/avatar.jpg?' + Date.now();
+        avatarImg.style.display = '';
+        avatarImg.nextElementSibling.style.display = 'none';
+      } else {
+        showFeedback(result.message || '头像更新失败', 'error');
+      }
+    } catch (err) {
+      showFeedback('网络错误，请稍后重试', 'error');
+    }
+    avatarInput.value = '';
   });
 })();
 </script>

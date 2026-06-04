@@ -1,3 +1,6 @@
+import os
+from PIL import Image
+
 from dal.User_SQL import User_SQL
 from dal.Goods_SQL import Goods
 
@@ -50,3 +53,31 @@ class UserService:
                     if value and value not in ('仙林', '鼓楼', '浦口', '苏州'):
                         raise ValueError('校区不合法')
                 self.user_db.update_user_info(uid, field, value)
+
+    def update_avatar(self, uid, file):
+        """保存用户头像到 static/users/{uid}/avatar.jpg"""
+        if not file or not file.filename:
+            raise ValueError('请选择头像文件')
+
+        ext = os.path.splitext(file.filename)[1].lower()
+        if ext not in ('.jpg', '.jpeg', '.png', '.gif', '.webp'):
+            raise ValueError('仅支持 JPG/PNG/GIF/WebP 格式')
+
+        avatar_dir = os.path.join('static', 'users', str(uid))
+        os.makedirs(avatar_dir, exist_ok=True)
+        avatar_path = os.path.join(avatar_dir, 'avatar.jpg')
+
+        img = Image.open(file)
+        if img.mode in ('RGBA', 'P'):
+            img = img.convert('RGB')
+
+        size = 200
+        w, h = img.size
+        if w != size or h != size:
+            crop = min(w, h)
+            left = (w - crop) // 2
+            top = (h - crop) // 2
+            img = img.crop((left, top, left + crop, top + crop))
+            img = img.resize((size, size), Image.LANCZOS)
+
+        img.save(avatar_path, 'JPEG', quality=85)

@@ -48,7 +48,8 @@
       "Bash(grep -r *)",
       "Bash(git mv *)",
       "Bash(read t *)",
-      "Bash(git *)"
+      "Bash(git *)",
+      "Bash(xxd)"
     ]
   }
 }

@@ -57,6 +57,23 @@ def update_profile():
         return jsonify({'success': False, 'message': str(e)}), 400
 
 
+@user_bp.route("/update_avatar", methods=['POST'])
+def update_avatar():
+    if not session.get('login'):
+        return jsonify({'success': False, 'message': '未登录'}), 401
+    uid = session.get('uid')
+    if not uid:
+        return jsonify({'success': False, 'message': '用户标识丢失'}), 400
+    file = request.files.get('avatar')
+    if not file:
+        return jsonify({'success': False, 'message': '请选择头像文件'}), 400
+    try:
+        service.update_avatar(uid, file)
+        return jsonify({'success': True, 'message': '头像更新成功'})
+    except Exception as e:
+        return jsonify({'success': False, 'message': str(e)}), 400
+
+
 @user_bp.route("/settings")
 def settings():
     if not session.get('login'):

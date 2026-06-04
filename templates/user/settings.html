@@ -168,7 +168,12 @@
 
   <!-- 用户信息预览 -->
   <div class="preview-card">
-    <div class="preview-avatar">{{ (user.username or '?')[0] }}</div>
+    <div class="preview-avatar" style="overflow:hidden;">
+      {% set avatar_url = url_for('static', filename='users/' ~ (user.uid|string) ~ '/avatar.jpg') %}
+      <img src="{{ avatar_url }}" alt="" style="width:100%;height:100%;border-radius:50%;object-fit:cover;"
+           onerror="this.style.display='none';this.nextElementSibling.style.display='flex';">
+      <span style="display:none;width:100%;height:100%;align-items:center;justify-content:center;">{{ (user.username or '?')[0] }}</span>
+    </div>
     <div class="preview-info">
       <div class="preview-name">{{ user.username or '未设置用户名' }}</div>
       <div class="preview-detail">
