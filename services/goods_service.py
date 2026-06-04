@@ -428,6 +428,29 @@ class GoodsService:
             g['description'] = (g.get('description') or '')[:50]
         return goods_list
 
+    # ==================== 搜索建议 ====================
+
+    def get_search_suggestions(self, uid: int, limit: int = 10) -> dict:
+        """获取搜索建议：热门搜索 + 用户历史搜索"""
+        hot_keywords = self.goods_db.get_hot_keywords(limit=min(limit, 10))
+        history = self.goods_db.get_user_search_history(uid, limit=min(limit, 10))
+        return {
+            "hot": [h["keyword"] for h in hot_keywords],
+            "history": history
+        }
+
+    def save_search_history(self, uid: int, keyword: str) -> None:
+        """保存搜索记录"""
+        if keyword and keyword.strip():
+            try:
+                self.goods_db.save_search_history(uid, keyword.strip())
+            except Exception as e:
+                print(f"保存搜索历史失败: {e}")
+
+    def clear_search_history(self, uid: int) -> None:
+        """清空搜索历史"""
+        self.goods_db.clear_user_search_history(uid)
+
     def search_goods(self, keyword: str, uid: int, page: int = 1,
                      per_page: int = 20) -> dict:
         """关键词搜索 + 推荐排序：

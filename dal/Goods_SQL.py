@@ -394,6 +394,54 @@ class Goods(MySQL):
                 rows = cur.fetchall()
                 return [self._row_to_dict(row, cur) for row in rows]
 
+    # -------------------- 搜索历史 --------------------
+
+    def save_search_history(self, uid, keyword):
+        """保存用户搜索记录"""
+        with self.txn() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "INSERT INTO search_history (uid, keyword) VALUES (%s, %s)",
+                    (uid, keyword)
+                )
+
+    def get_user_search_history(self, uid, limit=10):
+        """获取用户最近的搜索历史（去重）"""
+        with self.txn() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT keyword FROM search_history "
+                    "WHERE uid = %s "
+                    "GROUP BY keyword "
+                    "ORDER BY MAX(created_at) DESC "
+                    "LIMIT %s",
+                    (uid, limit)
+                )
+                return [row[0] if isinstance(row, (tuple, list)) else row['keyword']
+                        for row in cur.fetchall()]
+
+    def clear_user_search_history(self, uid):
+        """清空用户的搜索历史"""
+        with self.txn() as conn:
+            with conn.cursor() as cur:
+                cur.execute("DELETE FROM search_history WHERE uid = %s", (uid,))
+
+    def get_hot_keywords(self, limit=10, days=7):
+        """获取最近N天的热门搜索关键词（按搜索次数排序）"""
+        with self.txn() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT keyword, COUNT(*) AS cnt FROM search_history "
+                    "WHERE created_at >= DATE_SUB(NOW(), INTERVAL %s DAY) "
+                    "GROUP BY keyword "
+                    "ORDER BY cnt DESC "
+                    "LIMIT %s",
+                    (days, limit)
+                )
+                return [{"keyword": row[0] if isinstance(row, (tuple, list)) else row['keyword'],
+                         "count": row[1] if isinstance(row, (tuple, list)) else row['cnt']}
+                        for row in cur.fetchall()]
+
     def get_hot_goods(self, limit=20, campus=None):
         """获取热门商品（按点赞数排序）"""
         with self.txn() as conn:

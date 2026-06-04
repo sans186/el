@@ -199,11 +199,35 @@ def search_goods():
         if page < 1: page = 1
         if per_page < 1 or per_page > 100: per_page = 20
         result = service.search_goods(keyword, uid, page, per_page)
+        # 保存搜索历史
+        service.save_search_history(uid, keyword)
         print(f"[search] keyword={keyword} page={page} total={result.get('total')} items={len(result.get('data',[]))}")
         return jsonify({"code": 0, "message": "搜索成功", "data": result['data'], "total": result['total'], "keyword": result['keyword']})
     except Exception as e:
         import traceback
         traceback.print_exc()
+        return jsonify({"code": -1, "message": str(e)})
+
+
+@goods_bp.route("/search/suggestions", methods=["GET"])
+@required_login
+def search_suggestions():
+    try:
+        uid = session.get("uid")
+        data = service.get_search_suggestions(uid)
+        return jsonify({"code": 0, "data": data})
+    except Exception as e:
+        return jsonify({"code": -1, "message": str(e)})
+
+
+@goods_bp.route("/search/history", methods=["DELETE"])
+@required_login
+def clear_search_history():
+    try:
+        uid = session.get("uid")
+        service.clear_search_history(uid)
+        return jsonify({"code": 0, "message": "已清空搜索历史"})
+    except Exception as e:
         return jsonify({"code": -1, "message": str(e)})
 
 

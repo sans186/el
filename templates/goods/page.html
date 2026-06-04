@@ -27,6 +27,25 @@
     .badge-desc-match { background: #fef3c7; color: #d97706; }
     .search-loading { text-align: center; padding: 40px; color: var(--text-muted); }
 
+    /* ─── 搜索建议下拉 ─── */
+    .search-dropdown-wrap { position: relative; }
+    .search-dropdown { position: absolute; top: 100%; left: 0; right: 0; margin-top: 6px; background: #fff; border-radius: 12px; box-shadow: 0 4px 24px rgba(0,0,0,0.12); z-index: 100; overflow: hidden; display: none; }
+    .search-dropdown.show { display: block; }
+    .search-dropdown-section { padding: 12px 16px 4px; }
+    .search-dropdown-section:first-child { padding-top: 14px; }
+    .search-dropdown-section:last-child { padding-bottom: 12px; }
+    .search-dropdown-title { display: flex; align-items: center; justify-content: space-between; font-size: 13px; font-weight: 700; color: #374151; margin-bottom: 8px; }
+    .search-dropdown-title .icon-label { display: flex; align-items: center; gap: 4px; }
+    .search-dropdown-title .btn-clear { background: none; border: none; color: #9ca3af; font-size: 12px; cursor: pointer; padding: 2px 6px; }
+    .search-dropdown-tags { display: flex; flex-wrap: wrap; gap: 8px; }
+    .search-dropdown-tag { display: inline-block; padding: 4px 14px; border-radius: 16px; font-size: 13px; cursor: pointer; transition: background 0.15s; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+    .search-dropdown-tag.hot { background: #fff5f0; color: #E8734A; }
+    .search-dropdown-tag.hot:active { background: #ffe4d6; }
+    .search-dropdown-tag.history { background: #f3f4f6; color: #4b5563; }
+    .search-dropdown-tag.history:active { background: #e5e7eb; }
+    .search-dropdown-empty { padding: 16px; text-align: center; color: #9ca3af; font-size: 13px; }
+    .search-dropdown-divider { height: 1px; background: #f3f4f6; margin: 0 16px; }
+
     /* ─── 列表网格 ─── */
     .goods-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; padding-bottom: 80px; }
     .goods-card { background: #fff; border-radius: var(--radius); box-shadow: var(--shadow-sm); overflow: hidden; transition: transform 0.15s; cursor: pointer; }
@@ -180,13 +199,33 @@
             <!-- 发布按钮已移至用户主页，此处不显示 -->
         </div>
         <!-- 搜索框 -->
-        <div class="search-wrap">
-            <div class="search-input-wrap">
-                <svg class="search-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-                <input type="text" id="goodsSearch" class="search-input" placeholder="搜索商品名称或描述..." autocomplete="off">
-                <button id="btnSearchClear" class="search-clear" type="button">✕</button>
+        <div class="search-dropdown-wrap">
+            <div class="search-wrap">
+                <div class="search-input-wrap">
+                    <svg class="search-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                    <input type="text" id="goodsSearch" class="search-input" placeholder="搜索商品名称或描述..." autocomplete="off">
+                    <button id="btnSearchClear" class="search-clear" type="button">✕</button>
+                </div>
+                <button id="btnSearchSubmit" class="search-btn" type="button">搜索</button>
             </div>
-            <button id="btnSearchSubmit" class="search-btn" type="button">搜索</button>
+            <!-- 搜索建议下拉 -->
+            <div class="search-dropdown" id="searchDropdown">
+                <div class="search-dropdown-section" id="hotSearchSection" style="display:none">
+                    <div class="search-dropdown-title">
+                        <span class="icon-label">🔥 热门搜索</span>
+                    </div>
+                    <div class="search-dropdown-tags" id="hotSearchTags"></div>
+                </div>
+                <div class="search-dropdown-divider" id="dropdownDivider" style="display:none"></div>
+                <div class="search-dropdown-section" id="historySearchSection" style="display:none">
+                    <div class="search-dropdown-title">
+                        <span class="icon-label">🕐 历史搜索</span>
+                        <button class="btn-clear" id="btnClearHistory" type="button">清空</button>
+                    </div>
+                    <div class="search-dropdown-tags" id="historySearchTags"></div>
+                </div>
+                <div class="search-dropdown-empty" id="searchDropdownEmpty" style="display:none">暂无搜索建议</div>
+            </div>
         </div>
         <div id="searchInfo" class="search-info"></div>
         <div id="goodsGrid" class="goods-grid"></div>
@@ -334,6 +373,8 @@ let myLoading = false;
 let searchKeyword = '';        // 当前搜索关键词
 let searchTimer = null;        // 搜索防抖 timer
 let abortController = null;    // 请求取消控制器
+let suggestionsCache = null;   // 搜索建议缓存
+let dropdownTimer = null;      // 下拉隐藏 timer
 
 // 异步AI识别相关
 let currentAiTaskId = null;
@@ -384,6 +425,59 @@ document.addEventListener('DOMContentLoaded', () => {
         if (kw) {
             clearTimeout(searchTimer);
             performSearch(kw);
+        }
+    });
+
+    // 搜索建议下拉
+    const searchInput = document.getElementById('goodsSearch');
+    const searchDropdown = document.getElementById('searchDropdown');
+
+    searchInput.addEventListener('focus', function() {
+        if (!this.value.trim()) {
+            showSuggestions();
+        }
+    });
+    searchInput.addEventListener('blur', function() {
+        dropdownTimer = setTimeout(() => hideSuggestions(), 150);
+    });
+    searchInput.addEventListener('input', function() {
+        hideSuggestions();
+    });
+
+    // 点击下拉面板时不触发 blur
+    searchDropdown.addEventListener('mousedown', function(e) {
+        e.preventDefault();
+    });
+    searchDropdown.addEventListener('click', function(e) {
+        const tag = e.target.closest('.search-dropdown-tag');
+        if (tag) {
+            const kw = tag.dataset.keyword;
+            searchInput.value = kw;
+            document.getElementById('btnSearchClear').style.display = '';
+            hideSuggestions();
+            performSearch(kw);
+        }
+    });
+
+    // 点击文档其他区域关闭下拉
+    document.addEventListener('click', function(e) {
+        if (!e.target.closest('.search-dropdown-wrap')) {
+            hideSuggestions();
+        }
+    });
+
+    // 清空历史
+    document.getElementById('btnClearHistory').addEventListener('click', async function(e) {
+        e.stopPropagation();
+        try {
+            const resp = await fetch('/goods/search/history', { method: 'DELETE' });
+            const json = await resp.json();
+            if (json.code !== 0) throw new Error(json.message);
+            // 更新缓存和 UI
+            if (suggestionsCache) suggestionsCache.history = [];
+            renderSuggestions();
+        } catch (err) {
+            console.error('清空历史失败:', err);
         }
     });
 
@@ -549,7 +643,9 @@ function loadMoreGoods() { if (!hasMore || loading) return; currentPage++; loadG
 // ============================================================
 function performSearch(kw) {
     searchKeyword = kw;
-    loadGoods(true);  // loadGoods 内部会更新 searchInfo 和加载状态
+    suggestionsCache = null;   // 搜索后刷新缓存，让历史记录更新
+    hideSuggestions();
+    loadGoods(true);
 }
 
 function clearSearch() {
@@ -557,6 +653,72 @@ function clearSearch() {
     document.getElementById('searchInfo').style.display = 'none';
     document.getElementById('searchInfo').textContent = '';
     loadGoods(true);
+}
+
+// ============================================================
+// 搜索建议下拉
+// ============================================================
+async function showSuggestions() {
+    clearTimeout(dropdownTimer);
+    const dropdown = document.getElementById('searchDropdown');
+    if (!dropdown.classList.contains('show')) {
+        dropdown.classList.add('show');
+        if (!suggestionsCache) {
+            await loadSuggestions();
+        }
+        renderSuggestions();
+    }
+}
+
+function hideSuggestions() {
+    clearTimeout(dropdownTimer);
+    document.getElementById('searchDropdown').classList.remove('show');
+}
+
+async function loadSuggestions() {
+    try {
+        const resp = await fetch('/goods/search/suggestions');
+        const json = await resp.json();
+        if (json.code === 0) {
+            suggestionsCache = json.data;
+        }
+    } catch (err) {
+        console.error('加载搜索建议失败:', err);
+    }
+}
+
+function renderSuggestions() {
+    const hotSection = document.getElementById('hotSearchSection');
+    const hotTags = document.getElementById('hotSearchTags');
+    const historySection = document.getElementById('historySearchSection');
+    const historyTags = document.getElementById('historySearchTags');
+    const divider = document.getElementById('dropdownDivider');
+    const empty = document.getElementById('searchDropdownEmpty');
+
+    const hot = suggestionsCache ? (suggestionsCache.hot || []) : [];
+    const history = suggestionsCache ? (suggestionsCache.history || []) : [];
+
+    // 热门搜索
+    if (hot.length > 0) {
+        hotSection.style.display = '';
+        hotTags.innerHTML = hot.map(k => `<span class="search-dropdown-tag hot" data-keyword="${escHtml(k)}">${escHtml(k)}</span>`).join('');
+    } else {
+        hotSection.style.display = 'none';
+    }
+
+    // 历史搜索
+    if (history.length > 0) {
+        historySection.style.display = '';
+        historyTags.innerHTML = history.map(k => `<span class="search-dropdown-tag history" data-keyword="${escHtml(k)}">${escHtml(k)}</span>`).join('');
+    } else {
+        historySection.style.display = 'none';
+    }
+
+    // 分割线
+    divider.style.display = (hot.length > 0 && history.length > 0) ? '' : 'none';
+
+    // 空状态
+    empty.style.display = (hot.length === 0 && history.length === 0) ? '' : 'none';
 }
 
 function renderGoods(items) {
