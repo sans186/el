@@ -265,6 +265,13 @@ class MySQL:
                     (delta, uid)
                 )
             else:
+                # 读取当前值，若减少后会变负数则记录告警（便于发现计数器漂移）
+                cur.execute(f"SELECT {field} FROM user WHERE uid = %s", (uid,))
+                row = cur.fetchone()
+                current = row[0] if row else 0
+                if current + delta < 0:
+                    print(f"[WARN] 用户统计异常: uid={uid} field={field} "
+                          f"current={current} delta={delta} would go negative, floor to 0")
                 cur.execute(
                     f"UPDATE user SET {field} = GREATEST({field} + %s, 0) WHERE uid = %s",
                     (delta, uid)

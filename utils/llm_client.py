@@ -28,7 +28,7 @@ class LLMClient:
     """OpenAI 兼容的多模态 LLM 客户端"""
 
     def __init__(self, model=None, api_key=None, base_url=None):
-        self.model = model or os.environ.get("GLM_MODEL", "glm-4.6v")
+        self.model = model or os.environ.get("GLM_MODEL", "glm-4v")
         self.api_key = api_key or os.environ.get("GLM_API_KEY")
         self.base_url = base_url or os.environ.get("GLM_BASE_URL", "https://open.bigmodel.cn/api/paas/v4/")
         if not self.api_key:

@@ -96,13 +96,26 @@ class Both_find_and_lost(MySQL):
                 # 4. 增加 finder 统计
                 self._change_user_stat(finder_uid, "handover_success_count", 1, conn)
                 self._change_user_stat(finder_uid, "credit_score", credit_bonus, conn)
-                # 5. 如果关联了 lost_item，同步更新
+                # 5. 如果关联了 lost_item，同步更新并维护计数
                 if lost_id:
                     cur.execute(
                         "UPDATE lost_item SET status = 'found' "
                         "WHERE lost_id = %s AND status = 'searching'",
                         (lost_id,)
                     )
+                    if cur.rowcount > 0:
+                        cur.execute(
+                            "SELECT owner_uid FROM lost_item WHERE lost_id = %s",
+                            (lost_id,)
+                        )
+                        lost_row = cur.fetchone()
+                        if lost_row:
+                            lost_owner = lost_row[0]
+                            self._change_user_stat(lost_owner, "lost_posted_count", -1, conn)
+
+                # 6. found_item 已认领，减少 finder 的 found_reported_count
+                self._change_user_stat(finder_uid, "found_reported_count", -1, conn)
+
                 print(f"认领请求 {request_id} 已确认，found_item={found_id} 已认领")
 
     def reject_claim_request(self, request_id, finder_uid):

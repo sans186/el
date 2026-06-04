@@ -55,7 +55,8 @@ class Chat_SQL(MySQL):
                     "INSERT INTO conversations (item_id) VALUES (%s)",
                     (item_id,),
                 )
-                conv_id = cur.lastrowid
+                cur.execute("SELECT MAX(id) FROM conversations")
+                conv_id = cur.fetchone()[0]
 
                 cur.execute(
                     "INSERT INTO conversation_participants (conversation_id, uid) VALUES (%s, %s), (%s, %s)",
@@ -64,7 +65,7 @@ class Chat_SQL(MySQL):
                 return conv_id
 
     def get_user_conversations(self, uid: int):
-        """获取用户参与的所有会话列表（含最新消息预览）。
+        """获取用户参与的所有会话列表（含最新消息预览和对方用户名）。
 
         使用 LEFT JOIN LATERAL (MySQL 8.0.14+) 替代相关子查询，
         避免每行执行两次独立子查询。
@@ -73,9 +74,12 @@ class Chat_SQL(MySQL):
             with conn.cursor() as cur:
                 cur.execute(
                     "SELECT c.id, c.item_id, c.created_at, "
-                    "       lm.content AS last_msg, lm.created_at AS last_msg_time "
+                    "       lm.content AS last_msg, lm.created_at AS last_msg_time, "
+                    "       other_u.uid AS other_uid, other_u.username AS other_name "
                     "FROM conversations c "
                     "JOIN conversation_participants p ON c.id = p.conversation_id "
+                    "JOIN conversation_participants other_p ON c.id = other_p.conversation_id AND other_p.uid != %s "
+                    "JOIN user other_u ON other_p.uid = other_u.uid "
                     "LEFT JOIN LATERAL ("
                     "    SELECT content, created_at FROM messages m "
                     "    WHERE m.conversation_id = c.id "
@@ -83,9 +87,22 @@ class Chat_SQL(MySQL):
                     ") lm ON TRUE "
                     "WHERE p.uid = %s "
                     "ORDER BY lm.created_at DESC",
-                    (uid,),
+                    (uid, uid),
                 )
                 return cur.fetchall()
+
+    def get_conversation_other_participant(self, conv_id: int, current_uid: int):
+        """获取会话中对方用户的信息（uid, username）。"""
+        with self.txn() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT u.uid, u.username "
+                    "FROM conversation_participants cp "
+                    "JOIN user u ON cp.uid = u.uid "
+                    "WHERE cp.conversation_id = %s AND cp.uid != %s",
+                    (conv_id, current_uid),
+                )
+                return cur.fetchone()
 
     # ------------------------------------------------------------------
     # 消息
@@ -99,7 +116,8 @@ class Chat_SQL(MySQL):
                     "INSERT INTO messages (conversation_id, sender_uid, content) VALUES (%s, %s, %s)",
                     (conversation_id, sender_uid, content),
                 )
-                return cur.lastrowid
+                cur.execute("SELECT MAX(id) FROM messages")
+                return cur.fetchone()[0]
 
     def get_messages(self, conversation_id: int, limit: int = 50):
         """获取某个会话的消息列表（含发送者用户名），按时间升序。"""
@@ -139,7 +157,8 @@ class Chat_SQL(MySQL):
                 cur.execute(
                     "INSERT INTO conversations (item_id) VALUES (NULL)",
                 )
-                conv_id = cur.lastrowid
+                cur.execute("SELECT MAX(id) FROM conversations")
+                conv_id = cur.fetchone()[0]
 
                 cur.execute(
                     "INSERT INTO conversation_participants (conversation_id, uid) VALUES (%s, %s), (%s, %s)",
@@ -168,6 +187,17 @@ class Chat_SQL(MySQL):
             with conn.cursor() as cur:
                 cur.execute(
                     "SELECT finder_uid FROM found_item WHERE found_id = %s",
+                    (item_id,),
+                )
+                row = cur.fetchone()
+                return row[0] if row else None
+
+    def get_goods_owner(self, item_id: int) -> int | None:
+        """获取商品发布者的 uid。"""
+        with self.txn() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT seller_uid FROM goods WHERE goods_id = %s",
                     (item_id,),
                 )
                 row = cur.fetchone()

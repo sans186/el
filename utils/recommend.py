@@ -70,7 +70,6 @@ class RecommendEngine:
     # ---------- 用户兴趣向量（带时间衰减） ----------
     def user_interest_vector_weighted(self, uid):
         """获取用户想要商品的平均向量，按时间衰减加权"""
-        # 从数据库获取想要商品及创建时间
         with self.db.txn() as conn:
             with conn.cursor() as cur:
                 cur.execute("""
@@ -85,16 +84,35 @@ class RecommendEngine:
         if not rows:
             return None
 
+        def _col(row, idx, name):
+            """优先按名称，回退按索引（兼容 remote API Row 和 pymysql tuple）"""
+            try:
+                return row[name]
+            except (KeyError, TypeError):
+                return row[idx]
+
         vectors = []
         now = datetime.now()
-        for goods_id, created_at, emb_json in rows:
+        for row in rows:
+            emb_json = _col(row, 2, 'embedding')
+            created_at = _col(row, 1, 'created_at')
             # 解析 embedding
             if isinstance(emb_json, str):
-                emb = json.loads(emb_json)
-            else:
+                try:
+                    emb = json.loads(emb_json)
+                except (json.JSONDecodeError, TypeError):
+                    continue
+            elif isinstance(emb_json, list):
                 emb = emb_json
+            else:
+                continue  # 非预期类型，跳过
             # 时间衰减权重：e^(-0.1 * days_ago)
             if created_at:
+                if isinstance(created_at, str):
+                    try:
+                        created_at = datetime.strptime(created_at, '%Y-%m-%d %H:%M:%S')
+                    except ValueError:
+                        created_at = now
                 days_ago = (now - created_at).days
                 weight = math.exp(-0.1 * days_ago)
             else:

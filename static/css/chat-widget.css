@@ -377,6 +377,25 @@
 }
 .chat-toast.show { opacity: 1; }
 
+/* 独立 toast（不受面板开关影响） */
+.chat-toast-standalone {
+    position: fixed;
+    top: 80px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: #333;
+    color: #fff;
+    padding: 10px 20px;
+    border-radius: 22px;
+    font-size: 13px;
+    z-index: 9999;
+    opacity: 0;
+    transition: opacity 0.25s;
+    pointer-events: none;
+    white-space: nowrap;
+}
+.chat-toast-standalone.show { opacity: 1; }
+
 /* ---------- 底部按钮区（列表视图）--------- */
 .chat-list-actions {
     padding: 10px 16px;

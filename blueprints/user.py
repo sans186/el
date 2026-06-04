@@ -75,3 +75,21 @@ def settings():
                      'handover_success_count': 0, 'goods_on_sale_count': 0,
                      'goods_sold_count': 0, 'credit_score': 0}
     return render_template('user/settings.html', active_tab='user', default_route='profile', user=user_dict)
+
+
+@user_bp.route("/settings/edit")
+def edit_profile_page():
+    """编辑个人资料独立页面"""
+    if not session.get('login'):
+        return redirect(url_for('index'))
+    uid = session.get('uid')
+    if not uid:
+        return redirect(url_for('index'))
+    try:
+        user_dict = service.get_profile(uid, uid)
+    except Exception as e:
+        print(f"[edit_profile] 查询用户失败: {e}")
+        user_dict = None
+    if user_dict is None:
+        user_dict = {'uid': uid, 'username': '', 'age': 0, 'gender': '', 'campus': ''}
+    return render_template('user/edit_profile.html', active_tab='user', user=user_dict)

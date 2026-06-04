@@ -164,6 +164,18 @@ class Find_SQL(MySQL):
                 )
                 expired_items = cur.rowcount
 
+                # 减扣 finder 的 found_reported_count
+                if expired_ids:
+                    cur.execute(
+                        "SELECT finder_uid, COUNT(*) FROM found_item "
+                        "WHERE found_id IN ({}) GROUP BY finder_uid".format(
+                            ','.join(['%s'] * len(expired_ids))
+                        ),
+                        expired_ids
+                    )
+                    for finder_uid, cnt in cur.fetchall():
+                        self._change_user_stat(finder_uid, "found_reported_count", -cnt, conn)
+
                 cur.execute(
                     "UPDATE claim_request SET status = 'expired' "
                     "WHERE status = 'pending' "
@@ -174,8 +186,8 @@ class Find_SQL(MySQL):
                 expired_requests = cur.rowcount
 
                 if expired_items:
-                    print(f"过期处理: {expired_items} 个 found_item, "
-                          f"{expired_requests} 个认领请求 标记为 expired")
+                    print(f"过期处理: {expired_items} 个 found_item 标记为 expired, "
+                          f"{expired_requests} 个认领请求过期")
                 return expired_items, expired_requests
 
     @staticmethod

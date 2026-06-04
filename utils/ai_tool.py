@@ -39,6 +39,7 @@ class AITool:
     GOODS_STRUCTURED_PROMPT = (
         "请严格按以下 JSON 格式输出这张二手商品照片的分析结果，不要包含任何额外解释或标记：\n"
         "{\n"
+        '  "is_goods": true,\n'
         '  "category": "电子产品/图书教材/生活用品/服饰鞋包/运动户外/数码配件/家具家电/其他",\n'
         '  "brand": "品牌名称，若无则填 null",\n'
         '  "condition_grade": "全新/9成新/8成新/7成新/6成新及以下/无法判断",\n'
@@ -47,6 +48,8 @@ class AITool:
         '  "ai_summary": "50字内卖点描述"\n'
         "}\n"
         "规则：\n"
+        "- is_goods: 照片中是否为可出售的二手实体物品？自拍、风景、宠物、食物、截图、文档、"
+        "表情包、纯文字等明显不是二手商品的，填 false；否则填 true\n"
         "- category 必须从上述枚举中选择最匹配的一项\n"
         "- keywords 至少3个，用于搜索匹配\n"
         "- ai_summary 简洁描述商品核心卖点（品牌型号、成色、特色功能等），50字以内\n"
@@ -202,6 +205,7 @@ class AITool:
             colors = [["黑色"], ["白色"], ["红色"], ["蓝色"], ["黑", "红"]]
             keywords = [["耐用", "实惠", "好用"], ["经典", "畅销", "正品"]]
             return {
+                "is_goods": True,
                 "category": random.choice(categories),
                 "brand": random.choice(brands),
                 "condition_grade": random.choice(conditions),

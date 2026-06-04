@@ -257,6 +257,8 @@ class MySQL:
         if delta >= 0:
             sql = f"UPDATE user SET {field} = {field} + %s WHERE uid = %s"
         else:
+            # 负数操作会被 GREATEST 保护不破 0，记录告警便于发现计数器漂移
+            print(f"[WARN] 用户统计减少: uid={uid} field={field} delta={delta}")
             sql = f"UPDATE user SET {field} = GREATEST({field} + %s, 0) WHERE uid = %s"
 
         self._api_call('/api/execute', sql, (delta, uid))

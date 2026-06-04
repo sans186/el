@@ -333,7 +333,8 @@ class Goods(MySQL):
             pass  # 行为日志写入失败不影响主流程
 
     def delete_goods(self, goods_id):
-        """硬删除商品记录（需先下架）。CASCADE 自动清理 user_wanted_goods 和 user_goods_log。"""
+        """硬删除商品记录（需先下架）。CASCADE 自动清理 user_wanted_goods 和 user_goods_log。
+        若商品仍为 on_sale 状态（补偿删除场景），同步还原 goods_on_sale_count。"""
         with self.txn() as conn:
             with conn.cursor() as cur:
                 cur.execute(
@@ -346,6 +347,11 @@ class Goods(MySQL):
                 seller_uid, status = row
 
                 cur.execute("DELETE FROM goods WHERE goods_id = %s", (goods_id,))
+
+                # 补偿删除场景：商品可能仍为 on_sale（如 create_goods 中图片保存失败 / AI 校验不通过）
+                if status == "on_sale":
+                    self._change_user_stat(seller_uid, "goods_on_sale_count", -1, conn)
+
                 print(f"商品 {goods_id} 已永久删除")
 
     def log_recommend(self, uid, goods_id, position, score):

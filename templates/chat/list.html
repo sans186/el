@@ -1,0 +1,221 @@
+{% extends "layouts/base.html" %}
+{% block title %}消息 — 404 Has Found{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/chat-widget.css') }}">
+<style>
+    .chat-list-page {
+        max-width: 640px;
+        margin: 0 auto;
+        padding: 0;
+        min-height: calc(100vh - 56px - var(--tabbar-height, 64px));
+        display: flex;
+        flex-direction: column;
+    }
+
+    .chat-list-header {
+        display: flex;
+        align-items: center;
+        padding: 12px 16px;
+        background: #fff;
+        border-bottom: 1px solid #f0f0f0;
+        flex-shrink: 0;
+    }
+    .chat-list-header-title {
+        flex: 1;
+        font-weight: 700;
+        font-size: 18px;
+        text-align: center;
+    }
+    .chat-list-header-back {
+        background: none;
+        border: none;
+        color: #333;
+        cursor: pointer;
+        padding: 4px;
+        display: flex;
+        align-items: center;
+    }
+
+    /* 联系人卡片 */
+    .chat-contacts {
+        flex: 1;
+        overflow-y: auto;
+        background: #fff;
+    }
+
+    .chat-contact-card {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 14px 16px;
+        border-bottom: 1px solid #f5f5f5;
+        cursor: pointer;
+        transition: background 0.15s;
+        text-decoration: none;
+        color: inherit;
+    }
+    .chat-contact-card:hover { background: #fafafa; }
+    .chat-contact-card:active { background: #f3f3f3; }
+
+    .chat-contact-avatar {
+        width: 48px;
+        height: 48px;
+        border-radius: 50%;
+        background: linear-gradient(135deg, #FFF0EB, #FFE0D5);
+        color: #E8734A;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 18px;
+        font-weight: 700;
+        flex-shrink: 0;
+    }
+
+    .chat-contact-body {
+        flex: 1;
+        min-width: 0;
+    }
+    .chat-contact-name {
+        font-size: 15px;
+        font-weight: 600;
+        color: #1a1a1a;
+        margin-bottom: 3px;
+    }
+    .chat-contact-preview {
+        font-size: 13px;
+        color: #999;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .chat-contact-side {
+        text-align: right;
+        flex-shrink: 0;
+        min-width: 55px;
+    }
+    .chat-contact-time {
+        font-size: 11px;
+        color: #bbb;
+        margin-bottom: 3px;
+    }
+    .chat-contact-badge {
+        display: inline-block;
+        min-width: 20px;
+        height: 20px;
+        border-radius: 10px;
+        background: #ef4444;
+        color: #fff;
+        font-size: 11px;
+        font-weight: 700;
+        text-align: center;
+        line-height: 20px;
+        padding: 0 6px;
+        margin-top: 2px;
+    }
+
+    /* 空状态 */
+    .chat-list-empty {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        color: #ccc;
+        gap: 12px;
+        padding: 40px;
+    }
+    .chat-list-empty-icon { font-size: 56px; opacity: 0.3; }
+    .chat-list-empty-title { font-size: 16px; color: #999; font-weight: 600; }
+    .chat-list-empty-desc { font-size: 13px; color: #bbb; text-align: center; line-height: 1.6; }
+
+    /* 刷新提示 */
+    .chat-list-refresh {
+        text-align: center;
+        padding: 12px;
+        font-size: 12px;
+        color: #ccc;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="chat-list-page">
+    <div class="chat-list-header">
+        <button class="chat-list-header-back" onclick="window.history.back()">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="15 18 9 12 15 6"/></svg>
+        </button>
+        <div class="chat-list-header-title">消息</div>
+        <div style="width:22px"></div><!-- 占位保持标题居中 -->
+    </div>
+
+    {% if conversations %}
+    <div class="chat-contacts" id="chatContacts">
+        {% for c in conversations %}
+        <a class="chat-contact-card" href="{{ url_for('chat.room', conversation_id=c['id']) }}">
+            <div class="chat-contact-avatar">{{ (c['other_name'] or '对')[0] | upper }}</div>
+            <div class="chat-contact-body">
+                <div class="chat-contact-name">{{ c['other_name'] or '对方' }}</div>
+                <div class="chat-contact-preview">{{ c['last_msg'] or '点击开始聊天' }}</div>
+            </div>
+            <div class="chat-contact-side">
+                {% if c['last_msg_time'] %}
+                {% set time_str = c['last_msg_time']|string %}
+                <div class="chat-contact-time">{{ time_str[5:16] }}</div>
+                {% endif %}
+            </div>
+        </a>
+        {% endfor %}
+        <div class="chat-list-refresh">下拉刷新 · 实时更新</div>
+    </div>
+    {% else %}
+    <div class="chat-list-empty">
+        <div class="chat-list-empty-icon">💬</div>
+        <div class="chat-list-empty-title">暂无聊天记录</div>
+        <div class="chat-list-empty-desc">在失物详情或商品详情页<br>点击"联系"按钮发起聊天</div>
+    </div>
+    {% endif %}
+</div>
+
+<script>
+(function() {
+    'use strict';
+    // 每 3 秒刷新会话列表预览
+    var POLL = 3000;
+    var timer = null;
+    var $contacts = document.getElementById('chatContacts');
+    if (!$contacts) return;
+
+    timer = setInterval(function() {
+        fetch('/chat/api/conversations')
+            .then(function(r) { return r.json(); })
+            .then(function(data) {
+                if (!data || !data.length) return;
+                // 只刷新预览文本和时间，不重建 DOM
+                var cards = $contacts.querySelectorAll('.chat-contact-card');
+                cards.forEach(function(card, i) {
+                    if (i >= data.length) return;
+                    var c = data[i];
+                    var previewEl = card.querySelector('.chat-contact-preview');
+                    var timeEl = card.querySelector('.chat-contact-time');
+                    if (previewEl && c.last_msg) {
+                        previewEl.textContent = c.last_msg;
+                    }
+                    if (timeEl && c.last_msg_time) {
+                        timeEl.textContent = c.last_msg_time.substring(5, 16);
+                    }
+                });
+            })
+            .catch(function() {});
+    }, POLL);
+
+    window.addEventListener('beforeunload', function() {
+        if (timer) { clearInterval(timer); timer = null; }
+    });
+    window.addEventListener('pagehide', function() {
+        if (timer) { clearInterval(timer); timer = null; }
+    });
+})();
+</script>
+{% endblock %}

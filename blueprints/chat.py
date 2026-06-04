@@ -1,3 +1,5 @@
+import traceback
+
 from flask import Blueprint, request, render_template, redirect, session, url_for, flash, jsonify
 
 from dal.Chat_SQL import Chat_SQL
@@ -5,6 +7,52 @@ from utils.auth_decorators import required_login
 
 chat_db = Chat_SQL()
 chat_bp = Blueprint("chat", __name__)
+
+
+# ------------------------------------------------------------------
+#  会话列表页面
+# ------------------------------------------------------------------
+
+@required_login
+@chat_bp.route("/list")
+def list_conversations():
+    """聊天列表页面"""
+    uid = session.get("uid")
+    conversations = chat_db.get_user_conversations(uid)
+    return render_template("chat/list.html",
+                           conversations=conversations,
+                           current_uid=uid,
+                           active_tab="lost",
+                           default_route="home")
+
+
+# ------------------------------------------------------------------
+#  会话列表 API
+# ------------------------------------------------------------------
+
+@required_login
+@chat_bp.route("/api/conversations")
+def api_conversations():
+    """获取当前用户的会话列表 JSON"""
+    uid = session.get("uid")
+    conversations = chat_db.get_user_conversations(uid)
+    result = []
+    for c in conversations:
+        result.append({
+            "id": c["id"],
+            "item_id": c["item_id"],
+            "created_at": str(c["created_at"]) if c["created_at"] else None,
+            "last_msg": c["last_msg"],
+            "last_msg_time": str(c["last_msg_time"]) if c["last_msg_time"] else None,
+            "other_uid": c["other_uid"],
+            "other_name": c["other_name"] or "对方",
+        })
+    return jsonify(result)
+
+
+# ------------------------------------------------------------------
+#  发起会话
+# ------------------------------------------------------------------
 
 @required_login
 @chat_bp.route("/start/<int:item_id>")
@@ -15,10 +63,12 @@ def start_conversation(item_id):
     """
     uid = session.get("uid")
 
-    # 尝试从 lost_item 找所有者；若找不到则尝试 found_item
+    # 依次尝试 lost_item → found_item → goods 找所有者
     owner_uid = chat_db.get_lost_item_owner(item_id)
     if owner_uid is None:
         owner_uid = chat_db.get_found_item_owner(item_id)
+    if owner_uid is None:
+        owner_uid = chat_db.get_goods_owner(item_id)
 
     if owner_uid is None:
         flash("物品不存在或已被删除", "error")
@@ -34,7 +84,41 @@ def start_conversation(item_id):
         flash(f"创建会话失败: {e}", "error")
         return redirect(url_for("home"))
 
+    # AJAX 请求返回 JSON，浏览器直接请求则重定向
+    if request.headers.get("Accept", "").startswith("application/json"):
+        return jsonify({"success": True, "conv_id": conv_id})
+
     return redirect(url_for("chat.room", conversation_id=conv_id))
+
+
+# ------------------------------------------------------------------
+#  发起会话 API（JSON，供 AJAX 使用）
+# ------------------------------------------------------------------
+
+@required_login
+@chat_bp.route("/api/start/<int:item_id>")
+def api_start_conversation(item_id):
+    """通过物品 ID 创建/获取会话，返回 JSON。"""
+    uid = session.get("uid")
+
+    try:
+        owner_uid = chat_db.get_lost_item_owner(item_id)
+        if owner_uid is None:
+            owner_uid = chat_db.get_found_item_owner(item_id)
+        if owner_uid is None:
+            owner_uid = chat_db.get_goods_owner(item_id)
+
+        if owner_uid is None:
+            return jsonify({"success": False, "message": "物品不存在或已被删除"}), 404
+
+        if owner_uid == uid:
+            return jsonify({"success": False, "message": "不能与自己聊天"}), 400
+
+        conv_id = chat_db.get_or_create_conversation(item_id, uid, owner_uid)
+        return jsonify({"success": True, "conv_id": conv_id})
+    except Exception as e:
+        traceback.print_exc()
+        return jsonify({"success": False, "message": str(e)}), 500
 
 
 @required_login
@@ -56,7 +140,6 @@ def start_conversation_with_user():
         return jsonify({"success": False, "message": "不能与自己聊天"}), 400
 
     # 验证目标用户存在
-    user_sql = None
     try:
         from dal.User_SQL import User_SQL
         user_sql = User_SQL()
@@ -72,6 +155,10 @@ def start_conversation_with_user():
         return jsonify({"success": False, "message": f"创建会话失败: {e}"}), 500
 
 
+# ------------------------------------------------------------------
+#  聊天室页面
+# ------------------------------------------------------------------
+
 @required_login
 @chat_bp.route("/<int:conversation_id>")
 def room(conversation_id):
@@ -79,14 +166,14 @@ def room(conversation_id):
     uid = session.get("uid")
     messages = chat_db.get_messages(conversation_id)
 
-    # 确定对方用户名（从消息中找第一条例外的发送者）
-    other_name = "对方"
-    other_uid = None
-    for m in messages:
-        if m['sender_uid'] != uid:
-            other_name = m.get('username', '对方')
-            other_uid = m['sender_uid']
-            break
+    # 从 participants 表获取对方用户信息
+    other = chat_db.get_conversation_other_participant(conversation_id, uid)
+    if other:
+        other_uid = other["uid"]
+        other_name = other["username"] or "对方"
+    else:
+        other_uid = None
+        other_name = "对方"
 
     return render_template("chat/room.html",
                            conversation_id=conversation_id,
@@ -95,8 +182,30 @@ def room(conversation_id):
                            other_name=other_name,
                            other_uid=other_uid,
                            active_tab="lost",
-                           default_route="lost")
+                           default_route="home")
 
+
+# ------------------------------------------------------------------
+#  会话信息 API
+# ------------------------------------------------------------------
+
+@required_login
+@chat_bp.route("/<int:conversation_id>/info")
+def conversation_info(conversation_id):
+    """获取会话信息 JSON（对方用户名等）"""
+    uid = session.get("uid")
+    other = chat_db.get_conversation_other_participant(conversation_id, uid)
+    if other:
+        return jsonify({
+            "other_uid": other["uid"],
+            "other_name": other["username"] or "对方",
+        })
+    return jsonify({"other_uid": None, "other_name": "对方"})
+
+
+# ------------------------------------------------------------------
+#  发送 & 接收消息
+# ------------------------------------------------------------------
 
 @required_login
 @chat_bp.route("/<int:conversation_id>/send", methods=["POST"])
@@ -119,6 +228,7 @@ def send_message(conversation_id):
     try:
         chat_db.send_message(conversation_id, uid, content)
     except Exception as e:
+        traceback.print_exc()
         if request.is_json:
             return jsonify({"error": str(e)}), 500
         flash(f"发送失败: {e}", "error")

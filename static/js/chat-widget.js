@@ -5,9 +5,9 @@
  * 基于 jfoot/blueprints/chat.py 后端API，纯前端实现。
  *
  * 后端 API：
- *   GET  /chat/start/<item_id>  → 302 重定向到 /chat/<conv_id>
- *   GET  /chat/<conv_id>/messages → JSON 消息列表
- *   POST /chat/<conv_id>/send     → 发送消息 (JSON: {content})
+ *   GET  /chat/api/start/<item_id> → JSON {conv_id} 创建/获取会话
+ *   GET  /chat/<conv_id>/messages  → JSON 消息列表
+ *   POST /chat/<conv_id>/send      → 发送消息 (JSON: {content})
  *
  * 用法：
  *   // 从商品详情页发起聊天
@@ -86,12 +86,17 @@ var ChatWidget = (function () {
             '    </button>' +
             '  </div>' +
             '  <div id="chatWidgetListActions" class="chat-list-actions show">' +
-            '    <button class="chat-list-btn" onclick="location.href=\'/lost/page\'">🔍 去失物页面找人聊聊</button>' +
+            '    <button class="chat-list-btn" onclick="location.href=\'/chat/list\'">📋 查看全部消息</button>' +
             '  </div>' +
-            '  <div class="chat-toast" id="chatWidgetToast"></div>' +
+            '' +
             '</div>';
 
         document.body.insertAdjacentHTML('beforeend', entryHTML + panelHTML);
+        // 独立的 toast，不受面板开关影响
+        if (!document.getElementById('chatToastStandalone')) {
+            document.body.insertAdjacentHTML('beforeend',
+                '<div id="chatToastStandalone" class="chat-toast-standalone"></div>');
+        }
         cacheDom();
         bindEvents();
         updateBadgeFromStorage();
@@ -478,11 +483,17 @@ var ChatWidget = (function () {
     }
 
     function _showPanelToast(msg) {
-        var toast = _sel('chatWidgetToast');
-        if (!toast) return;
+        var toast = document.getElementById('chatToastStandalone');
+        if (!toast) {
+            toast = _sel('chatWidgetToast');
+        }
+        if (!toast) {
+            (window.showToast || alert)(msg);
+            return;
+        }
         toast.textContent = msg;
         toast.classList.add('show');
-        setTimeout(function () { toast.classList.remove('show'); }, 2000);
+        setTimeout(function () { toast.classList.remove('show'); }, 2500);
     }
 
     // ─── 公开 API ───
@@ -501,30 +512,22 @@ var ChatWidget = (function () {
             if (!itemId) return;
             if (!$panel) init();
 
-            fetch('/chat/start/' + itemId, { redirect: 'manual' })
-                .then(function (resp) {
-                    if (resp.status === 302 || resp.status === 301) {
-                        var location = resp.headers.get('Location') || '';
-                        var match = location.match(/\/chat\/(\d+)/);
-                        if (match) {
-                            var convId = parseInt(match[1]);
-                            saveConversation(convId, {
-                                other_name: otherName || '对方',
-                                item_id: itemId,
-                                last_time: new Date().toISOString().replace('T', ' ').substring(0, 19)
-                            });
-                            openConversation(convId, otherName, itemId);
-                            if (!$panel.classList.contains('open')) {
-                                openPanel();
-                            }
-                            return;
+            fetch('/chat/api/start/' + itemId)
+                .then(function (r) { return r.json(); })
+                .then(function (data) {
+                    if (data.success) {
+                        var convId = data.conv_id;
+                        saveConversation(convId, {
+                            other_name: otherName || '对方',
+                            item_id: itemId,
+                            last_time: new Date().toISOString().replace('T', ' ').substring(0, 19)
+                        });
+                        openConversation(convId, otherName, itemId);
+                        if (!$panel.classList.contains('open')) {
+                            openPanel();
                         }
-                    }
-                    // 未登录或其他错误 → 跳转到登录
-                    if (resp.status === 302 || resp.redirected) {
-                        window.location.href = '/auth/login';
                     } else {
-                        _showPanelToast('发起聊天失败');
+                        _showPanelToast(data.message || '发起聊天失败');
                     }
                 })
                 .catch(function () {
