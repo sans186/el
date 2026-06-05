@@ -682,7 +682,6 @@
     </div>
     <div class="settings-panel-item" id="panel-logout">
       <div class="settings-panel-icon">🚪</div>
-      <div class="settings-panel-label" style="color:#DC2626">退出登录</div>
     </div>
     <div class="settings-panel-item cancel-item" id="close-settings-panel">
       <div class="settings-panel-label" style="text-align:center;color:#888">取消</div>
@@ -697,7 +696,7 @@
   var _profileUid = {{ profile_user.uid }};
 
   function showToast(msg) {
-    if (typeof window.showToast === 'function') return window.showToast(msg);
+    // 本页使用独立的 #globalToast，去掉对 window.showToast 的自调用检查
     var toast = document.getElementById('globalToast');
     if (!toast) {
       toast = document.createElement('div');
@@ -813,6 +812,7 @@
           }
         });
       }
+
     } else {
       loadUserGoods(_profileUid);
     }
@@ -847,6 +847,10 @@
       logoutBtn.addEventListener('click', function() {
         closePanel();
         if (confirm('确定要退出登录吗？')) {
+          if (typeof MAuth !== 'undefined' && MAuth.logout) {
+            MAuth.logout();
+          }
+          localStorage.removeItem('404hf_user');
           window.location.href = "{{ url_for('auth.logout') }}";
         }
       });

@@ -97,8 +97,9 @@ function renderCards(items) {
   if (empty) empty.style.display = 'none';
 
   lostFeedList.innerHTML = items.map(function(item) {
-    var icon = getCategoryIcon(item.description || item.title);
-    var title = item.title || (item.description || '').substring(0, 25) || '无标题';
+    var desc = item.description || '';
+    // title 优先使用 item.title，其次取描述前 30 字
+    var title = item.title || desc.substring(0, 30) || '无标题';
     var location = item.location || '未知地点';
     var time = item.lost_time || item.found_time || item.create_time || '';
     // 格式化时间显示
@@ -106,12 +107,20 @@ function renderCards(items) {
       time = time.substring(0, 16);
     }
     var status = item.status || '';
+    var icon = getCategoryIcon(desc || title);
+
+    // 用 emoji 包裹中文标签，确保语义清晰
     var imgHtml = item.image
       ? '<img src="' + item.image + '" alt="' + title + '" style="width:100%;height:100%;object-fit:cover;border-radius:10px;">'
       : '<span class="card-emoji">' + icon + '</span>';
 
+    var typeLabel = (item.type === 'seeking') ? '寻物' : '招领';
+
     return '<div class="feed-card" data-item-id="' + item.id + '" data-item-type="' + (item.type || lostFoundState.tab) + '" style="cursor:pointer;">'
-      + '<div class="feed-card-img">' + imgHtml + '</div>'
+      + '<div class="feed-card-img">'
+        + imgHtml
+        + '<span class="card-type-badge">' + typeLabel + '</span>'
+      + '</div>'
       + '<div class="feed-card-body">'
         + '<div class="feed-card-title">' + title + '</div>'
         + '<div class="feed-card-meta">📍 ' + location + (time ? ' · 🕐 ' + time : '') + '</div>'
@@ -137,14 +146,22 @@ function renderLostList(filters) {
 // ─── 渲染详情（覆盖 home.js 版本）─────────
 function renderDetail() {
   var id = Router.params ? Router.params.id : null;
-  var type = Router.params ? Router.params.type : 'found';
+  var type = Router.params ? Router.params.type : null;
 
+  // 向后兼容：如果 Router.params 中没有 type，尝试从上一个已知状态推断
   if (!id) {
     var detailContent = document.getElementById('detailContent');
     if (detailContent) {
-      detailContent.innerHTML = '<div style="text-align:center;padding:40px;color:#999;">物品信息缺失</div>';
+      detailContent.innerHTML = '<div style="text-align:center;padding:40px;color:#999;">物品信息缺失，请返回列表重试</div>';
     }
+    console.warn('[lost-found] renderDetail: 缺少物品 ID，Router.params=', Router.params);
     return;
+  }
+
+  // 如果 type 未设置，从 lostFoundState.tab 推断
+  if (!type) {
+    type = lostFoundState.tab || 'found';
+    console.warn('[lost-found] renderDetail: type 未指定，推断为', type);
   }
 
   var detailContent = document.getElementById('detailContent');
@@ -163,12 +180,19 @@ function renderDetail() {
       }
 
       var item = data.data;
-      var icon = getCategoryIcon(item.description || item.title);
-      var title = item.title || '无标题';
+      var icon = getCategoryIcon(item.description || item.title || '');
+      var title = item.title || (item.description || '').substring(0, 30) || '无标题';
       var location = item.location || '未知地点';
       var time = item.lost_time || item.found_time || item.create_time || '';
+      if (time && time.length > 16) {
+        time = time.substring(0, 16);
+      }
       var status = item.status || '';
       var desc = item.description || '暂无详细描述';
+      var username = item.username || '匿名';
+      var campus = item.campus || '';
+      var itemType = item.type || type;
+      var typeLabel = (itemType === 'seeking') ? '寻物启事' : '招领启事';
 
       if (detailContent) {
         detailContent.innerHTML =
@@ -178,16 +202,17 @@ function renderDetail() {
             '<div style="margin-top:8px">' + statusTagHTML(status) + '</div>' +
           '</div>' +
           '<div class="detail-info">' +
-            '<div class="detail-row"><span class="detail-label">发布者</span><span>👤 ' + (item.username || '匿名') + '</span></div>' +
+            '<div class="detail-row"><span class="detail-label">物品类型</span><span>' + typeLabel + '</span></div>' +
+            '<div class="detail-row"><span class="detail-label">发布者</span><span>👤 ' + username + '</span></div>' +
             '<div class="detail-row"><span class="detail-label">地点</span><span>📍 ' + location + '</span></div>' +
-            '<div class="detail-row"><span class="detail-label">时间</span><span>🕐 ' + time + '</span></div>' +
-            (item.campus ? '<div class="detail-row"><span class="detail-label">校区</span><span>' + item.campus + '</span></div>' : '') +
+            '<div class="detail-row"><span class="detail-label">时间</span><span>🕐 ' + (time || '未知') + '</span></div>' +
+            (campus ? '<div class="detail-row"><span class="detail-label">校区</span><span>' + campus + '</span></div>' : '') +
           '</div>' +
           '<div class="detail-desc">' +
             '<h3>详情描述</h3>' +
             '<p>' + desc + '</p>' +
           '</div>' +
-          '<button class="btn-primary-full" style="margin-top:16px" onclick="handleContactClick(' + item.id + ',\'' + (item.type || type) + '\')">联系发布者</button>';
+          '<button class="btn-primary-full" style="margin-top:16px" onclick="handleContactClick(' + item.id + ',\'' + itemType + '\')">💬 联系发布者</button>';
       }
     })
     .catch(function(err) {

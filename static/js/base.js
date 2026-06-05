@@ -175,11 +175,12 @@ const Router = {
     }
   },
   goTo(route, params) {
-    this.navigate(route);
+    // 必须在 navigate() 之前设置 params，因为 navigate() 会同步调用
+    // renderDetail() 等渲染函数，这些函数依赖 Router.params
     if (params) {
-      // Store params for later use
       this.params = params;
     }
+    this.navigate(route);
   }
 };
 

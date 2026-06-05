@@ -43,6 +43,8 @@ class UserService:
                         raise ValueError('用户名不能为空')
                     value = value.strip()
                 elif field == 'age':
+                    if not value or str(value).strip() == '':
+                        continue  # 允许年龄为空，跳过更新
                     value = int(value)
                     if value <= 0 or value > 150:
                         raise ValueError('年龄不合法')
