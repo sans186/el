@@ -32,6 +32,76 @@ def result():
     )
 
 
+# ==================== AI 智能匹配页面 ====================
+
+@match_bp.route("/ai")
+@required_login
+def ai_match_page():
+    """渲染 AI 智能匹配页面（需要登录）"""
+    return render_template(
+        "match/ai_match.html",
+        active_tab="lost",
+        default_route="match_ai",
+    )
+
+
+@match_bp.route("/api/paired")
+@required_login_api
+def api_paired():
+    """
+    获取当前用户已匹配的寻物启事与招领启事的配对结果。
+    GET /match/api/paired
+    返回：{ "paired": [{ "lost": {...}, "found": {...}, "similarity": 0.92 }, ...] }
+    """
+    uid = session.get("uid")
+    try:
+        data = service.get_paired_matches(uid)
+        return jsonify({"success": True, **data})
+    except Exception as e:
+        return jsonify({"success": False, "message": str(e)}), 500
+
+
+@match_bp.route("/api/unmatched")
+@required_login_api
+def api_unmatched():
+    """
+    获取当前用户尚未匹配到招领启事的寻物启事列表。
+    GET /match/api/unmatched
+    返回：{ "unmatched": [{ "lost_id": 5, "title": "...", "location": "...", "time": "...", "image": "..." }, ...] }
+    """
+    uid = session.get("uid")
+    try:
+        data = service.get_unmatched_lost(uid)
+        return jsonify({"success": True, **data})
+    except Exception as e:
+        return jsonify({"success": False, "message": str(e)}), 500
+
+
+# ==================== 用户信息 API ====================
+
+@match_bp.route("/api/me")
+def api_me():
+    """
+    获取当前登录用户的基本信息。
+    GET /match/api/me
+    未登录时返回 401；已登录时返回 { "uid": 17, "username": "testuser" }
+    """
+    if not session.get("login") or not session.get("uid"):
+        return jsonify({"success": False, "message": "请先登录"}), 401
+    uid = session.get("uid")
+    # 可选：从数据库查询用户名
+    username = session.get("username", "")
+    is_admin = session.get("is_admin", False)
+    is_station_manager = session.get("is_station_manager", False)
+    return jsonify({
+        "success": True,
+        "uid": uid,
+        "username": username,
+        "is_admin": is_admin,
+        "is_station_manager": is_station_manager,
+    })
+
+
 @match_bp.route("/claim/<int:found_id>", methods=["POST"])
 @required_login_api
 def claim(found_id):

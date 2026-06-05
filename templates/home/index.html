@@ -183,3 +183,146 @@
 </section>
 
 {% endblock %}
+
+{% block extra_css %}
+<!-- 铃铛下拉菜单样式（仅首页使用） -->
+<style>
+/* 铃铛按钮包装器 */
+.notif-wrapper {
+  position: relative;
+  display: inline-block;
+}
+
+/* 下拉菜单 */
+.notif-dropdown {
+  display: none;
+  position: absolute;
+  top: 100%;
+  right: 0;
+  margin-top: 8px;
+  background: #fff;
+  border-radius: 14px;
+  box-shadow: 0 6px 24px rgba(0,0,0,0.14);
+  min-width: 180px;
+  padding: 6px 0;
+  z-index: 1000;
+  animation: dropdownFadeIn 0.2s ease;
+}
+
+.notif-dropdown.show {
+  display: block;
+}
+
+@keyframes dropdownFadeIn {
+  from { opacity: 0; transform: translateY(-6px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+.notif-dropdown-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 12px 18px;
+  border: none;
+  background: none;
+  font-size: 14px;
+  font-weight: 600;
+  color: #333;
+  cursor: pointer;
+  transition: background 0.15s;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.notif-dropdown-item:hover {
+  background: #fff5f0;
+  color: #E8734A;
+}
+
+.notif-dropdown-item:active {
+  background: #ffe8dc;
+}
+
+/* 下拉菜单小三角 */
+.notif-dropdown::before {
+  content: '';
+  position: absolute;
+  top: -6px;
+  right: 16px;
+  width: 12px;
+  height: 12px;
+  background: #fff;
+  transform: rotate(45deg);
+  box-shadow: -2px -2px 4px rgba(0,0,0,0.04);
+}
+</style>
+{% endblock %}
+
+{% block extra_js %}
+<!-- 铃铛下拉菜单交互逻辑 -->
+<script>
+(function() {
+  'use strict';
+
+  /**
+   * 铃铛图标下拉菜单
+   * 为首页导航栏的铃铛按钮添加"智能匹配失物"入口
+   */
+  function initBellDropdown() {
+    var notifBtn = document.getElementById('notifBtn');
+    if (!notifBtn) return;
+
+    // 1. 创建包装器，将铃铛按钮包起来方便定位
+    var wrapper = document.createElement('div');
+    wrapper.className = 'notif-wrapper';
+    notifBtn.parentNode.insertBefore(wrapper, notifBtn);
+    wrapper.appendChild(notifBtn);
+
+    // 2. 创建下拉菜单
+    var dropdown = document.createElement('div');
+    dropdown.className = 'notif-dropdown';
+    dropdown.id = 'notifDropdown';
+    dropdown.innerHTML = (
+      '<button class="notif-dropdown-item" id="btnAiMatch">' +
+        '🤖 智能匹配失物' +
+      '</button>'
+    );
+    wrapper.appendChild(dropdown);
+
+    // 3. 铃铛点击：切换菜单显隐
+    notifBtn.addEventListener('click', function(e) {
+      e.stopPropagation();
+      dropdown.classList.toggle('show');
+    });
+
+    // 4. 点击菜单项：跳转到匹配页面
+    var aiMatchBtn = document.getElementById('btnAiMatch');
+    if (aiMatchBtn) {
+      aiMatchBtn.addEventListener('click', function(e) {
+        e.stopPropagation();
+        dropdown.classList.remove('show');
+        window.location.href = '/match/ai';
+      });
+    }
+
+    // 5. 点击页面其他区域关闭菜单
+    document.addEventListener('click', function() {
+      dropdown.classList.remove('show');
+    });
+
+    // 6. 阻止菜单内部点击冒泡（防止关闭）
+    dropdown.addEventListener('click', function(e) {
+      e.stopPropagation();
+    });
+  }
+
+  // DOM 加载完成后初始化
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initBellDropdown);
+  } else {
+    initBellDropdown();
+  }
+})();
+</script>
+{% endblock %}

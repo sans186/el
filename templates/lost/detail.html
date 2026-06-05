@@ -143,9 +143,9 @@
         <div class="detail-body">
             <div class="detail-title">{{ item.get('title', item.get('description', '无标题')) }}</div>
             <div class="detail-meta">
-                <span>📍 {{ item.get('last_seen_location', item.get('location', '未知')) }}</span>
-                <span>🕐 {{ item.get('lost_time', item.get('last_seen_time', item.get('create_time', ''))) }}</span>
-                <span>👤 <a href="/user/{{ item['owner_uid'] }}" style="color:#E8734A;text-decoration:none;">{{ item.get('username', '匿名') }}</a></span>
+                <span>{{ item.get('last_seen_location', item.get('location', '未知')) }}</span>
+                <span>{{ item.get('lost_time', item.get('last_seen_time', item.get('create_time', ''))) }}</span>
+                <span><a href="/user/{{ item['owner_uid'] }}" style="color:#E8734A;text-decoration:none;">{{ item.get('username', '匿名') }}</a></span>
             </div>
             <div class="detail-desc">{{ item.get('description', '暂无描述') }}</div>
             <div class="detail-status status-{{ item.get('status', 'searching') }}">
@@ -163,11 +163,11 @@
             <div class="detail-actions">
                 <a href="{{ url_for('chat.start_conversation', item_id=item['lost_id'] if 'lost_id' in item else item['find_id']) }}"
                    class="btn-primary-action">
-                    💬 联系发布者
+                    联系发布者
                 </a>
                 <button class="btn-outline"
                         onclick="if(typeof ChatWidget!=='undefined'){ChatWidget.openWithItem({{ item['lost_id'] if 'lost_id' in item else item['find_id'] }}, '{{ item.get('username', '对方') }}')}else{location.href='{{ url_for('chat.start_conversation', item_id=item['lost_id'] if 'lost_id' in item else item['find_id']) }}'}">
-                    💬 快速聊天
+                    快速聊天
                 </button>
             </div>
             {% else %}

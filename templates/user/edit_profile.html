@@ -219,11 +219,22 @@
   var btn = document.getElementById('btnSave');
   var feedback = document.getElementById('saveFeedback');
 
+  // 防御：关键元素缺失时静默退出，避免阻塞页面
+  if (!form || !btn || !feedback) {
+    console.error('[editProfile] 缺少必需元素：form=%s btn=%s feedback=%s',
+      !!form, !!btn, !!feedback);
+    return;
+  }
+
   function showFeedback(msg, type) {
+    if (!feedback) return;
     feedback.textContent = msg;
     feedback.className = 'save-feedback ' + type;
     if (type === 'success') {
-      setTimeout(function() { feedback.textContent = ''; feedback.className = 'save-feedback'; }, 3000);
+      setTimeout(function() {
+        feedback.textContent = '';
+        feedback.className = 'save-feedback';
+      }, 3000);
     }
   }
 
@@ -255,6 +266,7 @@
         showFeedback(result.message || '更新失败', 'error');
       }
     } catch (err) {
+      console.error('[editProfile] 保存失败:', err);
       showFeedback('网络错误，请稍后重试', 'error');
     } finally {
       btn.disabled = false;
@@ -262,35 +274,42 @@
     }
   });
 
-  // 头像上传
+  // 头像上传（仅当元素存在时绑定）
   var avatarInput = document.getElementById('avatarInput');
-  avatarInput.addEventListener('change', async function() {
-    var file = avatarInput.files[0];
-    if (!file) return;
+  if (avatarInput) {
+    avatarInput.addEventListener('change', async function() {
+      var file = avatarInput.files[0];
+      if (!file) return;
 
-    var fd = new FormData();
-    fd.append('avatar', file);
+      var fd = new FormData();
+      fd.append('avatar', file);
 
-    try {
-      var resp = await fetch('/user/update_avatar', {
-        method: 'POST',
-        body: fd
-      });
-      var result = await resp.json();
-      if (result.success) {
-        showFeedback('头像更新成功', 'success');
-        var avatarImg = document.getElementById('avatarImg');
-        avatarImg.src = '/static/users/{{ user.uid }}/avatar.jpg?' + Date.now();
-        avatarImg.style.display = '';
-        avatarImg.nextElementSibling.style.display = 'none';
-      } else {
-        showFeedback(result.message || '头像更新失败', 'error');
+      try {
+        var resp = await fetch('/user/update_avatar', {
+          method: 'POST',
+          body: fd
+        });
+        var result = await resp.json();
+        if (result.success) {
+          showFeedback('头像更新成功', 'success');
+          var avatarImg = document.getElementById('avatarImg');
+          if (avatarImg) {
+            avatarImg.src = '/static/users/{{ user.uid }}/avatar.jpg?' + Date.now();
+            avatarImg.style.display = '';
+            if (avatarImg.nextElementSibling) {
+              avatarImg.nextElementSibling.style.display = 'none';
+            }
+          }
+        } else {
+          showFeedback(result.message || '头像更新失败', 'error');
+        }
+      } catch (err) {
+        console.error('[editProfile] 头像上传失败:', err);
+        showFeedback('网络错误，请稍后重试', 'error');
       }
-    } catch (err) {
-      showFeedback('网络错误，请稍后重试', 'error');
-    }
-    avatarInput.value = '';
-  });
+      avatarInput.value = '';
+    });
+  }
 })();
 </script>
 {% endblock %}

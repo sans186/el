@@ -18,8 +18,8 @@
 
   <!-- Tabs: 招领 / 寻物 -->
   <div class="lost-tabs" id="lostTabs">
-    <button class="lost-tab active" data-lost-tab="found">🌸 招领启事</button>
-    <button class="lost-tab" data-lost-tab="seeking">🔍 寻物启事</button>
+    <button class="lost-tab active" data-lost-tab="found">招领启事</button>
+    <button class="lost-tab" data-lost-tab="seeking">寻物启事</button>
   </div>
 
   <!-- Filter chips -->
@@ -59,4 +59,8 @@
   <div class="section-bottom-spacer"></div>
 </section>
 
+{% endblock %}
+
+{% block extra_js %}
+<script src="{{ url_for('static', filename='js/modules/lost-found/lost-found.js') }}"></script>
 {% endblock %}
