@@ -1,7 +1,7 @@
 """
 Admin_SQL.py — 系统管理员数据库操作层
 """
-from .main import MySQL
+from . import MySQL
 
 
 class Admin_SQL(MySQL):

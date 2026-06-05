@@ -49,7 +49,13 @@
       "Bash(git mv *)",
       "Bash(read t *)",
       "Bash(git *)",
-      "Bash(xxd)"
+      "Bash(xxd)",
+      "Bash(DATABASE_MODE=direct python *)",
+      "Bash(git ls-files *)",
+      "Bash(grep -c \"API_KEY\\\\|PASSWORD\\\\|SECRET\" .env)",
+      "Bash(echo \"exit: $?\")",
+      "Bash(pip show *)",
+      "Bash(pip3 show *)"
     ]
   }
 }

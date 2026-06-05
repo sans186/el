@@ -1,5 +1,5 @@
 import re
-from .main import MySQL
+from . import MySQL
 
 
 class Both_find_and_lost(MySQL):

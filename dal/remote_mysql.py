@@ -10,8 +10,7 @@ remote_mysql.py — API 网关数据库访问层
 import os
 import requests
 from contextlib import contextmanager
-from .SQL_config import API_CONFIG, TABLES,UPGRADE_STATEMENTS
-
+from .SQL_config import API_CONFIG, TABLES, UPGRADE_STATEMENTS
 
 class Row:
     """结果行 —— 同时支持整数索引 row[0] 和字符串键 row['col'] 访问。"""
@@ -170,7 +169,7 @@ class MySQL:
         #     print(f"[API] {endpoint} → {sql[:100]}...")
 
         try:
-            resp = requests.post(url, json=body, headers=headers, timeout=10)
+            resp = requests.post(url, json=body, headers=headers, timeout=2)
             resp.raise_for_status()
             data = resp.json()
         except requests.exceptions.RequestException as e:
@@ -182,7 +181,8 @@ class MySQL:
             raise ConnectionError(f"API 网关请求失败 [{endpoint}]: {e}{detail}")
         except ValueError as e:
             raise ConnectionError(f"API 网关返回非 JSON 数据 [{endpoint}]: {e}")
-
+        except requests.exceptions.Timeout:
+            raise ConnectionError(f"API 网关超时 [{endpoint}]，请检查网络或切换为直连模式 (DATABASE_MODE=direct)")
         if not data.get('success'):
             error_msg = data.get('error', '未知错误')
             raise RuntimeError(f"API 网关返回错误 [{endpoint}]: {error_msg}")

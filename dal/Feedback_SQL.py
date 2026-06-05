@@ -1,4 +1,4 @@
-from .main import MySQL
+from . import MySQL
 
 
 class Feedback_SQL(MySQL):

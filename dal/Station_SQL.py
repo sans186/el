@@ -1,7 +1,7 @@
 """
 Station_SQL.py — 线下站点与管理者数据库操作层
 """
-from .main import MySQL
+from . import MySQL
 
 
 class Station_SQL(MySQL):

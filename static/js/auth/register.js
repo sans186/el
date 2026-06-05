@@ -60,7 +60,7 @@ function doRegister(email, code, pwd, pwd2, agree) {
   if (!code) { showToast('请输入验证码'); return; }
   if (!/^\d{6}$/.test(code)) { showToast('验证码为6位数字'); return; }
   if (!pwd) { showToast('请输入密码'); return; }
-  if (!/^[a-zA-Z0-9]{6,20}$/.test(pwd)) { showToast('密码格式错误（6-20位字母或数字）'); return; }
+  if (!/^\S{6,20}$/.test(pwd)) { showToast('密码格式错误（6-20位，不能包含空格）'); return; }
   if (pwd !== pwd2) { showToast('两次密码不一致'); return; }
   if (!agree) { showToast('请同意用户协议'); return; }
 

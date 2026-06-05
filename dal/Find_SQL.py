@@ -1,5 +1,5 @@
 from datetime import datetime, timedelta
-from .main import MySQL
+from . import MySQL
 from utils.user_tool import User_tool
 
 

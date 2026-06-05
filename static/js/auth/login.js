@@ -15,7 +15,7 @@ function doLogin(loginId, pwd) {
   var isPhone = /^1[3-9]\d{9}$/.test(loginId);
   if (!isEmail && !isPhone) { showToast('请输入有效的邮箱或11位手机号'); return; }
   if (!pwd) { showToast('请输入密码'); return; }
-  if (!/^[a-zA-Z0-9]{6,20}$/.test(pwd)) { showToast('密码格式错误（6-20位字母或数字）'); return; }
+  if (!/^\S{6,20}$/.test(pwd)) { showToast('密码格式错误（6-20位，不能包含空格）'); return; }
 
   const formData = new FormData();
   formData.append('login_id', loginId);

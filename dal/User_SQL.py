@@ -1,4 +1,4 @@
-from .main import MySQL
+from . import MySQL
 """
 处理用户业务
 """

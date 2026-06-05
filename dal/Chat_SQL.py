@@ -32,7 +32,7 @@ Chat_SQL.py — 用户聊天数据库操作层
     ALTER TABLE conversations ADD COLUMN IF NOT EXISTS is_deleted TINYINT(1) DEFAULT 0;
 """
 
-from .main import MySQL
+from . import MySQL
 
 
 class Chat_SQL(MySQL):

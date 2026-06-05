@@ -1,12 +1,15 @@
 """
-商品服务层 —— 封装商品相关的所有业务逻辑
+商品服务层 —— 封装商品相关的所有业务逻辑=
 """
 
 import os
+import math
 import tempfile
 import shutil
 from datetime import datetime
-from typing import List, Optional
+from typing import List, Optional, Dict, Any
+
+from flask import current_app
 
 from dal.Goods_SQL import Goods
 from utils.file_utils import GoodsFileTool
@@ -26,6 +29,7 @@ class GoodsService:
 
     @staticmethod
     def _parse_optional_decimal(value) -> Optional[float]:
+        """安全地将字符串/None 转为 float，失败返回 None"""
         if value is None:
             return None
         s = str(value).strip()
@@ -37,35 +41,27 @@ class GoodsService:
             return None
 
     def _get_max_images(self) -> int:
+        """读取配置的最大上传图片数量"""
         try:
             from utils.config_loader import ConfigLoader
             return ConfigLoader.get_int('upload_max_goods_images', 3)
         except Exception:
             return 3
 
-    def _attach_first_image(self, goods_list: list) -> list:
-        for g in goods_list:
-            g['first_image'] = g.get('first_image') or GoodsFileTool.get_first_image(
-                g['seller_uid'], g['goods_id']
-            )
-        return goods_list
-
-    # ==================== AI 图片分析 ====================
-
     @staticmethod
     def _get_ai_strictness() -> int:
+        """获取 AI 严格程度 (0:宽松, 1:默认, 2:严格)"""
         try:
             val = int(os.environ.get("GOODS_AI_STRICTNESS", "1"))
-            if val < 0:
-                return 0
-            if val > 2:
-                return 2
-            return val
+            return max(0, min(val, 2))
         except ValueError:
             return 1
 
     @staticmethod
     def _validate_goods_ai_result(result: dict) -> tuple:
+        """验证 AI 分析结果是否满足商品条件
+        返回 (is_valid, reason)
+        """
         if not result:
             return False, "AI 分析失败，请重试"
         strictness = GoodsService._get_ai_strictness()
@@ -81,6 +77,65 @@ class GoodsService:
             if category == "其他":
                 return False, "无法识别商品类别，请上传更清晰的商品照片"
         return True, None
+
+    # ───────────────── 所有权/状态校验模板 ─────────────────
+    def _get_and_check_ownership(self, uid: int, goods_id: int, action_desc: str) -> dict:
+        """校验商品存在性及所有权，返回 goods 字典；失败自动抛异常"""
+        goods = self.goods_db.get_goods_by_id(goods_id)
+        if not goods:
+            raise ValueError("商品不存在")
+        if goods["seller_uid"] != uid:
+            raise PermissionError(f"只能{action_desc}自己的商品")
+        return goods
+
+    def _check_status(self, goods: dict, expected_status: str, action_desc: str) -> None:
+        """校验商品状态是否为期望值"""
+        if goods.get("status") != expected_status:
+            raise ValueError(f"只能{action_desc}{expected_status}状态的商品")
+
+    # ───────────────── 商品参数校验与提取 ─────────────────
+    def _validate_goods_params(self, form: Dict[str, Any], files, require_images: bool = True):
+        """
+        校验并提取商品表单参数。返回 (title, description, price, purchase_price, valid_images)
+        """
+        title = form.get("title", "").strip()
+        description = form.get("description", "").strip()
+        price = form.get("price", "").strip()
+        purchase_price = self._parse_optional_decimal(form.get("purchase_price"))
+        images = files.getlist("images") if files else []
+
+        if not title:
+            raise ValueError("商品标题不能为空")
+        if not price:
+            raise ValueError("商品价格不能为空")
+        try:
+            price_val = float(price)
+            if price_val < 0:
+                raise ValueError("商品价格不能为负数")
+        except ValueError:
+            raise ValueError("商品价格格式不正确")
+
+        valid_images = [img for img in images if img.filename]
+        max_images = self._get_max_images()
+        if require_images and not valid_images:
+            raise ValueError("请至少上传一张图片")
+        if len(valid_images) > max_images:
+            raise ValueError(f"图片数量不能超过{max_images}张")
+
+        return title, description, price, purchase_price, valid_images
+
+    # ───────────────── 列表项统一格式化 ─────────────────
+    def _format_goods_list(self, goods_list: list, uid: int, trunc_desc: int = 50) -> list:
+        """为列表中的每条商品填充首图、描述截断、是否自己的商品"""
+        for g in goods_list:
+            g['first_image'] = g.get('first_image') or GoodsFileTool.get_first_image(
+                g['seller_uid'], g['goods_id']
+            )
+            g['is_owner'] = (g['seller_uid'] == uid)
+            g['description'] = (g.get('description') or '')[:trunc_desc]
+        return goods_list
+
+    # ==================== AI 图片分析 ====================
 
     def analyze_images(self, files) -> dict:
         valid_images = [img for img in files if img and img.filename]
@@ -111,32 +166,13 @@ class GoodsService:
     # ==================== 商品 CRUD ====================
 
     def create_goods(self, uid: int, form: dict, files) -> int:
-        title = form.get("title", "").strip()
-        description = form.get("description", "").strip()
-        price = form.get("price", "").strip()
-        purchase_price = self._parse_optional_decimal(form.get("purchase_price"))
-        images = files.getlist("images")
+        title, description, price, purchase_price, valid_images = \
+            self._validate_goods_params(form, files, require_images=True)
 
-        if not title:
-            raise ValueError("商品标题不能为空")
-        if not price:
-            raise ValueError("商品价格不能为空")
-        try:
-            price_val = float(price)
-            if price_val < 0:
-                raise ValueError("商品价格不能为负数")
-        except ValueError:
-            raise ValueError("商品价格格式不正确")
-
-        valid_images = [img for img in images if img.filename]
-        max_images = self._get_max_images()
-        if not valid_images:
-            raise ValueError("请至少上传一张图片")
-        if len(valid_images) > max_images:
-            raise ValueError(f"图片数量不能超过{max_images}张")
-
+        # 写入数据库
         goods_id = self.goods_db.add_goods(uid, title, description, price, purchase_price)
 
+        # 图片保存
         user_tool = User_tool(uid)
         user_tool.ensure_upload_dirs()
         saved_paths = []
@@ -150,9 +186,11 @@ class GoodsService:
                     first_image_url = f"/static/users/{uid}/upload/goods/{goods_id}/{quote(first_filename)}"
                     self.goods_db.update_goods_first_image(goods_id, first_image_url)
             except Exception as e:
+                # 图片保存失败，删除已创建的商品记录，保证一致性
                 self.goods_db.delete_goods(goods_id)
                 raise ValueError(f"图片保存失败: {str(e)}")
 
+        # 异步？这里我们仍保留同步 AI 分析，但若失败仅打印警告，不阻塞发布
         ai_tags = None
         embedding = None
         if saved_paths:
@@ -161,9 +199,11 @@ class GoodsService:
                 if ai_tags:
                     valid, reason = self._validate_goods_ai_result(ai_tags)
                     if not valid:
+                        # AI 判定不合格，回滚商品及图片
                         user_tool.delete_goods_images(goods_id)
                         self.goods_db.delete_goods(goods_id)
                         raise ValueError(reason)
+                    # 生成 embedding 文本
                     desc_parts = []
                     for field in ('category', 'brand', 'condition_grade', 'ai_summary'):
                         val = ai_tags.get(field)
@@ -180,8 +220,10 @@ class GoodsService:
             except ValueError:
                 raise
             except Exception as e:
-                print(f"AI 分析或 embedding 生成失败，降级发布: {e}")
+                current_app.logger.warning(f"AI 分析或 embedding 生成失败，降级发布: {e}")
+                # 即使失败也不影响发布，仅缺少 AI 标签
 
+        # 更新 AI 标签
         if ai_tags:
             colors_str = ','.join(ai_tags.get('colors', [])) if ai_tags.get('colors') else None
             keywords_str = ','.join(ai_tags.get('keywords', [])) if ai_tags.get('keywords') else None
@@ -199,33 +241,9 @@ class GoodsService:
         return goods_id
 
     def edit_goods(self, uid: int, goods_id: int, form: dict, files) -> None:
-        goods = self.goods_db.get_goods_by_id(goods_id)
-        if not goods:
-            raise ValueError("商品不存在")
-        if goods["seller_uid"] != uid:
-            raise PermissionError("只能编辑自己的商品")
-
-        title = form.get("title", "").strip()
-        description = form.get("description", "").strip()
-        price = form.get("price", "").strip()
-        purchase_price = self._parse_optional_decimal(form.get("purchase_price"))
-        images = files.getlist("images")
-
-        if not title:
-            raise ValueError("商品标题不能为空")
-        if not price:
-            raise ValueError("商品价格不能为空")
-        try:
-            price_val = float(price)
-            if price_val < 0:
-                raise ValueError("商品价格不能为负数")
-        except ValueError:
-            raise ValueError("商品价格格式不正确")
-
-        valid_images = [img for img in images if img.filename]
-        max_images = self._get_max_images()
-        if len(valid_images) > max_images:
-            raise ValueError(f"图片数量不能超过{max_images}张")
+        goods = self._get_and_check_ownership(uid, goods_id, "编辑")
+        title, description, price, purchase_price, valid_images = \
+            self._validate_goods_params(form, files, require_images=False)
 
         self.goods_db.update_goods_info(goods_id, title, description, price, purchase_price)
 
@@ -241,44 +259,23 @@ class GoodsService:
                 self.goods_db.update_goods_first_image(goods_id, first_image_url)
 
     def off_shelf_goods(self, uid: int, goods_id: int) -> None:
-        goods = self.goods_db.get_goods_by_id(goods_id)
-        if not goods:
-            raise ValueError("商品不存在")
-        if goods["seller_uid"] != uid:
-            raise PermissionError("只能下架自己的商品")
-        if goods["status"] != "on_sale":
-            raise ValueError("只能下架在售商品")
+        goods = self._get_and_check_ownership(uid, goods_id, "下架")
+        self._check_status(goods, "on_sale", "下架")
         self.goods_db.update_goods_status(goods_id, "off_shelf")
 
     def relist_goods(self, uid: int, goods_id: int) -> None:
-        goods = self.goods_db.get_goods_by_id(goods_id)
-        if not goods:
-            raise ValueError("商品不存在")
-        if goods["seller_uid"] != uid:
-            raise PermissionError("只能操作自己的商品")
-        if goods["status"] != "off_shelf":
-            raise ValueError("只能上架已下架的商品")
+        goods = self._get_and_check_ownership(uid, goods_id, "操作")
+        self._check_status(goods, "off_shelf", "上架")
         self.goods_db.update_goods_status(goods_id, "on_sale")
 
     def mark_as_sold(self, uid: int, goods_id: int) -> None:
-        goods = self.goods_db.get_goods_by_id(goods_id)
-        if not goods:
-            raise ValueError("商品不存在")
-        if goods["seller_uid"] != uid:
-            raise PermissionError("只能操作自己的商品")
-        if goods["status"] != "on_sale":
-            raise ValueError("只能标记在售商品为已售出")
+        goods = self._get_and_check_ownership(uid, goods_id, "操作")
+        self._check_status(goods, "on_sale", "标记售出")
         self.goods_db.update_goods_status(goods_id, "sold")
 
     def delete_goods(self, uid: int, goods_id: int) -> None:
-        goods = self.goods_db.get_goods_by_id(goods_id)
-        if not goods:
-            raise ValueError("商品不存在")
-        if goods["seller_uid"] != uid:
-            raise PermissionError("只能删除自己的商品")
-        if goods["status"] != "off_shelf":
-            raise ValueError("只能删除已下架的商品，请先下架")
-
+        goods = self._get_and_check_ownership(uid, goods_id, "删除")
+        self._check_status(goods, "off_shelf", "删除")
         user_tool = User_tool(uid)
         user_tool.delete_goods_images(goods_id)
         self.goods_db.delete_goods(goods_id)
@@ -310,15 +307,7 @@ class GoodsService:
             status='on_sale', campus=campus, limit=per_page, offset=offset
         )
         total = self.goods_db.get_goods_count('on_sale', campus)
-
-        for goods in goods_list:
-            goods["first_image"] = goods.get("first_image") or GoodsFileTool.get_first_image(
-                goods["seller_uid"], goods["goods_id"]
-            )
-            goods["is_owner"] = (goods["seller_uid"] == uid)
-            desc = goods.get("description") or ""
-            goods["description"] = desc[:50]
-
+        goods_list = self._format_goods_list(goods_list, uid)
         return {"data": goods_list, "total": total}
 
     def recommend_goods(self, uid: int, page: int = 1, per_page: int = None,
@@ -329,15 +318,7 @@ class GoodsService:
         goods_list = self.recommend_engine.recommend_for_market(
             uid, page=page, per_page=per_page, campus=campus, exclude_uid=None
         )
-
-        for goods in goods_list:
-            goods["first_image"] = goods.get("first_image") or GoodsFileTool.get_first_image(
-                goods["seller_uid"], goods["goods_id"]
-            )
-            goods["is_owner"] = (goods["seller_uid"] == uid)
-            desc = goods.get("description") or ""
-            goods["description"] = desc[:50]
-
+        goods_list = self._format_goods_list(goods_list, uid)
         return goods_list
 
     def hybrid_recommend(self, uid: int, page: int = 1, per_page: int = 20,
@@ -359,30 +340,25 @@ class GoodsService:
         end = start + per_page
         result = personal[start:end]
 
-        for goods in result:
-            goods["first_image"] = GoodsFileTool.get_first_image(
-                goods["seller_uid"], goods["goods_id"]
+        # 因为不需要 is_owner，用基础版格式化
+        for g in result:
+            g['first_image'] = GoodsFileTool.get_first_image(
+                g['seller_uid'], g['goods_id']
             )
-            desc = goods.get("description") or ""
-            goods["description"] = desc[:50]
-
+            g['description'] = (g.get('description') or '')[:50]
         return result
 
     def my_goods(self, uid: int, status: Optional[str] = None,
                  page: int = 1, per_page: int = 20) -> list:
         offset = (page - 1) * per_page
         goods_list = self.goods_db.get_user_goods(uid, status, per_page, offset)
-        self._attach_first_image(goods_list)
-        for g in goods_list:
-            g['description'] = (g.get('description') or '')[:50]
+        self._format_goods_list(goods_list, uid)
         return goods_list
 
     def my_wanted_goods(self, uid: int, page: int = 1, per_page: int = 20) -> list:
         offset = (page - 1) * per_page
         goods_list = self.goods_db.get_user_wanted_goods(uid, per_page, offset)
-        self._attach_first_image(goods_list)
-        for g in goods_list:
-            g['description'] = (g.get('description') or '')[:50]
+        self._format_goods_list(goods_list, uid)
         return goods_list
 
     # ==================== 搜索建议 ====================
@@ -400,31 +376,30 @@ class GoodsService:
             try:
                 self.goods_db.save_search_history(uid, keyword.strip())
             except Exception as e:
-                print(f"保存搜索历史失败: {e}")
+                current_app.logger.warning(f"保存搜索历史失败: {e}")
 
     def clear_search_history(self, uid: int) -> None:
         self.goods_db.clear_user_search_history(uid)
 
-    # ==================== 搜索（重写，高性能） ====================
+    # ==================== 搜索（高性能混合排序） ====================
+
     def search_goods(self, keyword: str, uid: int, page: int = 1,
                      per_page: int = 20) -> dict:
         """关键词搜索 + 推荐排序（批量优化版）"""
-        import math
 
-        # 1. 从数据库获取候选集（限制最多 500 条，按相关度排序）
-        #    embedding 已在 DB 层预解析为 list，first_image 已包含在查询结果中
+        # 1. 从数据库获取候选集（限制最多 500 条）
         candidates = self.goods_db.search_goods_by_keyword(keyword, limit=500)
         if not candidates:
             return {"data": [], "total": 0, "keyword": keyword}
 
         total = len(candidates)
 
-        # 2. 准备推荐引擎所需数据（一次性查询）
+        # 2. 准备推荐引擎所需数据
         engine = self.recommend_engine
         user_vec = engine.user_interest_vector(uid)
         user_campus = engine._get_user_campus(uid)
 
-        # 3. 批量预加载协同相似度（一次 DB 查询替代 N 次单条查询）
+        # 3. 批量获取协同相似度
         collab_sims = {}
         if RECOMMEND_CONFIG.get('use_collaborative'):
             wanted_ids = self.goods_db.get_user_wanted_goods_ids(uid)
@@ -433,14 +408,13 @@ class GoodsService:
                 candidate_ids = [g['goods_id'] for g in candidates]
                 try:
                     collab_sims = self.goods_db.get_collaborative_similarities_batch(seed_id, candidate_ids)
-                except Exception:
-                    pass  # goods_similarity 表不存在时降级，不影响搜索
+                except Exception as e:
+                    current_app.logger.warning(f"协同相似度查询失败，降级处理: {e}")
 
-        # 归一化准备
         max_wants = max((g.get('likes_count', 0) for g in candidates), default=1) or 1
         now = datetime.now()
 
-        # 4. 计算分数（纯 CPU，无 DB 调用）
+        # 4. 计算分数
         scored = []
         for g in candidates:
             embedding = g.get('embedding')
@@ -485,7 +459,6 @@ class GoodsService:
         for final_score, sim, g in page_items:
             g['similarity'] = round(sim, 4)
             g['score'] = round(final_score, 4)
-            # 优先使用 DB 中的 first_image 列，fallback 到文件系统扫描
             g['first_image'] = g.get('first_image') or GoodsFileTool.get_first_image(g['seller_uid'], g['goods_id'])
             goods_list.append(g)
 
@@ -508,7 +481,7 @@ class GoodsService:
         try:
             self.goods_db.log_user_goods_action(uid, goods_id, 'view')
         except Exception as e:
-            print(f"记录浏览失败: {e}")
+            current_app.logger.warning(f"记录浏览失败: {e}")
 
         return goods
 
@@ -520,7 +493,8 @@ class GoodsService:
             if not target_emb:
                 return []
 
-            all_goods = self.goods_db.get_all_on_sale_embeddings(exclude_uid=None)
+            # 限制最大候选数量，防止全表扫描
+            all_goods = self.goods_db.get_all_on_sale_embeddings(exclude_uid=None, limit=500)
             scored = []
             for g in all_goods:
                 if g['goods_id'] == goods_id:
@@ -541,5 +515,5 @@ class GoodsService:
                 result.append(g)
             return result
         except Exception as e:
-            print(f"相似商品查询失败: {e}")
+            current_app.logger.warning(f"相似商品查询失败: {e}")
             return []

@@ -1,4 +1,5 @@
 import os
+import re
 from PIL import Image
 
 from dal.User_SQL import User_SQL
@@ -63,7 +64,6 @@ class UserService:
                     if value and value not in ('仙林', '鼓楼', '浦口', '苏州'):
                         raise ValueError('校区不合法')
                 elif field == 'phone_number':
-                    import re
                     if value and not re.match(r"^1[3-9]\d{9}$", value):
                         raise ValueError('手机号格式错误')
                     if value:
@@ -84,7 +84,7 @@ class UserService:
         os.makedirs(avatar_dir, exist_ok=True)
         avatar_path = os.path.join(avatar_dir, 'avatar.jpg')
 
-        img = Image.open(file)
+        img = Image.open(file.stream)
         if img.mode in ('RGBA', 'P'):
             img = img.convert('RGB')
 
@@ -95,6 +95,9 @@ class UserService:
             left = (w - crop) // 2
             top = (h - crop) // 2
             img = img.crop((left, top, left + crop, top + crop))
-            img = img.resize((size, size), Image.LANCZOS)
+            # Pillow 11+ 移除了 Image.LANCZOS，使用 Image.Resampling.LANCZOS
+            resample = getattr(Image, 'Resampling', None)
+            lanczos = resample.LANCZOS if resample else getattr(Image, 'LANCZOS', 1)
+            img = img.resize((size, size), lanczos)
 
         img.save(avatar_path, 'JPEG', quality=85)

@@ -1,6 +1,6 @@
 import json
 
-from .main import MySQL
+from . import MySQL
 
 
 class Goods(MySQL):

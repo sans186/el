@@ -244,6 +244,12 @@
     var data = {};
     fd.forEach(function(v, k) { data[k] = v; });
 
+    // 手机号格式校验（前端先行拦截，避免无效请求）
+    if (data.phone_number && !/^1[3-9]\d{9}$/.test(data.phone_number)) {
+      showFeedback('请输入有效的11位手机号（以1开头）', 'error');
+      return;
+    }
+
     btn.disabled = true;
     btn.textContent = '保存中...';
     feedback.textContent = '';
