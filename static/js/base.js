@@ -147,6 +147,8 @@ const Router = {
       renderHome();
     } else if (route === 'lost' && typeof renderLostList === 'function') {
       renderLostList();
+    } else if (route === 'detail' && typeof renderDetail === 'function') {
+      renderDetail();
     } else if (route === 'camera') {
       if (typeof renderCamera === 'function') {
         renderCamera();
