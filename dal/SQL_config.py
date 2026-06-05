@@ -23,7 +23,8 @@ TABLES = {
     "account": """
     CREATE TABLE IF NOT EXISTS account(
         uid INT AUTO_INCREMENT PRIMARY KEY,
-        phone_number VARCHAR(20) NOT NULL UNIQUE,
+        email VARCHAR(255) NOT NULL UNIQUE,
+        phone_number VARCHAR(20) DEFAULT NULL UNIQUE,
         password VARCHAR(255) NOT NULL,
         answer VARCHAR(255) NOT NULL DEFAULT '',
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -191,6 +192,8 @@ TABLES = {
         CREATE TABLE IF NOT EXISTS conversations(
             id INT AUTO_INCREMENT PRIMARY KEY,
             item_id INT NULL COMMENT '关联的失物/发现物ID（直接对话时为NULL）',
+            is_pinned TINYINT(1) DEFAULT 0 COMMENT '是否置顶',
+            is_deleted TINYINT(1) DEFAULT 0 COMMENT '是否已删除（软删除）',
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
     """,

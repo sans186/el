@@ -64,6 +64,11 @@ class Cursor:
         self.rowcount = 0
         self.lastrowid = 0
 
+    DDL_KEYWORDS = (
+        'CREATE', 'ALTER', 'DROP', 'TRUNCATE', 'RENAME',
+        'GRANT', 'REVOKE',
+    )
+
     def execute(self, sql, args=None):
         sql_stripped = sql.strip()
         upper = sql_stripped.upper()
@@ -83,6 +88,11 @@ class Cursor:
             self.rowcount = result.get('row_count', len(self._data))
             self.lastrowid = 0
         else:
+            if upper.startswith(self.DDL_KEYWORDS):
+                raise RuntimeError(
+                    f"API 网关模式禁止执行 DDL 操作，请手动在数据库中执行:\n"
+                    f"  {sql_stripped[:200]}"
+                )
             result = self._api('/api/execute', sql, args)
             self._data = []
             self.rowcount = result.get('row_count', 0)
@@ -204,37 +214,14 @@ class MySQL:
     # -------------------- 表管理 --------------------
 
     def create_table(self):
-        """API 模式下建表 —— 幂等执行 TABLES 中所有 CREATE TABLE IF NOT EXISTS"""
-        for table_name, ddl in TABLES.items():
-            try:
-                self._api_call('/api/execute', ddl)
-                print(f"[create_table] {table_name} 表创建/已存在")
-            except Exception as e:
-                print(f"[create_table] {table_name} 表创建跳过: {e}")
+        raise NotImplementedError(
+            "API 网关模式禁止执行 DDL 操作（CREATE TABLE），请手动在数据库中执行"
+        )
 
     def upgrade_db(self):
-        """执行数据库升级语句（幂等：已存在的列/表会被安全跳过）。
-        在应用启动时调用一次即可，多次调用安全。
-        """
-        ok = 0
-        skip = 0
-        for ddl in UPGRADE_STATEMENTS:
-            try:
-                self._api_call('/api/execute', ddl)
-                ok += 1
-                print(f"[upgrade] OK: {ddl[:80]}...")
-            except Exception as e:
-                msg = str(e)
-                # 列已存在 / 表已存在 — 正常情况，跳过
-                if any(k in msg for k in (
-                    'Duplicate column', 'Duplicate key name',
-                    'already exists', '1050', '1060', '1061',
-                )):
-                    skip += 1
-                    print(f"[upgrade] SKIP (已存在): {ddl[:80]}")
-                else:
-                    print(f"[upgrade] FAIL: {e}\n  SQL: {ddl[:120]}")
-        print(f"[upgrade] 完成: {ok} 成功, {skip} 跳过")
+        raise NotImplementedError(
+            "API 网关模式禁止执行 DDL 操作（ALTER/CREATE INDEX），请手动在数据库中执行"
+        )
 
     def delete_table(self, name):
         raise NotImplementedError("API 模式不支持删表操作，请手动在数据库中执行 DDL")

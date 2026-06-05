@@ -32,6 +32,12 @@ var ChatWidget = (function () {
     var $panel, $entry, $badge, $messages, $contacts, $input, $sendBtn;
     var $headerTitle, $headerBack, $itemBar, $itemLink;
     var $inputArea, $listActions;
+    var $actionOverlay, $actionSheet, $actionTitle, $actionPinBtn, $actionPinText, $actionDelBtn, $actionCancelBtn;
+    var longPressTimer = null;
+    var longPressFired = false;
+    var longPressTarget = null;
+    var LONG_PRESS_MS = 500;
+    var actionConvId = null;
 
     function _sel(id) { return document.getElementById(id); }
 
@@ -49,6 +55,13 @@ var ChatWidget = (function () {
         $itemLink   = _sel('chatWidgetItemLink');
         $inputArea  = _sel('chatWidgetInputArea');
         $listActions = _sel('chatWidgetListActions');
+        $actionOverlay = _sel('chatWidgetActionOverlay');
+        $actionSheet = _sel('chatWidgetActionSheet');
+        $actionTitle = _sel('chatWidgetActionTitle');
+        $actionPinBtn = _sel('chatWidgetActionPin');
+        $actionPinText = _sel('chatWidgetActionPinText');
+        $actionDelBtn = _sel('chatWidgetActionDelete');
+        $actionCancelBtn = _sel('chatWidgetActionCancel');
     }
 
     // ─── 初始化 ───
@@ -88,7 +101,19 @@ var ChatWidget = (function () {
             '  <div id="chatWidgetListActions" class="chat-list-actions show">' +
             '    <button class="chat-list-btn" onclick="location.href=\'/chat/list\'">📋 查看全部消息</button>' +
             '  </div>' +
-            '' +
+            '  <div id="chatWidgetActionOverlay" class="chat-widget-action-overlay"></div>' +
+            '  <div id="chatWidgetActionSheet" class="chat-widget-action-sheet">' +
+            '    <div class="chat-widget-action-header" id="chatWidgetActionTitle">操作</div>' +
+            '    <button class="chat-widget-action-btn" id="chatWidgetActionPin">' +
+            '      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="12" y1="17" x2="12" y2="22"/><path d="M5 17h14v-1.76a2 2 0 00-1.11-1.79l-1.78-.9A2 2 0 0115 10.76V6h1a2 2 0 000-4H8a2 2 0 000 4h1v4.76a2 2 0 01-1.11 1.79l-1.78.9A2 2 0 005 15.24V17z"/></svg>' +
+            '      <span id="chatWidgetActionPinText">置顶聊天</span>' +
+            '    </button>' +
+            '    <button class="chat-widget-action-btn danger" id="chatWidgetActionDelete">' +
+            '      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2"/></svg>' +
+            '      <span>删除聊天</span>' +
+            '    </button>' +
+            '    <button class="chat-widget-action-cancel" id="chatWidgetActionCancel">取消</button>' +
+            '  </div>' +
             '</div>';
 
         document.body.insertAdjacentHTML('beforeend', entryHTML + panelHTML);
@@ -145,6 +170,66 @@ var ChatWidget = (function () {
                 closePanel();
             }
         });
+
+        // ── 操作菜单事件 ──
+        $actionOverlay.addEventListener('click', hideActionSheet);
+        $actionCancelBtn.addEventListener('click', hideActionSheet);
+
+        $actionPinBtn.addEventListener('click', function () {
+            if (!actionConvId) return;
+            var stored = getStoredConversations();
+            var c = stored[actionConvId];
+            var currentlyPinned = !!(c && c.is_pinned);
+            var url = '/chat/' + actionConvId + '/' + (currentlyPinned ? 'unpin' : 'pin');
+            fetch(url, { method: 'POST' })
+                .then(function (r) { return r.json(); })
+                .then(function (data) {
+                    if (data.success) {
+                        if (c) {
+                            c.is_pinned = currentlyPinned ? 0 : 1;
+                            saveConversation(actionConvId, c);
+                        }
+                        hideActionSheet();
+                        renderContactList();
+                    }
+                })
+                .catch(function () {});
+        });
+
+        $actionDelBtn.addEventListener('click', function () {
+            if (!actionConvId) return;
+            if (!confirm('确定删除该聊天？')) return;
+            fetch('/chat/' + actionConvId, { method: 'DELETE' })
+                .then(function (r) { return r.json(); })
+                .then(function (data) {
+                    if (data.success) {
+                        removeConversation(actionConvId);
+                        hideActionSheet();
+                        if (activeConvId === actionConvId) {
+                            activeConvId = null;
+                            showContactList();
+                        } else {
+                            renderContactList();
+                        }
+                    }
+                })
+                .catch(function () {});
+        });
+    }
+
+    // ── 操作菜单 ──
+    function showActionSheet(convId, otherName, isPinned) {
+        actionConvId = convId;
+        $actionTitle.textContent = otherName || '操作';
+        $actionPinText.textContent = isPinned ? '取消置顶' : '置顶聊天';
+        $actionOverlay.classList.add('show');
+        $actionSheet.classList.add('show');
+    }
+
+    function hideActionSheet() {
+        $actionOverlay.classList.remove('show');
+        $actionSheet.classList.remove('show');
+        actionConvId = null;
     }
 
     // ─── 面板开关 ───
@@ -179,6 +264,7 @@ var ChatWidget = (function () {
         $itemBar.classList.remove('show');
         stopPolling();
         renderContactList();
+        syncPinStates();
     }
 
     function showChatView() {
@@ -215,6 +301,30 @@ var ChatWidget = (function () {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(all));
     }
 
+    function syncPinStates() {
+        fetch('/chat/api/conversations')
+            .then(function (r) { return r.json(); })
+            .then(function (data) {
+                if (!data || !data.length) return;
+                var all = getStoredConversations();
+                var changed = false;
+                data.forEach(function (c) {
+                    if (all[c.id]) {
+                        var serverPinned = c.is_pinned ? 1 : 0;
+                        if (all[c.id].is_pinned !== serverPinned) {
+                            all[c.id].is_pinned = serverPinned;
+                            changed = true;
+                        }
+                    }
+                });
+                if (changed) {
+                    localStorage.setItem(STORAGE_KEY, JSON.stringify(all));
+                    renderContactList();
+                }
+            })
+            .catch(function () {});
+    }
+
     function renderContactList() {
         var all = getStoredConversations();
         var ids = Object.keys(all);
@@ -229,8 +339,11 @@ var ChatWidget = (function () {
             return;
         }
 
-        // 按最近时间排序
+        // 置顶优先，再按最近时间排序
         ids.sort(function (a, b) {
+            var pa = all[a].is_pinned ? 1 : 0;
+            var pb = all[b].is_pinned ? 1 : 0;
+            if (pa !== pb) return pb - pa;
             var ta = all[a].last_time || '';
             var tb = all[b].last_time || '';
             return tb.localeCompare(ta);
@@ -245,11 +358,13 @@ var ChatWidget = (function () {
                 ? '<span class="chat-contact-badge">' + (c.unread > 99 ? '99+' : c.unread) + '</span>'
                 : '';
             var initial = (c.other_name || '对')[0];
+            var pinClass = c.is_pinned ? ' pinned' : '';
+            var pinIcon = c.is_pinned ? '<span class="chat-contact-pin">📌</span>' : '';
             return (
-                '<div class="chat-contact-item" data-conv-id="' + id + '">' +
+                '<div class="chat-contact-item' + pinClass + '" data-conv-id="' + id + '" data-pinned="' + (c.is_pinned ? '1' : '0') + '">' +
                 '  <div class="chat-contact-avatar">' + _esc(initial) + '</div>' +
                 '  <div class="chat-contact-info">' +
-                '    <div class="chat-contact-name">' + _esc(c.other_name || '对方') + '</div>' +
+                '    <div class="chat-contact-name">' + pinIcon + _esc(c.other_name || '对方') + '</div>' +
                 '    <div class="chat-contact-preview">' + _esc(preview || '点击开始聊天') + '</div>' +
                 '  </div>' +
                 '  <div class="chat-contact-meta">' +
@@ -260,16 +375,89 @@ var ChatWidget = (function () {
             );
         }).join('');
 
-        // 绑定点击事件
+        // 绑定点击 + 长按事件
         $contacts.querySelectorAll('.chat-contact-item').forEach(function (el) {
             el.addEventListener('click', function () {
+                if (longPressFired) return;
                 var convId = parseInt(this.dataset.convId);
                 var stored = getStoredConversations()[convId];
                 openConversation(convId, stored ? stored.other_name : '对方', stored ? stored.item_id : null);
             });
+
+            // 长按
+            el.addEventListener('touchstart', function () {
+                longPressFired = false;
+                longPressTarget = this;
+                longPressTimer = setTimeout(function () {
+                    longPressFired = true;
+                    if (longPressTarget) {
+                        longPressTarget.classList.add('longpress-active');
+                    }
+                }, LONG_PRESS_MS);
+            }, { passive: true });
+
+            el.addEventListener('touchend', function () {
+                clearTimeout(longPressTimer);
+                if (longPressTarget) {
+                    longPressTarget.classList.remove('longpress-active');
+                }
+                if (longPressFired && longPressTarget === this) {
+                    _triggerWidgetAction(this);
+                }
+                longPressTarget = null;
+            });
+
+            el.addEventListener('touchmove', function () {
+                clearTimeout(longPressTimer);
+                longPressFired = false;
+                if (longPressTarget) {
+                    longPressTarget.classList.remove('longpress-active');
+                }
+                longPressTarget = null;
+            });
+
+            el.addEventListener('mousedown', function (e) {
+                if (e.button !== 0) return;
+                longPressFired = false;
+                longPressTarget = this;
+                longPressTimer = setTimeout(function () {
+                    longPressFired = true;
+                    if (longPressTarget) {
+                        longPressTarget.classList.add('longpress-active');
+                    }
+                }, LONG_PRESS_MS);
+            });
+
+            el.addEventListener('mouseup', function () {
+                clearTimeout(longPressTimer);
+                if (longPressTarget) {
+                    longPressTarget.classList.remove('longpress-active');
+                }
+                if (longPressFired && longPressTarget === this) {
+                    _triggerWidgetAction(this);
+                    longPressTarget = null;
+                }
+            });
+
+            el.addEventListener('mouseleave', function () {
+                clearTimeout(longPressTimer);
+                longPressFired = false;
+                if (longPressTarget) {
+                    longPressTarget.classList.remove('longpress-active');
+                }
+                longPressTarget = null;
+            });
         });
 
         updateBadgeFromStorage();
+    }
+
+    function _triggerWidgetAction(el) {
+        var convId = parseInt(el.dataset.convId);
+        var isPinned = el.dataset.pinned === '1';
+        var stored = getStoredConversations()[convId];
+        var otherName = stored ? stored.other_name : '对方';
+        showActionSheet(convId, otherName, isPinned);
     }
 
     function updateBadgeFromStorage() {

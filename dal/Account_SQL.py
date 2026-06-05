@@ -2,74 +2,43 @@ from .main import MySQL
 from utils.user_tool import User_tool
 
 class Account:
-    """账户信息对象 —— 支持属性访问。"""
-    __slots__ = ('uid', 'password', 'phone_number', 'answer')
+    __slots__ = ('uid', 'password', 'phone_number', 'answer', 'email')
 
-    def __init__(self, uid, password, phone_number, answer):
+    def __init__(self, uid, password, phone_number, answer, email):
         self.uid = uid
         self.password = password
         self.phone_number = phone_number
         self.answer = answer
+        self.email = email
 
 
 class Account_SQL(MySQL):
-    """处理账户业务"""
     def __init__(self):
         super().__init__()
 
     # -------------------- 账户管理 --------------------
-    def create_account(self, phone, pwd, ans):
-        """创建账户并自动初始化用户资料和文件目录"""
-
-        # ===============account建表================
-        """
-        uid INT AUTO_INCREMENT PRIMARY KEY,
-        phone_number VARCHAR(20) NOT NULL UNIQUE,
-        password VARCHAR(255) NOT NULL,
-
-        answer VARCHAR(255) NOT NULL DEFAULT '',
-        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
-        """
+    def create_account(self, email, pwd):
+        """创建账户（邮箱+密码），自动初始化用户资料和文件目录"""
         with self.txn() as conn:
             with conn.cursor() as cur:
                 cur.execute(
-                    "INSERT INTO account(phone_number, password, answer) VALUES (%s, %s, %s)",
-                    (phone, pwd, ans)
+                    "INSERT INTO account(email, password) VALUES (%s, %s)",
+                    (email, pwd)
                 )
                 uid = cur.lastrowid
                 if not uid:
-                    # API 模式下 lastrowid 可能为 0，回退查询
                     cur.execute(
-                        "SELECT uid FROM account WHERE phone_number = %s",
-                        (phone,)
+                        "SELECT uid FROM account WHERE email = %s",
+                        (email,)
                     )
                     row = cur.fetchone()
                     uid = row['uid'] if hasattr(row, 'keys') else row[0] if row else 0
-                print(f"账户 {phone} 创建成功，uid={uid}")
+                print(f"账户 {email} 创建成功，uid={uid}")
             self._init_user(uid, conn)
             return uid
-        # 自动提交 + 归还连接，异常时自动回滚
 
     def _init_user(self, uid, conn):
         """内部方法：在已有连接中初始化用户记录和文件系统"""
-        # ==============user表================
-        """
-        CREATE TABLE IF NOT EXISTS user(
-            uid INT PRIMARY KEY,
-            username VARCHAR(255) NOT NULL,
-            age INT DEFAULT 0,
-            gender VARCHAR(255) DEFAULT '未设置',
-            campus INT NOT NULL COMMENT '校区',
-            
-            lost_posted_count INT NOT NULL DEFAULT 0 COMMENT '发布失物总数',
-            found_reported_count INT NOT NULL DEFAULT 0 COMMENT '发现失物总数',
-            handover_success_count INT NOT NULL DEFAULT 0 COMMENT '成功移交失物总数',
-            goods_on_sale_count INT NOT NULL DEFAULT 0 COMMENT '在卖商品数',
-            goods_sold_count INT NOT NULL DEFAULT 0 COMMENT '已卖商品数',
-            credit_score INT NOT NULL DEFAULT 100 COMMENT '信用值',
-            FOREIGN KEY (uid) REFERENCES account(uid) ON DELETE CASCADE
-        """
         with conn.cursor() as cur:
             cur.execute(
                 "INSERT INTO user(uid, username, age, gender, campus) "
@@ -85,33 +54,45 @@ class Account_SQL(MySQL):
             col = "uid"
         elif key == "phone_number":
             col = "phone_number"
+        elif key == "email":
+            col = "email"
         else:
-            raise ValueError("查询字段只能为 'uid' 或 'phone_number'")
+            raise ValueError("查询字段只能为 'uid'、'phone_number' 或 'email'")
         with self.txn() as conn:
             with conn.cursor() as cur:
                 cur.execute(
-                    f"SELECT uid, password, phone_number, answer FROM account WHERE `{col}` = %s",
+                    f"SELECT uid, password, phone_number, answer, email FROM account WHERE `{col}` = %s",
                     (value,)
                 )
                 row = cur.fetchone()
                 if row:
                     if hasattr(row, 'keys'):
-                        uid_val = int(row['uid'])
-                        pwd_val = row['password']
-                        phone_val = row['phone_number']
-                        ans_val = row['answer']
+                        return Account(
+                            uid=int(row['uid']),
+                            password=row['password'],
+                            phone_number=row['phone_number'] or '',
+                            answer=row['answer'] or '',
+                            email=row['email'] or ''
+                        )
                     else:
-                        uid_val = int(row[0])
-                        pwd_val = row[1]
-                        phone_val = row[2]
-                        ans_val = row[3]
-                    return Account(
-                        uid=uid_val,
-                        password=pwd_val,
-                        phone_number=phone_val,
-                        answer=ans_val
-                    )
+                        return Account(
+                            uid=int(row[0]),
+                            password=row[1],
+                            phone_number=row[2] or '',
+                            answer=row[3] or '',
+                            email=row[4] or ''
+                        )
                 return None
+
+    def find_account_by_login(self, login):
+        """自动识别邮箱或手机号登录"""
+        import re
+        if re.match(r"^1[3-9]\d{9}$", login):
+            return self.find_account("phone_number", login)
+        elif re.match(r"^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$", login):
+            return self.find_account("email", login)
+        else:
+            return None
 
     def change_pwd(self, uid, new_pwd):
         """修改密码"""
@@ -122,3 +103,13 @@ class Account_SQL(MySQL):
                     (new_pwd, uid)
                 )
                 print(f"用户 {uid} 的密码已修改")
+
+    def update_phone(self, uid, phone):
+        """更新手机号"""
+        with self.txn() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "UPDATE account SET phone_number = %s WHERE uid = %s",
+                    (phone, uid)
+                )
+                print(f"用户 {uid} 的手机号已更新为 {phone}")

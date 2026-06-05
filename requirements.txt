@@ -6,3 +6,5 @@ bcrypt
 requests
 openai
 Pillow
+resend
+redis

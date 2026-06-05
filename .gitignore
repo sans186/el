@@ -137,6 +137,64 @@ dmypy.json
 # Cython debug symbols
 cython_debug/
 
-#
-.env
+# IDE (PyCharm, etc.)
+.idea/
+*.iml
+*.iws
 .vscode/
+
+# macOS system files
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+
+# Windows thumbnail cache
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+
+# Project-specific: user uploaded files and data
+static/users/
+static/uploads/
+users/
+uploads/
+data/offline_stations.json
+
+# Logs directory (your project uses logs/)
+logs/
+*.log
+
+# Local configuration files
+.claude/settings.local.json
+config.local.py
+*.local.py
+
+# Backup files
+*.bak
+*.backup
+*.old
+*.orig
+
+# Temporary files
+*.tmp
+*.temp
+*.cache
+
+# Database files (if any local test DB)
+*.db
+*.sqlite
+*.sqlite3
+
+# Test output directories
+test_output/
+test_results/
+
+# Performance profiling
+*.prof
+*.lprof
+
+# Project-specific generated files
+static/users/*/upload/
+static/users/*/avatar.jpg
+static/users/$2b$*/

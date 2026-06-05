@@ -2,6 +2,7 @@ import json
 
 from .main import MySQL
 
+
 class Goods(MySQL):
     """商品交易业务"""
     _upgraded = False
@@ -15,6 +16,22 @@ class Goods(MySQL):
             except Exception as e:
                 print(f"[upgrade] 自动升级失败（非致命）: {e}")
 
+    # ==================== 自动建表 / 升级 ====================
+    def upgrade_db(self):
+        """建表 + 创建必要的索引（幂等）"""
+        with self.txn() as conn:
+            with conn.cursor() as cur:
+                # 创建全文索引（如果不存在）
+                try:
+                    cur.execute("""
+                        CREATE FULLTEXT INDEX IF NOT EXISTS ft_goods_title_desc
+                        ON goods (title, description)
+                    """)
+                    print("[upgrade] 全文索引 ft_goods_title_desc 已创建或已存在")
+                except Exception as e:
+                    print(f"[upgrade] 全文索引创建失败（可忽略）: {e}")
+
+    # ==================== CRUD ====================
     def add_goods(self, seller_uid, title, description, price, purchase_price=None):
         with self.txn() as conn:
             with conn.cursor() as cur:
@@ -59,11 +76,10 @@ class Goods(MySQL):
 
                 print(f"商品 {goods_id} 状态更新为 {new_status}")
 
-    # -------------------- 查询方法 --------------------
-
+    # ==================== 查询辅助 ====================
     @staticmethod
     def _row_to_dict(row, cursor=None):
-        """将查询结果行转换为字典（兼容 pymysql tuple 和 remote_mysql Row）"""
+        """将查询结果行转换为字典"""
         if row is None:
             return None
         if hasattr(row, 'keys'):
@@ -73,7 +89,6 @@ class Goods(MySQL):
             return dict(zip(cols, row))
         return None
 
-    # SQL 查询中统一使用的列
     _SELECT_COLS = (
         "g.goods_id, g.seller_uid, u.username AS seller_name, u.campus, "
         "g.title, g.description, g.price, g.purchase_price, "
@@ -81,7 +96,6 @@ class Goods(MySQL):
     )
 
     def get_goods_by_id(self, goods_id):
-        """根据 goods_id 查询单条商品记录，JOIN user 表获取卖家姓名和校区"""
         with self.txn() as conn:
             with conn.cursor() as cur:
                 cur.execute(
@@ -95,7 +109,6 @@ class Goods(MySQL):
                 return self._row_to_dict(row, cur)
 
     def get_goods_list(self, status='on_sale', campus=None, limit=20, offset=0):
-        """分页查询商品列表，关联 user 表获取卖家昵称和校区，按发布时间倒序"""
         with self.txn() as conn:
             with conn.cursor() as cur:
                 if campus is not None:
@@ -122,7 +135,6 @@ class Goods(MySQL):
                 return [self._row_to_dict(row, cur) for row in rows]
 
     def get_goods_count(self, status='on_sale', campus=None):
-        """查询指定状态的商品总数，支持按校区筛选"""
         with self.txn() as conn:
             with conn.cursor() as cur:
                 if campus is not None:
@@ -141,7 +153,6 @@ class Goods(MySQL):
                 return row[0] if row else 0
 
     def get_user_goods(self, uid, status=None, limit=20, offset=0):
-        """获取指定用户的商品列表，可按状态筛选"""
         with self.txn() as conn:
             with conn.cursor() as cur:
                 if status is not None:
@@ -168,7 +179,6 @@ class Goods(MySQL):
                 return [self._row_to_dict(row, cur) for row in rows]
 
     def update_goods_info(self, goods_id, title, description, price, purchase_price=None):
-        """更新商品基本信息（非状态字段），权限校验由蓝图负责"""
         with self.txn() as conn:
             with conn.cursor() as cur:
                 cur.execute(
@@ -178,10 +188,8 @@ class Goods(MySQL):
                 )
                 print(f"商品 {goods_id} 信息已更新")
 
-    # -------------------- 想要 / 喜欢数 --------------------
-
+    # ==================== 想要 / 喜欢数 ====================
     def increment_likes(self, goods_id):
-        """想要数 +1"""
         with self.txn() as conn:
             with conn.cursor() as cur:
                 cur.execute(
@@ -191,7 +199,6 @@ class Goods(MySQL):
                 print(f"商品 {goods_id} 想要数 +1")
 
     def add_wanted_goods(self, uid, goods_id):
-        """用户添加想要商品，已存在则忽略（幂等）"""
         with self.txn() as conn:
             with conn.cursor() as cur:
                 cur.execute(
@@ -201,7 +208,6 @@ class Goods(MySQL):
                 return cur.rowcount > 0
 
     def check_user_wanted(self, uid, goods_id):
-        """检查用户是否已标记想要该商品"""
         with self.txn() as conn:
             with conn.cursor() as cur:
                 cur.execute(
@@ -211,7 +217,6 @@ class Goods(MySQL):
                 return cur.fetchone() is not None
 
     def get_user_wanted_goods(self, uid, limit=20, offset=0):
-        """获取用户想要的商品列表"""
         with self.txn() as conn:
             with conn.cursor() as cur:
                 cur.execute(
@@ -227,11 +232,9 @@ class Goods(MySQL):
                 rows = cur.fetchall()
                 return [self._row_to_dict(row, cur) for row in rows]
 
-    # -------------------- AI 标签与 Embedding --------------------
-
+    # ==================== AI 标签与 Embedding ====================
     def update_goods_ai_tags(self, goods_id, category, brand, condition_grade,
                              colors, keywords, ai_summary, embedding):
-        """更新商品的 AI 分析标签和向量"""
         embedding_json = json.dumps(embedding) if embedding is not None else None
         with self.txn() as conn:
             with conn.cursor() as cur:
@@ -243,8 +246,19 @@ class Goods(MySQL):
                      ai_summary, embedding_json, goods_id)
                 )
 
+    def update_goods_first_image(self, goods_id, first_image):
+        """更新商品首图路径（列不存在时静默跳过）"""
+        try:
+            with self.txn() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        "UPDATE goods SET first_image = %s WHERE goods_id = %s",
+                        (first_image, goods_id)
+                    )
+        except Exception:
+            pass  # first_image 列尚未创建时降级
+
     def save_goods_embedding(self, goods_id, embedding_list):
-        """仅更新向量字段"""
         embedding_json = json.dumps(embedding_list)
         with self.txn() as conn:
             with conn.cursor() as cur:
@@ -254,7 +268,6 @@ class Goods(MySQL):
                 )
 
     def get_goods_embedding(self, goods_id):
-        """获取单个商品的向量，返回 list 或 None"""
         with self.txn() as conn:
             with conn.cursor() as cur:
                 cur.execute(
@@ -272,7 +285,6 @@ class Goods(MySQL):
                 return emb
 
     def get_all_on_sale_embeddings(self, exclude_uid=None):
-        """获取所有在售商品的基本信息+向量，用于推荐计算。排除 exclude_uid 自己的商品。"""
         with self.txn() as conn:
             with conn.cursor() as cur:
                 if exclude_uid is not None:
@@ -310,7 +322,6 @@ class Goods(MySQL):
                 return result
 
     def get_user_wanted_goods_ids(self, uid):
-        """获取用户标记想要的商品 goods_id 列表"""
         with self.txn() as conn:
             with conn.cursor() as cur:
                 cur.execute(
@@ -320,8 +331,26 @@ class Goods(MySQL):
                 return [row[0] if isinstance(row, (tuple, list)) else row['goods_id']
                         for row in cur.fetchall()]
 
+    def get_collaborative_similarities_batch(self, seed_id, candidate_ids):
+        """批量获取协同相似度，一次查询替代 N 次单条查询。返回 {candidate_id: similarity}"""
+        if not candidate_ids:
+            return {}
+        with self.txn() as conn:
+            with conn.cursor() as cur:
+                placeholders = ','.join(['%s'] * len(candidate_ids))
+                cur.execute(
+                    f"SELECT similar_goods_id, similarity FROM goods_similarity "
+                    f"WHERE goods_id = %s AND similar_goods_id IN ({placeholders})",
+                    (seed_id, *candidate_ids)
+                )
+                result = {}
+                for row in cur.fetchall():
+                    cid = row[0] if isinstance(row, (tuple, list)) else row['similar_goods_id']
+                    sim = row[1] if isinstance(row, (tuple, list)) else row['similarity']
+                    result[cid] = float(sim)
+                return result
+
     def log_user_goods_action(self, uid, goods_id, action):
-        """写入用户行为日志（view/click/want），失败不抛异常"""
         try:
             with self.txn() as conn:
                 with conn.cursor() as cur:
@@ -330,11 +359,9 @@ class Goods(MySQL):
                         (uid, goods_id, action)
                     )
         except Exception:
-            pass  # 行为日志写入失败不影响主流程
+            pass
 
     def delete_goods(self, goods_id):
-        """硬删除商品记录（需先下架）。CASCADE 自动清理 user_wanted_goods 和 user_goods_log。
-        若商品仍为 on_sale 状态（补偿删除场景），同步还原 goods_on_sale_count。"""
         with self.txn() as conn:
             with conn.cursor() as cur:
                 cur.execute(
@@ -348,14 +375,12 @@ class Goods(MySQL):
 
                 cur.execute("DELETE FROM goods WHERE goods_id = %s", (goods_id,))
 
-                # 补偿删除场景：商品可能仍为 on_sale（如 create_goods 中图片保存失败 / AI 校验不通过）
                 if status == "on_sale":
                     self._change_user_stat(seller_uid, "goods_on_sale_count", -1, conn)
 
                 print(f"商品 {goods_id} 已永久删除")
 
     def log_recommend(self, uid, goods_id, position, score):
-        """记录推荐展示"""
         try:
             with self.txn() as conn:
                 with conn.cursor() as cur:
@@ -367,7 +392,6 @@ class Goods(MySQL):
             print(f"记录推荐日志失败: {e}")
 
     def log_click(self, uid, goods_id):
-        """记录用户点击推荐商品（可由前端调用）"""
         try:
             with self.txn() as conn:
                 with conn.cursor() as cur:
@@ -380,7 +404,6 @@ class Goods(MySQL):
             pass
 
     def get_user_public_goods(self, uid, limit=20):
-        """获取某用户正在出售的商品（公开，供他人主页查看）"""
         with self.txn() as conn:
             with conn.cursor() as cur:
                 cur.execute(
@@ -394,10 +417,8 @@ class Goods(MySQL):
                 rows = cur.fetchall()
                 return [self._row_to_dict(row, cur) for row in rows]
 
-    # -------------------- 搜索历史 --------------------
-
+    # ==================== 搜索历史 ====================
     def save_search_history(self, uid, keyword):
-        """保存用户搜索记录"""
         with self.txn() as conn:
             with conn.cursor() as cur:
                 cur.execute(
@@ -406,7 +427,6 @@ class Goods(MySQL):
                 )
 
     def get_user_search_history(self, uid, limit=10):
-        """获取用户最近的搜索历史（去重）"""
         with self.txn() as conn:
             with conn.cursor() as cur:
                 cur.execute(
@@ -421,13 +441,11 @@ class Goods(MySQL):
                         for row in cur.fetchall()]
 
     def clear_user_search_history(self, uid):
-        """清空用户的搜索历史"""
         with self.txn() as conn:
             with conn.cursor() as cur:
                 cur.execute("DELETE FROM search_history WHERE uid = %s", (uid,))
 
     def get_hot_keywords(self, limit=10, days=7):
-        """获取最近N天的热门搜索关键词（按搜索次数排序）"""
         with self.txn() as conn:
             with conn.cursor() as cur:
                 cur.execute(
@@ -443,7 +461,6 @@ class Goods(MySQL):
                         for row in cur.fetchall()]
 
     def get_hot_goods(self, limit=20, campus=None):
-        """获取热门商品（按点赞数排序）"""
         with self.txn() as conn:
             with conn.cursor() as cur:
                 if campus is not None:
@@ -466,3 +483,85 @@ class Goods(MySQL):
                     """, (limit,))
                 rows = cur.fetchall()
                 return [self._row_to_dict(row, cur) for row in rows]
+
+    # ==================== 新增：高性能关键词搜索 ====================
+    _fulltext_available = None  # None=未探测, True=可用, False=不可用
+
+    def search_goods_by_keyword(self, keyword, limit=500):
+        """
+        使用全文索引搜索在售商品，返回匹配列表（最多 limit 条），并带上 title_match 标记。
+        优先 FULLTEXT，不可用时自动回退到 LIKE（首次探测后缓存结果）。
+        """
+        # 已探测过不可用，直接走 LIKE
+        if Goods._fulltext_available is False:
+            return self._search_by_like(keyword, limit)
+
+        # 优先尝试 MATCH ... AGAINST
+        if Goods._fulltext_available is None or Goods._fulltext_available:
+            try:
+                with self.txn() as conn:
+                    with conn.cursor() as cur:
+                        cur.execute("""
+                            SELECT g.goods_id, g.seller_uid, g.title, g.description, g.price,
+                                   g.purchase_price, g.status, g.likes_count, g.create_time,
+                                   g.embedding, u.username, u.campus,
+                                   MATCH(g.title, g.description) AGAINST(%s IN NATURAL LANGUAGE MODE) AS relevance,
+                                   IF(g.title LIKE CONCAT('%%', %s, '%%'), 1, 0) AS title_match
+                            FROM goods g
+                            JOIN user u ON g.seller_uid = u.uid
+                            WHERE g.status = 'on_sale'
+                              AND MATCH(g.title, g.description) AGAINST(%s IN NATURAL LANGUAGE MODE)
+                            ORDER BY relevance DESC
+                            LIMIT %s
+                        """, (keyword, keyword, keyword, limit))
+                        rows = cur.fetchall()
+                        Goods._fulltext_available = True
+                        result = []
+                        for row in rows:
+                            d = self._row_to_dict(row, cur)
+                            d['title_match'] = bool(d.get('title_match', 0))
+                            emb = d.get('embedding')
+                            if isinstance(emb, str):
+                                try:
+                                    d['embedding'] = json.loads(emb)
+                                except (json.JSONDecodeError, TypeError):
+                                    d['embedding'] = None
+                            result.append(d)
+                        return result
+            except Exception:
+                Goods._fulltext_available = False
+
+        # 回退到 LIKE
+        return self._search_by_like(keyword, limit)
+
+    def _search_by_like(self, keyword, limit):
+        """LIKE 模糊匹配回退方案"""
+        like = f"%{keyword}%"
+        with self.txn() as conn:
+            with conn.cursor() as cur:
+                cur.execute("""
+                    SELECT g.goods_id, g.seller_uid, g.title, g.description, g.price,
+                           g.purchase_price, g.status, g.likes_count, g.create_time,
+                           g.embedding, u.username, u.campus,
+                           0 AS relevance,
+                           IF(g.title LIKE %s, 1, 0) AS title_match
+                    FROM goods g
+                    JOIN user u ON g.seller_uid = u.uid
+                    WHERE g.status = 'on_sale'
+                      AND (g.title LIKE %s OR g.description LIKE %s)
+                    ORDER BY g.create_time DESC
+                    LIMIT %s
+                """, (like, like, like, limit))
+                rows = cur.fetchall()
+                result = []
+                for row in rows:
+                    d = self._row_to_dict(row, cur)
+                    d['title_match'] = bool(d.get('title_match', 0))
+                    emb = d.get('embedding')
+                    if isinstance(emb, str):
+                        try:
+                            d['embedding'] = json.loads(emb)
+                        except (json.JSONDecodeError, TypeError):
+                            d['embedding'] = None
+                    result.append(d)
+                return result

@@ -2,21 +2,23 @@
    404 Has Found — Login Page Logic
    ======================================== */
 
-// ─── Mobile Login Handler (SPA inline form) ──────
 function mHandleLogin() {
-  const phone = document.getElementById('mLoginId')?.value.trim();
+  const loginId = document.getElementById('mLoginId')?.value.trim();
   const pwd = document.getElementById('mLoginPwd')?.value.trim();
-  doLogin(phone, pwd);
+  doLogin(loginId, pwd);
 }
 
-function doLogin(phone, pwd) {
-  if (!phone) { showToast('请输入手机号'); return; }
-  if (!/^1[3-9]\d{9}$/.test(phone)) { showToast('手机号格式错误（应为11位）'); return; }
+function doLogin(loginId, pwd) {
+  if (!loginId) { showToast('请输入邮箱或手机号'); return; }
+  // 验证邮箱或手机号格式
+  var isEmail = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.test(loginId);
+  var isPhone = /^1[3-9]\d{9}$/.test(loginId);
+  if (!isEmail && !isPhone) { showToast('请输入有效的邮箱或11位手机号'); return; }
   if (!pwd) { showToast('请输入密码'); return; }
   if (!/^[a-zA-Z0-9]{6,20}$/.test(pwd)) { showToast('密码格式错误（6-20位字母或数字）'); return; }
 
   const formData = new FormData();
-  formData.append('phone_number', phone);
+  formData.append('login_id', loginId);
   formData.append('password', pwd);
 
   fetch('/auth/login', { method: 'POST', body: formData })
@@ -31,7 +33,7 @@ function doLogin(phone, pwd) {
           if (flashEl) {
             showToast(flashEl.textContent.trim(), 'error');
           } else {
-            showToast('登录失败，请检查手机号和密码', 'error');
+            showToast('登录失败，请检查账号和密码', 'error');
           }
         });
       }

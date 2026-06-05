@@ -46,8 +46,50 @@ def api_conversations():
             "last_msg_time": str(c["last_msg_time"]) if c["last_msg_time"] else None,
             "other_uid": c["other_uid"],
             "other_name": c["other_name"] or "对方",
+            "is_pinned": bool(c.get("is_pinned", 0)),
         })
     return jsonify(result)
+
+
+# ------------------------------------------------------------------
+#  置顶 / 取消置顶
+# ------------------------------------------------------------------
+
+@required_login
+@chat_bp.route("/<int:conversation_id>/pin", methods=["POST"])
+def pin_conversation(conversation_id):
+    """置顶会话"""
+    uid = session.get("uid")
+    ok = chat_db.pin_conversation(conversation_id, uid)
+    if ok:
+        return jsonify({"success": True})
+    return jsonify({"success": False, "message": "会话不存在或无权操作"}), 404
+
+
+@required_login
+@chat_bp.route("/<int:conversation_id>/unpin", methods=["POST"])
+def unpin_conversation(conversation_id):
+    """取消置顶会话"""
+    uid = session.get("uid")
+    ok = chat_db.unpin_conversation(conversation_id, uid)
+    if ok:
+        return jsonify({"success": True})
+    return jsonify({"success": False, "message": "会话不存在或无权操作"}), 404
+
+
+# ------------------------------------------------------------------
+#  删除会话
+# ------------------------------------------------------------------
+
+@required_login
+@chat_bp.route("/<int:conversation_id>", methods=["DELETE"])
+def delete_conversation(conversation_id):
+    """软删除会话"""
+    uid = session.get("uid")
+    ok = chat_db.soft_delete_conversation(conversation_id, uid)
+    if ok:
+        return jsonify({"success": True})
+    return jsonify({"success": False, "message": "会话不存在或无权操作"}), 404
 
 
 # ------------------------------------------------------------------

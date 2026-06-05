@@ -2,12 +2,14 @@ import os
 from PIL import Image
 
 from dal.User_SQL import User_SQL
+from dal.Account_SQL import Account_SQL
 from dal.Goods_SQL import Goods
 
 
 class UserService:
     def __init__(self):
         self.user_db = User_SQL()
+        self.account_db = Account_SQL()
         self.goods_db = Goods()
 
     def get_profile(self, uid, viewer_uid=None):
@@ -25,7 +27,13 @@ class UserService:
                     'goods_sold_count', 'handover_success_count']
         if raw is None:
             return None
-        return dict(zip(keys, raw))
+        result = dict(zip(keys, raw))
+        if is_self:
+            account = self.account_db.find_account("uid", uid)
+            if account:
+                result['phone_number'] = account.phone_number or ''
+                result['email'] = account.email or ''
+        return result
 
     def get_public_goods(self, uid):
         goods_list = self.goods_db.get_user_public_goods(uid)
@@ -34,7 +42,7 @@ class UserService:
         return goods_list
 
     def update_profile(self, uid, data):
-        allowed = ['username', 'age', 'gender', 'campus']
+        allowed = ['username', 'age', 'gender', 'campus', 'phone_number']
         for field in allowed:
             if field in data:
                 value = data[field]
@@ -52,6 +60,13 @@ class UserService:
                 elif field == 'campus':
                     if value and value not in ('仙林', '鼓楼', '浦口', '苏州'):
                         raise ValueError('校区不合法')
+                elif field == 'phone_number':
+                    import re
+                    if value and not re.match(r"^1[3-9]\d{9}$", value):
+                        raise ValueError('手机号格式错误')
+                    if value:
+                        self.account_db.update_phone(uid, value)
+                    continue
                 self.user_db.update_user_info(uid, field, value)
 
     def update_avatar(self, uid, file):

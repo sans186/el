@@ -5,7 +5,9 @@ Chat_SQL.py — 用户聊天数据库操作层
 
     CREATE TABLE IF NOT EXISTS conversations (
         id INT AUTO_INCREMENT PRIMARY KEY,
-        item_id INT NOT NULL COMMENT '关联的失物/发现物ID',
+        item_id INT COMMENT '关联的失物/发现物ID（NULL=直接对话）',
+        is_pinned TINYINT(1) DEFAULT 0 COMMENT '是否置顶',
+        is_deleted TINYINT(1) DEFAULT 0 COMMENT '是否已删除（软删除）',
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     );
 
@@ -24,6 +26,10 @@ Chat_SQL.py — 用户聊天数据库操作层
         is_read BOOLEAN DEFAULT FALSE,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     );
+
+升级迁移（如果表已存在）:
+    ALTER TABLE conversations ADD COLUMN IF NOT EXISTS is_pinned TINYINT(1) DEFAULT 0;
+    ALTER TABLE conversations ADD COLUMN IF NOT EXISTS is_deleted TINYINT(1) DEFAULT 0;
 """
 
 from .main import MySQL
@@ -69,11 +75,12 @@ class Chat_SQL(MySQL):
 
         使用 LEFT JOIN LATERAL (MySQL 8.0.14+) 替代相关子查询，
         避免每行执行两次独立子查询。
+        过滤已删除会话，置顶会话优先排列。
         """
         with self.txn() as conn:
             with conn.cursor() as cur:
                 cur.execute(
-                    "SELECT c.id, c.item_id, c.created_at, "
+                    "SELECT c.id, c.item_id, c.created_at, c.is_pinned, "
                     "       lm.content AS last_msg, lm.created_at AS last_msg_time, "
                     "       other_u.uid AS other_uid, other_u.username AS other_name "
                     "FROM conversations c "
@@ -85,8 +92,8 @@ class Chat_SQL(MySQL):
                     "    WHERE m.conversation_id = c.id "
                     "    ORDER BY m.created_at DESC LIMIT 1"
                     ") lm ON TRUE "
-                    "WHERE p.uid = %s "
-                    "ORDER BY lm.created_at DESC",
+                    "WHERE p.uid = %s AND c.is_deleted = 0 "
+                    "ORDER BY c.is_pinned DESC, lm.created_at DESC",
                     (uid, uid),
                 )
                 return cur.fetchall()
@@ -103,6 +110,49 @@ class Chat_SQL(MySQL):
                     (conv_id, current_uid),
                 )
                 return cur.fetchone()
+
+    # ------------------------------------------------------------------
+    # 置顶 / 删除
+    # ------------------------------------------------------------------
+
+    def pin_conversation(self, conv_id: int, uid: int):
+        """置顶会话（需验证用户是该会话参与者）。"""
+        with self.txn() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "UPDATE conversations c "
+                    "JOIN conversation_participants cp ON c.id = cp.conversation_id AND cp.uid = %s "
+                    "SET c.is_pinned = 1 "
+                    "WHERE c.id = %s",
+                    (uid, conv_id),
+                )
+                return cur.rowcount > 0
+
+    def unpin_conversation(self, conv_id: int, uid: int):
+        """取消置顶会话。"""
+        with self.txn() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "UPDATE conversations c "
+                    "JOIN conversation_participants cp ON c.id = cp.conversation_id AND cp.uid = %s "
+                    "SET c.is_pinned = 0 "
+                    "WHERE c.id = %s",
+                    (uid, conv_id),
+                )
+                return cur.rowcount > 0
+
+    def soft_delete_conversation(self, conv_id: int, uid: int):
+        """软删除会话（标记 is_deleted=1，需验证参与者身份）。"""
+        with self.txn() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "UPDATE conversations c "
+                    "JOIN conversation_participants cp ON c.id = cp.conversation_id AND cp.uid = %s "
+                    "SET c.is_deleted = 1 "
+                    "WHERE c.id = %s",
+                    (uid, conv_id),
+                )
+                return cur.rowcount > 0
 
     # ------------------------------------------------------------------
     # 消息

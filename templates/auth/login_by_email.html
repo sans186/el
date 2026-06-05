@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>邮箱登录</title>
+</head>
+<body>
+    <h2>邮箱登录</h2>
+
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+            {% for category, message in messages %}
+                <div class="{{ category }}">{{ message }}</div>
+            {% endfor %}
+        {% endif %}
+    {% endwith %}
+
+    <form method="POST">
+        <div>
+            <label>邮箱：</label>
+            <input type="email" name="email" id="email" required>
+        </div>
+
+        <div>
+            <label>验证码：</label>
+            <input type="text" name="code" id="code" required>
+            <button type="button" onclick="sendCode()" id="sendBtn">发送验证码</button>
+        </div>
+
+        <button type="submit">登录</button>
+    </form>
+
+    <script>
+        let countdown = 60;
+
+        function sendCode() {
+            const email = document.getElementById('email').value;
+            if (!email) {
+                alert('请先输入邮箱');
+                return;
+            }
+
+            const btn = document.getElementById('sendBtn');
+            btn.disabled = true;
+
+            fetch('/auth/send_email_code', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/x-www-form-urlencoded',
+                },
+                body: `email=${encodeURIComponent(email)}`
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    alert('验证码已发送');
+                    // 倒计时
+                    let timer = setInterval(() => {
+                        if (countdown <= 0) {
+                            clearInterval(timer);
+                            btn.disabled = false;
+                            btn.innerText = '发送验证码';
+                            countdown = 60;
+                        } else {
+                            btn.innerText = `${countdown}秒后重试`;
+                            countdown--;
+                        }
+                    }, 1000);
+                } else {
+                    alert(data.message);
+                    btn.disabled = false;
+                }
+            })
+            .catch(error => {
+                alert('发送失败');
+                btn.disabled = false;
+            });
+        }
+    </script>
+</body>
+</html>

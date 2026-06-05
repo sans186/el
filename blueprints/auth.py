@@ -3,18 +3,13 @@ import re
 import bcrypt
 
 from dal.Account_SQL import Account_SQL
+from utils.email_utils import EmailVerification
 
 auth_bp = Blueprint("auth", __name__)
 account_db = Account_SQL()
 
 
 class Tools:
-    @staticmethod
-    def get_hash_answer(answer):
-        salt = bcrypt.gensalt()
-        hashed = bcrypt.hashpw(answer.encode('utf-8'), salt)
-        return hashed.decode('utf-8')
-
     @staticmethod
     def get_hash_password(password):
         salt = bcrypt.gensalt()
@@ -26,6 +21,10 @@ class Tools:
         return re.match(r"^1[3-9]\d{9}$", phone_number)
 
     @staticmethod
+    def check_email(email):
+        return re.match(r"^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$", email)
+
+    @staticmethod
     def check_password(password):
         return re.match(r"^[a-zA-Z0-9]{6,20}$", password)
 
@@ -34,30 +33,66 @@ class Tools:
         return bcrypt.checkpw(password.encode(), stored_password.encode())
 
 
+# ─── 注册 ───────────────────────────────────────────────
+@auth_bp.route("/register", methods=["GET", "POST"])
+def register():
+    if request.method == "POST":
+        email = request.form.get("email", "").strip().lower()
+        password = request.form.get("password")
+        password_again = request.form.get("password_again")
+        code = request.form.get("code")
+
+        if not Tools.check_email(email):
+            flash("邮箱格式错误", "error")
+            return render_template("auth/register.html")
+        if not Tools.check_password(password):
+            flash("密码格式错误（6-20位字母或数字）", "error")
+            return render_template("auth/register.html")
+        if password != password_again:
+            flash("两次密码不一致", "error")
+            return render_template("auth/register.html")
+
+        if not EmailVerification.verify_code(email, code):
+            flash("验证码错误或已过期", "error")
+            return render_template("auth/register.html")
+
+        db = account_db
+        existing = db.find_account("email", email)
+        if existing:
+            flash("该邮箱已注册", "error")
+            return render_template("auth/register.html")
+
+        hashed_pwd = Tools.get_hash_password(password)
+        db.create_account(email, hashed_pwd)
+        flash("注册成功，请登录", "success")
+        return redirect(url_for("auth.login"))
+    return render_template("auth/register.html")
+
+
+# ─── 登录 ───────────────────────────────────────────────
 @auth_bp.route("/login", methods=["GET", "POST"])
 def login():
     if request.method == "POST":
-        phone_number = request.form.get("phone_number")
+        login_id = request.form.get("login_id", "").strip()
         password = request.form.get("password")
-        db = account_db
 
-        # 增加手机号格式校验（可选，但更友好）
-        if not Tools.check_phone_number(phone_number):
-            flash("手机号格式错误", "error")
+        if not login_id:
+            flash("请输入邮箱或手机号", "error")
             return render_template("auth/login.html")
 
-        account = db.find_account("phone_number", phone_number)
+        db = account_db
+        account = db.find_account_by_login(login_id)
         if not account:
             flash("用户不存在", "error")
             return render_template("auth/login.html")
 
         if Tools.verify_password(account.password, password):
             try:
-                session["phone_number"] = phone_number
                 session["uid"] = account.uid
                 session["login"] = True
+                session["phone_number"] = account.phone_number or ""
+                session["email"] = account.email or ""
 
-                # 检查站点管理者角色
                 try:
                     from dal.Station_SQL import Station_SQL
                     station_sql = Station_SQL()
@@ -78,95 +113,68 @@ def login():
     return render_template("auth/login.html")
 
 
-@auth_bp.route("/register", methods=["GET", "POST"])
-def register():
-    if request.method == "POST":
-        phone_number = request.form.get("phone_number")
-        password = request.form.get("password")
-        password_again = request.form.get("password_again")
-        answer = request.form.get("answer")
-        db = account_db
-
-        if not Tools.check_phone_number(phone_number):
-            flash("手机号格式错误", "error")
-            return render_template("auth/register.html")
-        if not Tools.check_password(password):
-            flash("密码格式错误（6-20位字母或数字）", "error")
-            return render_template("auth/register.html")
-        if password != password_again:
-            flash("两次密码不一致", "error")
-            return render_template("auth/register.html")
-        # 增加密保答案非空校验
-        if not answer or not answer.strip():
-            flash("密保答案不能为空", "error")
-            return render_template("auth/register.html")
-
-        account = db.find_account("phone_number", phone_number)
-        if account:
-            flash("用户已存在", "error")
-            return render_template("auth/register.html")
-
-        hashed_pwd = Tools.get_hash_password(password)
-        hashed_ans = Tools.get_hash_answer(answer)
-
-        db.create_account(phone_number, hashed_pwd, hashed_ans)
-        flash("注册成功", "success")
-        return redirect(url_for("auth.login"))
-    return render_template("auth/register.html")
-
-
+# ─── 退出 ───────────────────────────────────────────────
 @auth_bp.route("/logout")
 def logout():
     session.clear()
     return redirect(url_for("index"))
 
 
-@auth_bp.route("/find_pwd", methods=["GET", "POST"])
-def find_pwd():
+# ─── 发送邮箱验证码 ──────────────────────────────────────
+@auth_bp.route("/send_email_code", methods=["POST"])
+def send_email_code():
+    email = request.form.get("email", "").strip().lower()
+
+    if not email:
+        return {"success": False, "message": "邮箱不能为空"}, 400
+
+    is_limited, msg = EmailVerification.is_rate_limited(email)
+    if is_limited:
+        return {"success": False, "message": msg}, 429
+
+    code = EmailVerification.generate_code()
+    success, result = EmailVerification.send_verification_email(email, code)
+
+    if success:
+        EmailVerification.save_code(email, code)
+        EmailVerification.increment_rate_limit(email)
+        return {"success": True, "message": "验证码已发送"}
+    else:
+        return {"success": False, "message": f"发送失败: {result}"}, 500
+
+
+# ─── 通过邮箱重置密码 ────────────────────────────────────
+@auth_bp.route("/reset_pwd", methods=["GET", "POST"])
+def reset_pwd():
     if request.method == "POST":
-        phone_number = request.form.get("phone_number")
-        answer = request.form.get("answer")
-        db = account_db
-        account = db.find_account("phone_number", phone_number)
-        if not account:
-            flash("用户不存在", "error")
-            return render_template("auth/find_pwd.html")
-        if Tools.verify_password(account.answer, answer):
-            session["reset_phone"] = phone_number
-            return redirect(url_for("auth.change_pwd"))
-        else:
-            flash("答案错误", "error")
-            return render_template("auth/find_pwd.html")
-    return render_template("auth/find_pwd.html")
-
-
-@auth_bp.route("/change_pwd", methods=["GET", "POST"])
-def change_pwd():
-    reset_phone = session.get("reset_phone")
-    if not reset_phone:
-        flash("请先验证密保问题", "error")
-        return redirect(url_for("auth.find_pwd"))
-
-    if request.method == "POST":
+        email = request.form.get("email", "").strip().lower()
+        code = request.form.get("code")
         password = request.form.get("password")
         password_again = request.form.get("password_again")
-        if not Tools.check_password(password):
-            flash("密码格式错误（6-20位字母或数字）", "error")
-            return render_template("auth/change_pwd.html")
-        if password != password_again:
-            flash("两次密码不一致", "error")
-            return render_template("auth/change_pwd.html")
+
+        if not Tools.check_email(email):
+            flash("邮箱格式错误", "error")
+            return render_template("auth/reset_pwd.html")
 
         db = account_db
-        account = db.find_account("phone_number", reset_phone)
-        if account:
-            db.change_pwd(account.uid, Tools.get_hash_password(password))
-            session.pop("reset_phone", None)
-            flash("修改成功，请重新登录", "success")
-            return redirect(url_for("auth.login"))
-        else:
-            flash("账户异常，请重新验证", "error")
-            session.pop("reset_phone", None)
-            return redirect(url_for("auth.find_pwd"))
+        account = db.find_account("email", email)
+        if not account:
+            flash("该邮箱未注册", "error")
+            return render_template("auth/reset_pwd.html")
 
-    return render_template("auth/change_pwd.html")
+        if not EmailVerification.verify_code(email, code):
+            flash("验证码错误或已过期", "error")
+            return render_template("auth/reset_pwd.html")
+
+        if not Tools.check_password(password):
+            flash("密码格式错误（6-20位字母或数字）", "error")
+            return render_template("auth/reset_pwd.html")
+        if password != password_again:
+            flash("两次密码不一致", "error")
+            return render_template("auth/reset_pwd.html")
+
+        db.change_pwd(account.uid, Tools.get_hash_password(password))
+        flash("密码重置成功，请登录", "success")
+        return redirect(url_for("auth.login"))
+
+    return render_template("auth/reset_pwd.html")
