@@ -1,8 +1,10 @@
 from dal.Both_find_and_lost import Both_find_and_lost
 from dal.Lost_SQL import Lost_SQL
 from dal.Find_SQL import Find_SQL
+from dal.User_SQL import User_SQL
 from utils.user_tool import User_tool
 from pathlib import Path
+from datetime import datetime
 
 
 class MatchService:
@@ -10,6 +12,7 @@ class MatchService:
         self.cross_db = Both_find_and_lost()
         self.lost_db = Lost_SQL()
         self.find_db = Find_SQL()
+        self.user_db = User_SQL()
 
     def claim(self, uid, found_id):
         """失主发起认领"""
@@ -43,76 +46,105 @@ class MatchService:
     def get_paired_matches(self, uid):
         """
         获取当前用户所有寻物启事及其匹配到的招领启事的配对结果。
+
+        配对来源有二：
+          1. AI 匹配建议（try_match_lost_found 实时计算）
+          2. 已发起认领请求的配对（claim_request 表）
+
+        每条配对记录包含 is_new_match 字段：
+          - 对应的 found_item 的 create_time > 用户 last_match_view_time → True
+          - 用户从未查看过匹配页面（last_match_view_time IS NULL）→ True
+
         返回格式：
         {
             "paired": [
                 {
-                    "lost": { "lost_id": 1, "title": "...", "location": "...", "time": "...", "image": "..." },
-                    "found": { "found_id": 3, "title": "...", "location": "...", "time": "...", "image": "..." },
+                    "lost": { "lost_id": 1, "title": "...", "location": "...", "time": "...",
+                              "image": "...", "is_new_match": true },
+                    "found": { "found_id": 3, "title": "...", "location": "...", "time": "...",
+                               "image": "...", "is_new_match": true },
                     "similarity": 0.92
                 },
                 ...
             ]
         }
         """
+        last_view = self.user_db.get_last_match_view_time(uid)
         lost_items = self.lost_db.get_user_lost_items(uid)
         paired = []
+        seen_pairs = set()
+
+        # 预取所有 found_item 的 create_time（用于判断 is_new_match）
+        # 通过 get_found_item_time 逐条查询
+
         for row in lost_items:
             lost_id, last_time, last_loc, desc, status, create_time = row
-            # 调用 AI 匹配找到对应的 found_item
             matches = self.cross_db.try_match_lost_found(lost_id)
-            if not matches:
-                continue  # 没有匹配结果，跳过
+            if matches:
+                for m in matches:
+                    pair_key = (lost_id, m.get("found_id"))
+                    if pair_key in seen_pairs:
+                        continue
+                    seen_pairs.add(pair_key)
 
-            for m in matches:
-                # 获取 lost item 图片
-                lost_image = self._get_item_images("lost", uid, lost_id)
-                # 获取 found item 图片（finder_uid 可能不是当前用户）
-                found_image = self._get_item_images("found", m.get("finder_uid"), m.get("found_id"))
+                    lost_image = self._get_item_images("lost", uid, lost_id)
+                    found_image = self._get_item_images("found", m.get("finder_uid"), m.get("found_id"))
 
-                paired.append({
-                    "lost": {
-                        "lost_id": lost_id,
-                        "title": desc[:30] if desc else "未命名物品",
-                        "location": last_loc or "未知",
-                        "time": str(last_time) if last_time else str(create_time) if create_time else "未知",
-                        "image": lost_image or "",
-                    },
-                    "found": {
-                        "found_id": m.get("found_id"),
-                        "title": (m.get("description") or "未命名物品")[:30],
-                        "location": m.get("found_location") or "未知",
-                        "time": m.get("found_time") or "未知",
-                        "image": found_image or "",
-                    },
-                    "similarity": round(m.get("score", 0), 2),
-                })
-        # 按相似度降序排列
+                    # 判断 found_item 是否是"新"的（比较 found_time 和 last_view）
+                    found_time_str = m.get("found_time") or ""
+                    found_is_new = (last_view is None or
+                                    (found_time_str and str(found_time_str) > str(last_view)))
+                    # 判断 lost_item 是否是"新"的
+                    lost_is_new = (last_view is None or
+                                   (create_time and str(create_time) > str(last_view)))
+
+                    paired.append({
+                        "lost": {
+                            "lost_id": lost_id,
+                            "title": desc[:30] if desc else "未命名物品",
+                            "location": last_loc or "未知",
+                            "time": str(last_time) if last_time else str(create_time) if create_time else "未知",
+                            "image": lost_image or "",
+                            "is_new_match": lost_is_new,
+                        },
+                        "found": {
+                            "found_id": m.get("found_id"),
+                            "title": (m.get("description") or "未命名物品")[:30],
+                            "location": m.get("found_location") or "未知",
+                            "time": m.get("found_time") or "未知",
+                            "image": found_image or "",
+                            "is_new_match": found_is_new,
+                        },
+                        "similarity": round(m.get("score", 0), 2),
+                    })
+
         paired.sort(key=lambda x: x["similarity"], reverse=True)
         return {"paired": paired}
 
     def get_unmatched_lost(self, uid):
         """
         获取当前用户尚未匹配到任何招领启事的寻物启事列表。
-        返回格式：
-        {
-            "unmatched": [
-                { "lost_id": 5, "title": "...", "location": "...", "time": "...", "image": "..." },
-                ...
-            ]
-        }
+
+        每条记录包含 is_new_match 字段：
+          - lost_item 的 create_time > 用户 last_match_view_time → True
+          - 用户从未查看过匹配页面（last_match_view_time IS NULL）→ True
         """
+        last_view = self.user_db.get_last_match_view_time(uid)
         lost_items = self.lost_db.get_user_lost_items(uid)
         unmatched = []
         for row in lost_items:
             lost_id, last_time, last_loc, desc, status, create_time = row
-            # 只处理还在寻找中的物品
             if status != "searching":
                 continue
-            # 调用 AI 匹配
+            if self.cross_db.has_claim_for_lost(lost_id):
+                continue
             matches = self.cross_db.try_match_lost_found(lost_id)
             if matches:
-                continue  # 有匹配结果，跳过（已在 paired 中展示）
+                continue
+
+            # 判断是否是"新"的物品
+            is_new = (last_view is None or
+                      (create_time and str(create_time) > str(last_view)))
 
             image = self._get_item_images("lost", uid, lost_id)
             unmatched.append({
@@ -121,5 +153,32 @@ class MatchService:
                 "location": last_loc or "未知",
                 "time": str(last_time) if last_time else str(create_time) if create_time else "未知",
                 "image": image or "",
+                "is_new_match": is_new,
             })
         return {"unmatched": unmatched}
+
+    # ==================== 红点通知 ====================
+
+    def has_new_matches(self, uid):
+        """检查是否有新的匹配候选（用于铃铛红点）。
+
+        逻辑（双向检查）：
+        1. 同校区其他用户发布的 found_item 有 create_time > last_view（新招领可能匹配旧寻物）
+        2. 用户自己发布了新的 lost_item（create_time > last_view）且同校区有可匹配的 found_item
+
+        二者满足其一即返回 True。
+
+        Returns: bool
+        """
+        last_view = self.user_db.get_last_match_view_time(uid)
+        # 方向 1：新招领 → 可能匹配用户的旧寻物
+        if self.user_db.has_new_found_items_since(uid, last_view):
+            return True
+        # 方向 2：用户新寻物 → 可能匹配已有招领
+        if self.user_db.has_new_lost_items_for_matching(uid, last_view):
+            return True
+        return False
+
+    def mark_as_read(self, uid):
+        """标记用户已查看匹配页面（更新 last_match_view_time = NOW()）。"""
+        self.user_db.update_last_match_view_time(uid)

@@ -272,7 +272,11 @@
   <!-- ===== Bottom Action Buttons ===== -->
   <div class="claim-section" id="claimSection" style="display:none">
     <div class="claim-buttons" id="claimButtons">
-      <!-- 导航按钮（动态创建，初始不存在） -->
+      <!-- "联系失主"按钮（初始隐藏，找到后显示） -->
+      <button class="btn-claim btn-nav" id="btnContact" style="display:none">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+        联系失主
+      </button>
       <button class="btn-claim" id="btnClaim">
         <span id="btnClaimText">找到了他/她的失物</span>
       </button>
@@ -574,15 +578,27 @@ function init() {
 }
 
 // ═══════════════════════════════════════════
-// 底部按钮：认领 / 取消 / 导航 —— 事件委托
+// 底部按钮：认领 / 取消 / 联系失主 —— 持久化 API
 // ═══════════════════════════════════════════
 
-// 导航目标文件名（对接真实页面时修改此处）
-var MAP_PAGE = 'amap_navigation.html';
 var _itemData = {};
 var _isClaimed = false;
+var _itemType = 'lost';  // 寻物启事
 
-// 事件委托
+function callClaimAPI(endpoint, body) {
+  return fetch(endpoint, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body)
+  }).then(function(r) { return r.json(); })
+    .then(function(data) {
+      if (data.code !== 0 && data.code !== undefined) {
+        throw new Error(data.message || '操作失败');
+      }
+      return data;
+    });
+}
+
 (function () {
   var s = document.getElementById('claimSection');
   if (!s) return;
@@ -590,42 +606,41 @@ var _isClaimed = false;
     var b = e.target.closest('button');
     if (!b) return;
     if (b.id === 'btnClaim') toggleClaim();
-    else if (b.id === 'btnNav') goNavigate();
+    else if (b.id === 'btnContact') showContactHint();
   });
 })();
 
 function toggleClaim() {
-  _isClaimed = !_isClaimed;
-  var c = document.getElementById('claimButtons');
-  var b = document.getElementById('btnClaim');
-  var t = document.getElementById('btnClaimText');
-
+  var body = { item_type: _itemType, item_id: parseInt(itemId) };
   if (_isClaimed) {
-    if (t) t.textContent = '我看错了，不是这个失物';
-    if (!document.getElementById('btnNav')) {
-      var n = document.createElement('button');
-      n.id = 'btnNav';
-      n.className = 'btn-claim btn-nav';
-      n.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="10" r="3"/><path d="M12 2a8 8 0 0 0-8 8c0 5.4 8 12 8 12s8-6.6 8-12a8 8 0 0 0-8-8z"/><line x1="8" y1="22" x2="16" y2="22"/></svg> 导航前往丢失位置';
-      c.insertBefore(n, b);
-    }
+    callClaimAPI('/lost/api/unclaim', body).then(function(data) {
+      _isClaimed = false;
+      document.getElementById('btnClaimText').textContent = '找到了他/她的失物';
+      document.getElementById('btnClaim').classList.remove('claimed');
+      var nb = document.getElementById('btnContact');
+      if (nb) nb.style.display = 'none';
+    }).catch(function(err) {
+      alert('取消失败：' + err.message);
+    });
   } else {
-    if (t) t.textContent = '找到了他/她的失物';
-    var x = document.getElementById('btnNav');
-    if (x) x.remove();
+    callClaimAPI('/lost/api/claim', body).then(function(data) {
+      if (data.claimed) {
+        _isClaimed = true;
+        document.getElementById('btnClaimText').textContent = '我看错了，不是这个失物';
+        document.getElementById('btnClaim').classList.add('claimed');
+        var nb = document.getElementById('btnContact');
+        if (nb) nb.style.display = '';
+      } else {
+        alert(data.message || '操作失败');
+      }
+    }).catch(function(err) {
+      alert('操作失败：' + err.message);
+    });
   }
 }
 
-function goNavigate() {
-  var lat = _itemData.latitude, lng = _itemData.longitude;
-  var addr = _itemData.location || '';
-  var p = [];
-  if (lat != null) p.push('lat=' + encodeURIComponent(lat));
-  if (lng != null) p.push('lng=' + encodeURIComponent(lng));
-  if (addr) p.push('address=' + encodeURIComponent(addr));
-  var url = MAP_PAGE + (p.length ? '?' + p.join('&') : '');
-  alert('即将打开导航：\n目的地：' + addr + '\n坐标：' + lat + ', ' + lng + '\n\n修改 MAP_PAGE 变量可更换目标文件。');
-  window.location.href = url;
+function showContactHint() {
+  alert('联系失主功能即将上线，敬请期待！\n\n失主：' + (_itemData.ownerName || '未知'));
 }
 
 init();

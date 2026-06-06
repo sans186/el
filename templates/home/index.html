@@ -193,6 +193,38 @@
   display: inline-block;
 }
 
+/* 红点基础样式 */
+.notif-dot-red {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 8px;
+  height: 8px;
+  background: #e74c3c;
+  border-radius: 50%;
+  border: 1.5px solid #fff;
+  display: none;
+  z-index: 2;
+}
+.notif-dot-red.show {
+  display: block;
+}
+
+/* 下拉菜单项的红点（内嵌） */
+.notif-dropdown-item {
+  position: relative;
+}
+.notif-dropdown-item .item-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  background: #e74c3c;
+  border-radius: 50%;
+  margin-left: 6px;
+  vertical-align: middle;
+  flex-shrink: 0;
+}
+
 /* 下拉菜单 */
 .notif-dropdown {
   display: none;
@@ -267,7 +299,7 @@
 
   /**
    * 铃铛图标下拉菜单
-   * 为首页导航栏的铃铛按钮添加"智能匹配失物"入口
+   * 为首页导航栏的铃铛按钮添加"智能匹配失物"入口 + 红点通知
    */
   function initBellDropdown() {
     var notifBtn = document.getElementById('notifBtn');
@@ -279,6 +311,12 @@
     notifBtn.parentNode.insertBefore(wrapper, notifBtn);
     wrapper.appendChild(notifBtn);
 
+    // 1a. 创建铃铛红点
+    var bellDot = document.createElement('span');
+    bellDot.className = 'notif-dot-red';
+    bellDot.id = 'bellRedDot';
+    wrapper.appendChild(bellDot);
+
     // 2. 创建下拉菜单
     var dropdown = document.createElement('div');
     dropdown.className = 'notif-dropdown';
@@ -286,6 +324,7 @@
     dropdown.innerHTML = (
       '<button class="notif-dropdown-item" id="btnAiMatch">' +
         '🤖 智能匹配失物' +
+        '<span class="item-dot" id="itemRedDot" style="display:none"></span>' +
       '</button>'
     );
     wrapper.appendChild(dropdown);
@@ -294,15 +333,18 @@
     notifBtn.addEventListener('click', function(e) {
       e.stopPropagation();
       dropdown.classList.toggle('show');
+      // 打开菜单时也刷新红点状态
+      checkNewMatches();
     });
 
-    // 4. 点击菜单项：跳转到匹配页面
+    // 4. 点击菜单项：先标记已读，再跳转
     var aiMatchBtn = document.getElementById('btnAiMatch');
     if (aiMatchBtn) {
       aiMatchBtn.addEventListener('click', function(e) {
         e.stopPropagation();
         dropdown.classList.remove('show');
-        window.location.href = '/match/ai';
+        // 标记已读 → 清除红点 → 跳转
+        markAsReadAndGo();
       });
     }
 
@@ -311,10 +353,59 @@
       dropdown.classList.remove('show');
     });
 
-    // 6. 阻止菜单内部点击冒泡（防止关闭）
+    // 6. 阻止菜单内部点击冒泡
     dropdown.addEventListener('click', function(e) {
       e.stopPropagation();
     });
+
+    // 7. 首次加载时检查新匹配
+    checkNewMatches();
+    // 每 30 秒轮询一次
+    setInterval(checkNewMatches, 30000);
+  }
+
+  /**
+   * 调用 /match/api/has-new-matches 检查是否有新匹配
+   */
+  function checkNewMatches() {
+    fetch('/match/api/has-new-matches', { method: 'GET', credentials: 'same-origin' })
+      .then(function(resp) {
+        if (resp.status === 401) return { success: false };
+        return resp.json();
+      })
+      .then(function(data) {
+        var hasNew = data.success && data.has_new;
+        updateRedDots(hasNew);
+      })
+      .catch(function() {
+        // 静默失败
+      });
+  }
+
+  /**
+   * 更新铃铛和菜单项的红点显隐
+   */
+  function updateRedDots(show) {
+    var bellDot = document.getElementById('bellRedDot');
+    var itemDot = document.getElementById('itemRedDot');
+    if (bellDot) {
+      bellDot.classList.toggle('show', show);
+    }
+    if (itemDot) {
+      itemDot.style.display = show ? 'inline-block' : 'none';
+    }
+  }
+
+  /**
+   * 标记已读 → 清除红点 → 跳转到匹配页面
+   */
+  function markAsReadAndGo() {
+    updateRedDots(false);
+    fetch('/match/api/mark-as-read', { method: 'POST', credentials: 'same-origin' })
+      .catch(function() {})
+      .finally(function() {
+        window.location.href = '/match/ai';
+      });
   }
 
   // DOM 加载完成后初始化

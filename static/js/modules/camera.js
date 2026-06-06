@@ -107,6 +107,9 @@ function resetCameraPage() {
   if (photoGallery) photoGallery.style.display = 'none';
   if (aiAnalyzeBtn) aiAnalyzeBtn.style.display = 'none';
 
+  // 移除导航按钮（如果存在）
+  removeNavigationButton();
+
   updateSteps();
 
   var pubBtn = document.getElementById('pubBtn');
@@ -247,6 +250,9 @@ function retakePhoto() {
   camState.photos = [];
   camState.aiResult = null;
   updatePhotoGallery();
+
+  // 移除导航按钮（如果存在）
+  removeNavigationButton();
 
   camState.step = 0;
   updateSteps();

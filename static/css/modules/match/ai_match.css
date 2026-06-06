@@ -172,7 +172,6 @@
     box-shadow: 0 2px 12px rgba(0,0,0,0.06);
     border: 1px solid #f0f0f0;
     position: relative;
-    overflow: hidden;
     animation: cardSlideUp 0.4s ease both;
 }
 
@@ -342,6 +341,28 @@
     flex-shrink: 0;
 }
 
+/* ========== 新匹配红点 ========== */
+
+/* 卡片上的新匹配红点（绝对定位在右上角） */
+.card-new-dot {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  width: 14px;
+  height: 14px;
+  background: #e74c3c;
+  border-radius: 50%;
+  border: 2px solid #fff;
+  box-shadow: 0 2px 6px rgba(231, 76, 60, 0.4);
+  z-index: 5;
+  animation: dotPulse 2s ease-in-out infinite;
+}
+
+@keyframes dotPulse {
+  0%, 100% { transform: scale(1); }
+  50%      { transform: scale(1.15); }
+}
+
 /* 卡片点击提示箭头 */
 .item-card .card-arrow {
     position: absolute;
@@ -380,6 +401,8 @@
     cursor: pointer;
     transition: all 0.25s ease;
     animation: cardSlideUp 0.4s ease both;
+    position: relative;
+    overflow: hidden;
 }
 
 .unmatched-card:nth-child(1) { animation-delay: 0.05s; }

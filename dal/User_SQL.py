@@ -74,4 +74,104 @@ class User_SQL(MySQL):
         finally:
             if conn:
                 conn.close()
+    # -------------------- 匹配通知时间 --------------------
+
+    def get_last_match_view_time(self, uid):
+        """获取用户最后一次查看匹配页面的时间。"""
+        with self.txn() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT last_match_view_time FROM user WHERE uid = %s",
+                    (uid,)
+                )
+                row = cur.fetchone()
+                if row:
+                    return row[0] if not hasattr(row, 'keys') else row['last_match_view_time']
+                return None
+
+    def update_last_match_view_time(self, uid):
+        """更新用户最后一次查看匹配页面的时间为 NOW()。"""
+        with self.txn() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "UPDATE user SET last_match_view_time = NOW() WHERE uid = %s",
+                    (uid,)
+                )
+                print(f"用户 {uid} 的 last_match_view_time 已更新")
+
+    def has_new_found_items_since(self, uid, since_time):
+        """检查自 since_time 以来同校区是否有其他用户发布的新 found_item（潜在匹配源）。"""
+        with self.txn() as conn:
+            with conn.cursor() as cur:
+                cur.execute("SELECT campus FROM user WHERE uid = %s", (uid,))
+                row = cur.fetchone()
+                if not row:
+                    return False
+                campus = row[0] if not hasattr(row, 'keys') else row['campus']
+
+                if since_time:
+                    cur.execute(
+                        "SELECT 1 FROM found_item fi "
+                        "JOIN user u ON fi.finder_uid = u.uid "
+                        "WHERE u.campus = %s AND fi.finder_uid != %s "
+                        "AND fi.status = 'pending' AND fi.create_time > %s "
+                        "LIMIT 1",
+                        (campus, uid, since_time)
+                    )
+                else:
+                    cur.execute(
+                        "SELECT 1 FROM found_item fi "
+                        "JOIN user u ON fi.finder_uid = u.uid "
+                        "WHERE u.campus = %s AND fi.finder_uid != %s "
+                        "AND fi.status = 'pending' "
+                        "LIMIT 1",
+                        (campus, uid)
+                    )
+                return cur.fetchone() is not None
+
+    def has_new_lost_items_for_matching(self, uid, since_time):
+        """检查用户是否有新的寻物启事（since_time 之后发布）且同校区存在可匹配的 found_item。
+
+        用于铃铛红点：当用户发布了新 lost_item 且同校区有 pending found_item 时，
+        可能产生新的匹配，需要提醒用户查看。
+        """
+        with self.txn() as conn:
+            with conn.cursor() as cur:
+                cur.execute("SELECT campus FROM user WHERE uid = %s", (uid,))
+                row = cur.fetchone()
+                if not row:
+                    return False
+                campus = row[0] if not hasattr(row, 'keys') else row['campus']
+
+                if since_time:
+                    # 检查：(用户的 new lost_item) AND (同校区有其他用户的 found_item)
+                    cur.execute(
+                        "SELECT 1 FROM lost_item li "
+                        "JOIN user u ON li.owner_uid = u.uid "
+                        "WHERE li.owner_uid = %s AND li.status = 'searching' "
+                        "AND li.create_time > %s "
+                        "AND EXISTS ("
+                        "  SELECT 1 FROM found_item fi "
+                        "  JOIN user fu ON fi.finder_uid = fu.uid "
+                        "  WHERE fu.campus = %s AND fi.finder_uid != %s "
+                        "  AND fi.status = 'pending'"
+                        ") "
+                        "LIMIT 1",
+                        (uid, since_time, campus, uid)
+                    )
+                else:
+                    # last_match_view_time IS NULL → 所有 lost_item 都是"新"的
+                    cur.execute(
+                        "SELECT 1 FROM lost_item li "
+                        "WHERE li.owner_uid = %s AND li.status = 'searching' "
+                        "AND EXISTS ("
+                        "  SELECT 1 FROM found_item fi "
+                        "  JOIN user fu ON fi.finder_uid = fu.uid "
+                        "  WHERE fu.campus = %s AND fi.finder_uid != %s "
+                        "  AND fi.status = 'pending'"
+                        ") "
+                        "LIMIT 1",
+                        (uid, campus, uid)
+                    )
+                return cur.fetchone() is not None
 

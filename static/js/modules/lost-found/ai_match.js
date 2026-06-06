@@ -9,6 +9,7 @@
  *   5. 点击卡片跳转到对应详情页
  *   6. 刷新按钮手动重新获取数据
  *   7. 事件委托处理动态渲染的卡片点击
+ *   8. 页面加载时调用 mark-as-read 清除红点 + 卡片红点渲染
  *
  * 注意事项：
  *   - UID 通过 API 动态获取，绝不硬编码
@@ -22,9 +23,10 @@
   // ==================== 配置 ====================
   /** API 基础路径配置（集中管理，方便后续修改） */
   var API = {
-    ME: '/match/api/me',           // 获取当前用户信息
-    PAIRED: '/match/api/paired',    // 获取已匹配数据
-    UNMATCHED: '/match/api/unmatched', // 获取未匹配数据
+    ME: '/match/api/me',
+    PAIRED: '/match/api/paired',
+    UNMATCHED: '/match/api/unmatched',
+    MARK_READ: '/match/api/mark-as-read',  // 标记已读（清除红点）
   };
 
   /** 详情页路由 */
@@ -193,8 +195,12 @@
       imageHtml = '<div class="card-image-placeholder">📦</div>';
     }
 
+    // 新匹配红点（is_new_match 由后端根据 last_match_view_time 判定）
+    var redDot = item.is_new_match ? '<span class="card-new-dot" title="新匹配"></span>' : '';
+
     return (
       '<div class="item-card" data-type="' + labelType + '" data-id="' + (item.lost_id || item.found_id || '') + '">' +
+        redDot +
         '<span class="card-label ' + labelType + '">' + labelText + '</span>' +
         imageHtml +
         '<div class="card-title">' + escapeHtml(item.title) + '</div>' +
@@ -290,8 +296,12 @@
           imageHtml = '<div class="card-image-placeholder">📦</div>';
         }
 
+        // 新失物红点（is_new_match 由后端根据 last_match_view_time 判定）
+        var redDot = item.is_new_match ? '<span class="card-new-dot" title="新发布"></span>' : '';
+
         return (
           '<div class="unmatched-card" data-type="lost" data-id="' + item.lost_id + '">' +
+            redDot +
             imageHtml +
             '<div class="card-title">' + escapeHtml(item.title) + '</div>' +
             '<div class="card-meta">' +
@@ -419,7 +429,7 @@
     els.unmatchedEmpty.style.display = 'none';
 
     // 并行请求两个 API
-    Promise.all([fetchPaired(), fetchUnmatched()])
+    return Promise.all([fetchPaired(), fetchUnmatched()])
       .then(function () {
         renderPaired();
         renderUnmatched();
@@ -451,7 +461,7 @@
     els.pairedEmpty.style.display = 'none';
     els.unmatchedEmpty.style.display = 'none';
 
-    Promise.all([fetchPaired(), fetchUnmatched()])
+    return Promise.all([fetchPaired(), fetchUnmatched()])
       .then(function () {
         renderPaired();
         renderUnmatched();
@@ -482,6 +492,18 @@
   }
 
   /**
+   * 标记已读（清除后端红点记录）。
+   * 页面加载时先调用此接口，后端更新 last_match_view_time = NOW()，
+   * 之后 API 返回的 is_new_match 字段根据此时间判定。
+   */
+  function markAsRead() {
+    return fetch(API.MARK_READ, { method: 'POST', credentials: 'same-origin' })
+      .catch(function (err) {
+        console.warn('[AiMatch] 标记已读失败:', err);
+      });
+  }
+
+  /**
    * 初始化页面
    */
   function init() {
@@ -494,8 +516,11 @@
         showLoginRequired();
         return;
       }
-      // 已登录，加载数据
-      loadAllData();
+      // 已登录 → 加载数据（is_new_match 基于旧的 last_match_view_time）→ 标记已读
+      loadAllData().then(function () {
+        // 数据渲染完成后才标记已读，确保下次进入时红点消失
+        markAsRead();
+      });
     });
   }
 

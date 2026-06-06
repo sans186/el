@@ -271,18 +271,31 @@ def api_list():
 
         # 分类筛选
         if category != 'all':
-            cat_map = {
-                'card': ['证件', '身份证', '学生证', '校园卡', '银行卡', '公交卡'],
-                'digital': ['数码', '手机', '电脑', '平板', '耳机', '充电宝', '电子'],
-                'daily': ['生活', '水杯', '雨伞', '钥匙', '衣物', '服饰', '箱包', '生活用品'],
-                'book': ['书籍', '书', '文具', '教材', '本子'],
-                'other': ['其他'],
+            # 旧分类 → 固定分类 映射表（兼容历史数据）
+            CATEGORY_ALIAS_MAP = {
+                # 旧值 → 新固定值
+                '电子产品': '数码/电子', '电子': '数码/电子', '手机': '数码/电子',
+                '电脑': '数码/电子', '平板': '数码/电子', '耳机': '数码/电子',
+                '充电宝': '数码/电子', '数码': '数码/电子',
+                '箱包': '服饰/箱包', '服饰': '服饰/箱包', '衣物': '服饰/箱包',
+                '书籍': '书籍/文具', '文具': '书籍/文具', '教材': '书籍/文具',
+                '本子': '书籍/文具',
+                '水杯': '生活用品', '雨伞': '生活用品', '钥匙': '生活用品',
+                '运动': '运动器材',
+                '身份证': '证件', '学生证': '证件', '校园卡': '证件',
+                '银行卡': '证件', '公交卡': '证件',
             }
-            cat_keywords = cat_map.get(category, [])
+            # 构建要匹配的【类别】标签集合：固定值 + 所有映射到该固定值的旧别名
+            match_tags = [f'【类别】{category}']
+            for alias, target in CATEGORY_ALIAS_MAP.items():
+                if target == category:
+                    match_tags.append(f'【类别】{alias}')
+            # 同时收集关键词（用于 description 中没有【类别】标签的旧数据）
+            alias_keywords = [category] + [a for a, t in CATEGORY_ALIAS_MAP.items() if t == category]
             items = [
                 i for i in items
-                if any(kw in (i.get('description', '') or '') for kw in cat_keywords)
-                   or any(kw in (i.get('title', '') or '') for kw in cat_keywords)
+                if any(tag in (i.get('description', '') or '') for tag in match_tags)
+                   or any(kw in (i.get('description', '') or '') for kw in alias_keywords)
             ]
 
         return jsonify({'code': 0, 'data': items, 'count': len(items)})
@@ -290,6 +303,69 @@ def api_list():
         import traceback
         traceback.print_exc()
         return jsonify({'code': -1, 'message': str(e), 'data': []})
+
+
+# ─── 固定分类列表（所有界面统一使用） ──────
+FIXED_CATEGORIES = ['证件', '数码/电子', '书籍/文具', '服饰/箱包', '生活用品', '运动器材', '其他']
+
+# ─── API: 获取固定分类列表 ──────────────
+@lost_bp.route('/api/categories')
+def api_categories():
+    """返回固定分类列表（不动态查询数据库，避免分类过细）。"""
+    return jsonify({'code': 0, 'data': FIXED_CATEGORIES})
+
+
+# ─── API: 认领 / 取消认领 ──────────────────
+@lost_bp.route('/api/claim', methods=['POST'])
+def api_claim():
+    """认领物品（需要登录）。
+    Body JSON: {"item_type": "found"|"lost", "item_id": 123}
+    响应: {"code": 0, "message": "认领成功", "claimed": true}
+    """
+    uid = session.get('uid')
+    if not uid:
+        return jsonify({'code': -1, 'message': '请先登录'}), 401
+
+    data = request.get_json(silent=True) or {}
+    item_type = data.get('item_type', '')
+    item_id = data.get('item_id')
+    if item_type not in ('found', 'lost') or not item_id:
+        return jsonify({'code': -1, 'message': '参数错误'}), 400
+
+    try:
+        from dal.Both_find_and_lost import Both_find_and_lost
+        db = Both_find_and_lost()
+        ok = db.claim_item(item_type, item_id, uid)
+        if ok:
+            return jsonify({'code': 0, 'message': '认领成功', 'claimed': True})
+        else:
+            return jsonify({'code': 0, 'message': '该物品已被他人认领', 'claimed': False})
+    except Exception as e:
+        return jsonify({'code': -1, 'message': str(e)}), 500
+
+
+@lost_bp.route('/api/unclaim', methods=['POST'])
+def api_unclaim():
+    """取消认领。
+    Body JSON: {"item_type": "found"|"lost", "item_id": 123}
+    """
+    uid = session.get('uid')
+    if not uid:
+        return jsonify({'code': -1, 'message': '请先登录'}), 401
+
+    data = request.get_json(silent=True) or {}
+    item_type = data.get('item_type', '')
+    item_id = data.get('item_id')
+    if item_type not in ('found', 'lost') or not item_id:
+        return jsonify({'code': -1, 'message': '参数错误'}), 400
+
+    try:
+        from dal.Both_find_and_lost import Both_find_and_lost
+        db = Both_find_and_lost()
+        ok = db.unclaim_item(item_type, item_id, uid)
+        return jsonify({'code': 0, 'message': '已取消认领' if ok else '没有可取消的认领', 'unclaimed': ok})
+    except Exception as e:
+        return jsonify({'code': -1, 'message': str(e)}), 500
 
 
 # ─── 辅助：解析结构化描述 ──
@@ -382,6 +458,27 @@ def api_detail(item_id):
                 'campus': _get_col(row, 'campus', 8, '') if len(row) > 8 else '',
             }
 
+        # 补充：检查当前用户是否已认领该物品（通过新表 user_claim_found / user_claim_lost）
+        try:
+            cross_db = Both_find_and_lost()
+            current_uid_for_claim = session.get('uid')
+            if current_uid_for_claim:
+                item['is_claimed_by_me'] = cross_db.check_claimed_by_user(
+                    'found' if item_type == 'found' else 'lost',
+                    item_id, current_uid_for_claim
+                )
+                item['is_claimed_global'] = cross_db.is_item_claimed(
+                    'found' if item_type == 'found' else 'lost',
+                    item_id
+                )
+            else:
+                item['is_claimed_by_me'] = False
+                item['is_claimed_global'] = False
+        except Exception:
+            # 新表尚未创建时回退
+            item['is_claimed_by_me'] = item.get('claimed_by_me', False)
+            item['is_claimed_global'] = item.get('is_claimed', False)
+
         return jsonify({'code': 0, 'data': item})
     except Exception as e:
         return jsonify({'code': -1, 'message': str(e)})
@@ -391,7 +488,7 @@ def api_detail(item_id):
 
 @lost_bp.route('/api/claim/<int:found_id>', methods=['POST'])
 @required_login
-def api_claim(found_id):
+def api_claim_found(found_id):
     """认领招领物品（直接设置 claimed_by_uid / claimed_at）。
 
     用于详情页"这是我的失物"按钮，不经过 claim_request 流程。
@@ -414,7 +511,7 @@ def api_claim(found_id):
 
 @lost_bp.route('/api/unclaim/<int:found_id>', methods=['POST'])
 @required_login
-def api_unclaim(found_id):
+def api_unclaim_found(found_id):
     """取消认领招领物品（清空 claimed_by_uid / claimed_at）。
 
     只有认领人本人可以取消。

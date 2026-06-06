@@ -458,7 +458,7 @@ function bindLostFoundEvents() {
     });
   }
 
-  // ─── 分类筛选芯片（克隆节点以移除旧监听器）───
+  // ─── 分类筛选芯片（使用固定分类列表）───
   var lostChips = document.getElementById('lostChips');
   if (lostChips && !lostChips._lf_bound) {
     var newChips = lostChips.cloneNode(true);
@@ -468,15 +468,12 @@ function bindLostFoundEvents() {
     newChips.addEventListener('click', function(e) {
       var chip = e.target.closest('.chip');
       if (!chip) return;
-
       var cat = chip.dataset.filter;
       lostFoundState.category = cat;
-
       var chips = newChips.querySelectorAll('.chip');
       for (var i = 0; i < chips.length; i++) {
         chips[i].classList.toggle('active', chips[i] === chip);
       }
-
       loadLostFoundItems(lostFoundState.tab, cat, lostFoundState.status, lostFoundState.keyword);
     });
   }

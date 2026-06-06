@@ -29,9 +29,15 @@ class Find_SQL(MySQL):
         station_status = 'pending_review' if handover_action == 'take_to_station' and station_id else None
         with self.txn() as conn:
             with conn.cursor() as cur:
+                # 防御：确保 user 记录存在（对齐 Lost_SQL.report_lost_item 的懒初始化逻辑）
                 cur.execute("SELECT uid FROM user WHERE uid = %s", (finder_uid,))
                 if not cur.fetchone():
-                    raise ValueError(f"用户 {finder_uid} 不存在")
+                    cur.execute(
+                        "INSERT INTO user(uid, username, age, gender, campus) "
+                        "VALUES (%s, %s, %s, %s, %s)",
+                        (finder_uid, "用户名", 0, "未设置", 0)
+                    )
+                    print(f"[Find_SQL] 懒初始化用户 {finder_uid} 的 user 记录")
 
                 if found_id is not None:
                     cur.execute(
