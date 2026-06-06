@@ -80,6 +80,8 @@ TABLES = {
             found_location VARCHAR(255) NOT NULL COMMENT '发现地点',
             description TEXT NOT NULL COMMENT '物品描述',
             status VARCHAR(50) NOT NULL DEFAULT 'pending' COMMENT '状态: pending(待认领), claimed(已认领), expired(已过期)',
+            claimed_by_uid INT DEFAULT NULL COMMENT '直接认领人uid（简化认领流程用，为NULL表示未被认领）',
+            claimed_at DATETIME DEFAULT NULL COMMENT '直接认领时间',
             station_id INT DEFAULT NULL COMMENT '关联的线下站点ID',
             handover_action VARCHAR(50) NOT NULL DEFAULT 'keep_in_place' COMMENT 'keep_in_place / take_to_station',
             station_status VARCHAR(50) DEFAULT NULL COMMENT '站点端状态: pending_review, available, claimed',
@@ -290,6 +292,8 @@ found_item 发现失物表：用户捡到并上传的失物信息
 - found_location    : 发现地点
 - description       : 物品外观、特征等描述
 - status            : 状态，pending(待认领)、claimed(已认领)、expired(已过期)
+- claimed_by_uid    : 直接认领人 uid（NULL=未被认领）。当前代码通过 claim_request 表实现，此列为可选优化
+- claimed_at        : 直接认领时间
 - station_id        : 关联的线下站点ID（NULL表示未送往站点）
 - handover_action   : keep_in_place(留在原地) / take_to_station(送去站点)
 - station_status    : 站点端状态 pending_review(待审核) / available(可领取) / claimed(已领取)
@@ -371,4 +375,11 @@ claim_request 认领请求表：失主对 found_item 发起的认领请求
 # 每条语句的异常会被捕获并忽略（列/表已存在，重复执行安全）
 # ============================================================
 
-UPGRADE_STATEMENTS = []
+UPGRADE_STATEMENTS = [
+    # ── found_item 直接认领列（v2.x 新增） ──
+    # 说明：支持详情页"这是我的失物"一键认领功能。
+    #       当前代码（Both_find_and_lost.py）通过 claim_request 表实现，不依赖这些列。
+    #       如果希望改为 found_item 直列方案（更简单的查询），先执行以下 DDL：
+    "ALTER TABLE found_item ADD COLUMN IF NOT EXISTS claimed_by_uid INT DEFAULT NULL COMMENT '直接认领人uid' AFTER status",
+    "ALTER TABLE found_item ADD COLUMN IF NOT EXISTS claimed_at DATETIME DEFAULT NULL COMMENT '直接认领时间' AFTER claimed_by_uid",
+]

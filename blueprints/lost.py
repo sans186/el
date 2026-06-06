@@ -10,6 +10,15 @@ def lost_page():
     return render_template('lost/page.html', active_tab='lost', default_route='lost')
 
 
+@lost_bp.route("/detail")
+def lost_detail_page():
+    """招领启事详情页（found_item 表）。
+    URL: /lost/detail?id={found_id}
+    页面通过 JS fetch /lost/api/detail/{id}?type=found 获取数据。
+    """
+    return render_template('lost/lost_detail.html')
+
+
 @lost_bp.route("/upload", methods=['GET', 'POST'])
 @required_login
 def upload():
@@ -58,63 +67,207 @@ def delete_report(report_id):
     return redirect(url_for('home'))
 
 
+# ─── 辅助：安全地从行中提取值（兼容 tuple / Row / dict） ──
+def _safe_get(row, index, default=None):
+    """从数据库行中安全提取值，兼容 tuple（整数索引）、Row（同时支持 int/str 键）和 dict。"""
+    try:
+        return row[index]
+    except (TypeError, IndexError, KeyError):
+        return default
+
+
+def _get_col(row, col_name, col_index, default=None):
+    """从数据库行中安全提取值（修复 API 网关键顺序问题）。
+
+    优先使用列名字符串索引（兼容 Row 和 dict），确保在 API 网关返回的 JSON
+    键顺序与 SQL 列顺序不一致时仍能正确取值。
+    回退到整数索引以兼容 pymysql 原生 tuple 行。
+
+    Args:
+        row: 数据库行（tuple / Row / dict）
+        col_name: 列名（用于 Row / dict，优先）
+        col_index: 列索引（用于 tuple，作为回退）
+        default: 默认值
+    """
+    # 优先使用列名（Row 和 dict 支持字符串键，且不受列顺序影响）
+    try:
+        return row[col_name]
+    except (TypeError, IndexError, KeyError):
+        pass
+    # 回退到整数索引（tuple 和 Row 均支持）
+    try:
+        return row[col_index]
+    except (TypeError, IndexError, KeyError):
+        return default
+
+
+def _fmt_time(val):
+    """将时间值格式化为统一字符串，None/空返回空字符串。"""
+    if val is None:
+        return ''
+    if hasattr(val, 'strftime'):
+        return val.strftime('%Y-%m-%d %H:%M:%S')
+    s = str(val).strip()
+    return s if s else ''
+
+
+def _get_first_image_url(item_id, owner_or_finder_uid, item_type):
+    """获取物品的第一张图片 URL，无图片返回 None。"""
+    urls = _get_all_image_urls(item_id, owner_or_finder_uid, item_type)
+    return urls[0] if urls else None
+
+
+def _get_all_image_urls(item_id, owner_or_finder_uid, item_type):
+    """获取物品的所有图片 URL 列表。"""
+    try:
+        from pathlib import Path
+        from urllib.parse import quote
+
+        base = Path(__file__).resolve().parent.parent / "static" / "users"
+        sub = "lost" if item_type == "seeking" else "find"
+        image_dir = base / str(owner_or_finder_uid) / "upload" / sub / str(item_id)
+        urls = []
+        if image_dir.exists() and image_dir.is_dir():
+            for f in sorted(image_dir.iterdir()):
+                if f.is_file():
+                    urls.append(f"/static/users/{owner_or_finder_uid}/upload/{sub}/{item_id}/{quote(f.name)}")
+        return urls
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        return []
+
+
 # ─── API: 失物/招领列表（JSON） ──────────────────
+
+# 状态映射：前端中文标签 → 数据库实际值
+SEEKING_STATUS_MAP = {
+    'all': 'all',           # 全部状态 → 不筛选
+    '已找到': 'found',
+    '未找到': 'searching',
+    '已归还': 'returned',
+}
+FOUND_STATUS_MAP = {
+    'all': 'all',           # 全部状态 → 不筛选
+    '原地': 'pending',       # 前端"原地"对应数据库 pending（待认领）
+    '已移交': 'claimed',     # 前端"已移交"对应数据库 claimed（已领取）
+    '已领取': 'claimed',     # 前端"已领取"也对应 claimed
+    '待认领': 'pending',     # 别名
+    '已过期': 'expired',     # 已过期
+}
+
+
 @lost_bp.route('/api/list')
 def api_list():
     """返回失物或招领物品列表 JSON。
     Query params:
       tab: 'found' (招领启事) | 'seeking' (寻物启事)
       category: 'all' | 'card' | 'digital' | 'daily' | 'book' | 'other'
-      status: 'all' | '原地' | '已移交' | '已领取'
+      status: 'all' | 中文标签（招领: 原地/已移交/已领取; 寻物: 已找到/未找到/已归还）
       campus: 校区筛选（可选）
+      keyword: 搜索关键词（可选）
     """
     tab = request.args.get('tab', 'found')
     category = request.args.get('category', 'all')
     status = request.args.get('status', 'all')
     campus = request.args.get('campus', None)
+    keyword = request.args.get('keyword', '').strip()
+    claim_status = request.args.get('claim_status', 'all')  # 'all' | 'claimed' | 'unclaimed'
+    current_uid = session.get('uid')  # 当前登录用户（用于 claimed_by_me 判断）
 
     try:
         from dal.Lost_SQL import Lost_SQL
         from dal.Find_SQL import Find_SQL
 
+        items = []
         if tab == 'seeking':
             db = Lost_SQL()
-            db_status = 'searching' if status == 'all' else status
-            rows = db.get_lost_library(status=db_status, campus=campus, limit=100, offset=0)
-            items = []
+            # 寻物启事：将中文标签映射为数据库状态值
+            db_status = SEEKING_STATUS_MAP.get(status, 'searching')
+            if db_status == 'all':
+                db_status = None  # 不按状态筛选
+            if keyword:
+                rows = db.search_lost_items(keyword, status=db_status, campus=campus, limit=100, offset=0)
+            else:
+                rows = db.get_lost_library(status=db_status, campus=campus, limit=100, offset=0)
             for r in rows:
+                if r is None:
+                    continue
+                # 使用 _get_col 以列名优先访问，避免 API 网关 JSON 键顺序不一致导致数据错位
+                owner_uid = _get_col(r, 'owner_uid', 1, '')
+                item_id = _get_col(r, 'lost_id', 0, 0)
+                description = _get_col(r, 'description', 4, '') or ''
                 items.append({
-                    'id': r[0],
+                    'id': item_id,
                     'type': 'seeking',
-                    'owner_uid': r[1],
-                    'lost_time': str(r[2]) if r[2] else '',
-                    'location': r[3] or '',
-                    'description': r[4] or '',
-                    'status': r[5] or 'searching',
-                    'create_time': str(r[6]) if r[6] else '',
-                    'username': r[7] or '匿名',
-                    'campus': r[8] or '',
-                    'title': (r[4] or '无标题')[:30],
+                    'owner_uid': owner_uid,
+                    'lost_time': _fmt_time(_get_col(r, 'last_seen_time', 2)),
+                    'location': _get_col(r, 'last_seen_location', 3, '') or '',
+                    'description': description,
+                    'status': _get_col(r, 'status', 5, '') or 'searching',
+                    'create_time': _fmt_time(_get_col(r, 'create_time', 6)),
+                    'username': _get_col(r, 'username', 7, '') or '匿名',
+                    'campus': _get_col(r, 'campus', 8, '') or '',
+                    'title': description[:30] if description else '无标题',
+                    'image': _get_first_image_url(item_id, owner_uid, 'seeking'),
+                    'images': _get_all_image_urls(item_id, owner_uid, 'seeking'),
                 })
         else:
             db = Find_SQL()
-            db_status = 'pending' if status == 'all' else status
-            rows = db.get_found_library(status=db_status, campus=campus, limit=100, offset=0)
-            items = []
+            # 招领启事：将中文标签映射为数据库状态值（与寻物启事对称）
+            db_status = FOUND_STATUS_MAP.get(status, 'pending')
+            if db_status == 'all':
+                db_status = None  # 不按状态筛选
+            try:
+                # 认领状态筛选（只对招领启事有效）
+                db_claim_status = claim_status if claim_status in ('claimed', 'unclaimed') else None
+                if keyword:
+                    rows = db.search_found_items(keyword, status=db_status, campus=campus,
+                                                 claim_status=db_claim_status, limit=100, offset=0)
+                else:
+                    rows = db.get_found_library(status=db_status, campus=campus,
+                                                claim_status=db_claim_status, limit=100, offset=0)
+            except Exception as db_err:
+                import traceback
+                print('[lost.py] 招领数据库查询失败:')
+                traceback.print_exc()
+                raise
+
+            if not isinstance(rows, (list, tuple)):
+                print(f'[lost.py] WARNING: 招领查询返回了非列表类型: {type(rows).__name__}')
+                rows = []
+
             for r in rows:
-                items.append({
-                    'id': r[0],
-                    'type': 'found',
-                    'finder_uid': r[1],
-                    'found_time': str(r[2]) if r[2] else '',
-                    'location': r[3] or '',
-                    'description': r[4] or '',
-                    'status': r[5] or 'pending',
-                    'create_time': str(r[6]) if r[6] else '',
-                    'username': r[7] or '匿名',
-                    'campus': r[8] or '',
-                    'title': (r[4] or '无标题')[:30],
-                })
+                if r is None:
+                    continue
+                try:
+                    finder_uid = _get_col(r, 'finder_uid', 1, '')
+                    item_id = _get_col(r, 'found_id', 0, 0)
+                    description = _get_col(r, 'description', 4, '') or ''
+                    claimed_by_uid = _get_col(r, 'claimed_by_uid', 9, None)
+                    is_claimed = claimed_by_uid is not None and str(claimed_by_uid) != ''
+                    items.append({
+                        'id': item_id,
+                        'type': 'found',
+                        'finder_uid': finder_uid,
+                        'found_time': _fmt_time(_get_col(r, 'found_time', 2)),
+                        'location': _get_col(r, 'found_location', 3, '') or '',
+                        'description': description,
+                        'status': _get_col(r, 'status', 5, '') or 'pending',
+                        'create_time': _fmt_time(_get_col(r, 'create_time', 6)),
+                        'username': _get_col(r, 'username', 7, '') or '匿名',
+                        'campus': _get_col(r, 'campus', 8, '') or '',
+                        'title': description[:30] if description else '无标题',
+                        'image': _get_first_image_url(item_id, finder_uid, 'found'),
+                        'images': _get_all_image_urls(item_id, finder_uid, 'found'),
+                        'is_claimed': is_claimed,
+                        'claimed_by_me': is_claimed and current_uid and str(claimed_by_uid) == str(current_uid),
+                    })
+                except Exception as row_err:
+                    import traceback
+                    print(f'[lost.py] 处理招领行数据失败 (row type={type(r).__name__}):')
+                    traceback.print_exc()
+                    continue
 
         # 分类筛选
         if category != 'all':
@@ -125,16 +278,34 @@ def api_list():
                 'book': ['书籍', '书', '文具', '教材', '本子'],
                 'other': ['其他'],
             }
-            keywords = cat_map.get(category, [])
+            cat_keywords = cat_map.get(category, [])
             items = [
                 i for i in items
-                if any(kw in (i.get('description', '') or '') for kw in keywords)
-                   or any(kw in (i.get('title', '') or '') for kw in keywords)
+                if any(kw in (i.get('description', '') or '') for kw in cat_keywords)
+                   or any(kw in (i.get('title', '') or '') for kw in cat_keywords)
             ]
 
         return jsonify({'code': 0, 'data': items, 'count': len(items)})
     except Exception as e:
+        import traceback
+        traceback.print_exc()
         return jsonify({'code': -1, 'message': str(e), 'data': []})
+
+
+# ─── 辅助：解析结构化描述 ──
+def _parse_description(description):
+    """将结构化描述文本（如 '【类别】数码；【颜色】黑色'）解析为字段字典。"""
+    import re
+    fields = {}
+    if not description:
+        return fields
+    pattern = re.compile(r'【(.+?)】\s*(.+?)(?=；|;|，|。|$)')
+    for match in pattern.finditer(str(description)):
+        key = match.group(1).strip()
+        value = match.group(2).strip()
+        if value and value != 'null':
+            fields[key] = value
+    return fields
 
 
 # ─── API: 物品详情（JSON） ──────────────────────
@@ -143,6 +314,7 @@ def api_detail(item_id):
     """返回单个物品的详情 JSON。
     Query params:
       type: 'found' | 'seeking' (default: 'seeking')
+    返回字段: id, type, title, description, parsed_fields, images, location, time, status, username, campus
     """
     item_type = request.args.get('type', 'seeking')
 
@@ -156,36 +328,107 @@ def api_detail(item_id):
             if not result or not result.get('item'):
                 return jsonify({'code': -1, 'message': '物品不存在或已被删除'})
             row = result['item']
+            # 列序(col 0-9): found_id, finder_uid, found_time, found_location,
+            #   description, status, create_time, finder_name(username),
+            #   claimed_by_uid, claimed_at
+            # 注意: campus 不在此查询中，通过列名访问不存在时回退返回空字符串
+            finder_uid = _get_col(row, 'finder_uid', 1, '')
+            found_id = _get_col(row, 'found_id', 0, 0)
+            desc = _get_col(row, 'description', 4, '') or ''
+            claimed_by_uid = _get_col(row, 'claimed_by_uid', 8, None)
+            is_claimed = claimed_by_uid is not None and str(claimed_by_uid) != ''
+            current_uid_detail = session.get('uid')
             item = {
-                'id': row[0],
+                'id': found_id,
                 'type': 'found',
-                'finder_uid': row[1],
-                'found_time': str(row[2]) if row[2] else '',
-                'location': row[3] or '',
-                'description': row[4] or '',
-                'status': row[5] or 'pending',
-                'create_time': str(row[6]) if row[6] else '',
-                'username': row[7] or '匿名',
-                'title': (row[4] or '无标题')[:30],
+                'finder_uid': finder_uid,
+                'title': desc[:30] if desc else '无标题',
+                'description': desc,
+                'parsed_fields': _parse_description(desc),
+                'images': _get_all_image_urls(found_id, finder_uid, 'found'),
+                'location': _get_col(row, 'found_location', 3, '') or '',
+                'time': _fmt_time(_get_col(row, 'found_time', 2)),
+                'status': _get_col(row, 'status', 5, '') or 'pending',
+                'create_time': _fmt_time(_get_col(row, 'create_time', 6)),
+                'username': _get_col(row, 'username', 7, '') or '匿名',
+                'campus': '',  # 此查询不包含 campus 字段
+                'is_claimed': is_claimed,
+                'claimed_by_uid': claimed_by_uid if is_claimed else None,
+                'claimed_by_me': is_claimed and current_uid_detail and str(claimed_by_uid) == str(current_uid_detail),
             }
         else:
             lost_db = Lost_SQL()
             row = lost_db.get_lost_item_by_id(item_id)
             if not row:
                 return jsonify({'code': -1, 'message': '物品不存在或已被删除'})
+            # get_lost_item_by_id 返回 9 列: lost_id, owner_uid, username, last_seen_time,
+            #   last_seen_location, description, status, create_time, campus
+            owner_uid = _get_col(row, 'owner_uid', 1, '')
+            lost_id = _get_col(row, 'lost_id', 0, 0)
+            desc = _get_col(row, 'description', 5, '') or ''
             item = {
-                'id': row[0],
+                'id': lost_id,
                 'type': 'seeking',
-                'owner_uid': row[1],
-                'username': row[2] or '匿名',
-                'lost_time': str(row[3]) if row[3] else '',
-                'location': row[4] or '',
-                'description': row[5] or '',
-                'status': row[6] or 'searching',
-                'create_time': str(row[7]) if row[7] else '',
-                'title': (row[5] or '无标题')[:30],
+                'owner_uid': owner_uid,
+                'title': desc[:30] if desc else '无标题',
+                'description': desc,
+                'parsed_fields': _parse_description(desc),
+                'images': _get_all_image_urls(lost_id, owner_uid, 'seeking'),
+                'location': _get_col(row, 'last_seen_location', 4, '') or '',
+                'time': _fmt_time(_get_col(row, 'last_seen_time', 3)),
+                'status': _get_col(row, 'status', 6, '') or 'searching',
+                'create_time': _fmt_time(_get_col(row, 'create_time', 7)),
+                'username': _get_col(row, 'username', 2, '') or '匿名',
+                'campus': _get_col(row, 'campus', 8, '') if len(row) > 8 else '',
             }
 
         return jsonify({'code': 0, 'data': item})
     except Exception as e:
+        return jsonify({'code': -1, 'message': str(e)})
+
+
+# ─── API: 认领 / 取消认领（直接操作 found_item 的 claimed_by_uid / claimed_at） ──
+
+@lost_bp.route('/api/claim/<int:found_id>', methods=['POST'])
+@required_login
+def api_claim(found_id):
+    """认领招领物品（直接设置 claimed_by_uid / claimed_at）。
+
+    用于详情页"这是我的失物"按钮，不经过 claim_request 流程。
+    一个物品只能被一个人认领（全局唯一），先到先得。
+    """
+    uid = session.get('uid')
+    try:
+        from dal.Both_find_and_lost import Both_find_and_lost
+        cross_db = Both_find_and_lost()
+        result = cross_db.claim_found_item_direct(found_id, uid)
+        if result.get('success'):
+            return jsonify({'code': 0, 'message': '认领成功'})
+        else:
+            return jsonify({'code': -1, 'message': result.get('error', '认领失败')})
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        return jsonify({'code': -1, 'message': str(e)})
+
+
+@lost_bp.route('/api/unclaim/<int:found_id>', methods=['POST'])
+@required_login
+def api_unclaim(found_id):
+    """取消认领招领物品（清空 claimed_by_uid / claimed_at）。
+
+    只有认领人本人可以取消。
+    """
+    uid = session.get('uid')
+    try:
+        from dal.Both_find_and_lost import Both_find_and_lost
+        cross_db = Both_find_and_lost()
+        result = cross_db.unclaim_found_item(found_id, uid)
+        if result.get('success'):
+            return jsonify({'code': 0, 'message': '已取消认领'})
+        else:
+            return jsonify({'code': -1, 'message': result.get('error', '取消失败')})
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
         return jsonify({'code': -1, 'message': str(e)})

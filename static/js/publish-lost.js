@@ -469,8 +469,11 @@
             pageState.isSubmitting = true;
             setSubmitLoading(true);
 
-            simulatePublish(formData)
+            apiPublishLost(formData)
                 .then(function (response) {
+                    if (!response.success) {
+                        throw new Error(response.message || '发布失败');
+                    }
                     onPublishSuccess(formData, response);
                 })
                 .catch(function (error) {
@@ -516,89 +519,145 @@
     }
 
     /**
-     * 模拟后端发布接口
-     * 使用 setTimeout 模拟 1~1.5 秒的网络延迟
-     *
-     * 真实环境下，此处应替换为：
-     *   fetch('/api/lost/publish', {
-     *       method: 'POST',
-     *       headers: { 'Content-Type': 'application/json' },
-     *       body: JSON.stringify(formData)
-     *   }).then(res => res.json())
+     * 真实后端发布接口 — 提交寻物启事到服务器
      *
      * @param {Object} formData - 收集的表单数据
-     * @returns {Promise<Object>} 模拟的成功响应 { success, message, itemId }
+     * @returns {Promise<Object>} 后端响应 JSON
      */
-    function simulatePublish(formData) {
-        return new Promise(function (resolve, reject) {
-            // 模拟 1~1.5 秒的随机网络延迟
-            const delay = 1000 + Math.random() * 500;
+    /**
+     * 将各种日期格式统一转换为 MySQL DATETIME 格式: YYYY-MM-DD HH:MM:SS
+     *
+     * 支持的输入格式：
+     *   - Date 对象
+     *   - ISO 8601: "2026-06-06T17:01" / "2026-06-06T17:01:00.000Z"
+     *   - RFC 1123: "Sat, 06 Jun 2026 17:01:00 GMT"
+     *   - datetime-local input value: "2026-06-06T17:01"
+     *   - 已经正确的 MySQL 格式: "2026-06-06 17:01:00"
+     *
+     * @param {Date|string} value - 日期值
+     * @returns {string} YYYY-MM-DD HH:MM:SS 格式的日期字符串
+     */
+    function formatDateTime(value) {
+        if (!value) return '';
 
-            console.log('[模拟发布] 即将发送的数据:', formData);
-            console.log('[模拟发布] 图片数量:', formData.images.length);
+        // 已经是 Date 对象
+        if (value instanceof Date && !isNaN(value.getTime())) {
+            return value.getFullYear() + '-' +
+                String(value.getMonth() + 1).padStart(2, '0') + '-' +
+                String(value.getDate()).padStart(2, '0') + ' ' +
+                String(value.getHours()).padStart(2, '0') + ':' +
+                String(value.getMinutes()).padStart(2, '0') + ':' +
+                String(value.getSeconds()).padStart(2, '0');
+        }
 
-            setTimeout(function () {
-                // 模拟成功响应（实际项目中换成真实 fetch）
-                // 失败模拟：可取消下方注释来测试错误处理
-                // if (Math.random() < 0.2) { reject(new Error('网络异常，请稍后重试')); return; }
+        var s = String(value).trim();
+        if (!s) return '';
 
-                resolve({
-                    success: true,
-                    message: '发布成功！',
-                    itemId: Date.now() // 模拟后端返回的物品 ID
+        // 已经是 MySQL DATETIME 格式: YYYY-MM-DD HH:MM:SS
+        if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(s)) {
+            return s;
+        }
+
+        // RFC 1123: "Sat, 06 Jun 2026 17:01:00 GMT"
+        var rfc1123Match = s.match(/^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun),\s*(\d{1,2})\s+(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+(\d{4})\s+(\d{2}):(\d{2}):(\d{2})\s+GMT$/);
+        if (rfc1123Match) {
+            var months = {Jan:'01',Feb:'02',Mar:'03',Apr:'04',May:'05',Jun:'06',
+                          Jul:'07',Aug:'08',Sep:'09',Oct:'10',Nov:'11',Dec:'12'};
+            return rfc1123Match[3] + '-' + months[rfc1123Match[2]] + '-' +
+                String(rfc1123Match[1]).padStart(2, '0') + ' ' +
+                rfc1123Match[4] + ':' + rfc1123Match[5] + ':' + rfc1123Match[6];
+        }
+
+        // 通用 Date 解析兜底
+        try {
+            var d = new Date(s);
+            if (!isNaN(d.getTime())) {
+                return d.getFullYear() + '-' +
+                    String(d.getMonth() + 1).padStart(2, '0') + '-' +
+                    String(d.getDate()).padStart(2, '0') + ' ' +
+                    String(d.getHours()).padStart(2, '0') + ':' +
+                    String(d.getMinutes()).padStart(2, '0') + ':' +
+                    String(d.getSeconds()).padStart(2, '0');
+            }
+        } catch (e) {
+            // 解析失败，返回原始值
+        }
+
+        return s;
+    }
+
+    function apiPublishLost(formData) {
+        var fd = new FormData();
+
+        // 添加表单字段（日期统一转为 MySQL DATETIME 格式，防止 JS Date.toString() 进入后端）
+        var safeLostTime = formatDateTime(formData.lostTime);
+        fd.append('itemName', formData.itemName);
+        fd.append('itemCategory', formData.itemCategory);
+        fd.append('lostTime', safeLostTime);
+        fd.append('lostPlace', formData.lostPlace);
+        fd.append('itemDesc', formData.itemDesc);
+
+        // 将 Base64 图片转为 Blob 并添加到 FormData
+        if (formData.images && formData.images.length > 0) {
+            for (var i = 0; i < formData.images.length; i++) {
+                var base64 = formData.images[i];
+                if (!base64) continue;
+                // 解析 Base64 Data URL → Blob
+                var parts = base64.split(',');
+                var mime = parts[0].match(/:(.*?);/)[1] || 'image/jpeg';
+                var byteStr = atob(parts[1]);
+                var ab = new ArrayBuffer(byteStr.length);
+                var ia = new Uint8Array(ab);
+                for (var j = 0; j < byteStr.length; j++) {
+                    ia[j] = byteStr.charCodeAt(j);
+                }
+                var blob = new Blob([ab], { type: mime });
+                fd.append('images', blob, 'photo_' + i + '.jpg');
+            }
+        }
+
+        return fetch('/api/home/publish-lost', {
+            method: 'POST',
+            body: fd
+        }).then(function (resp) {
+            // 检查 HTTP 状态码，非 2xx 响应尝试提取错误信息
+            if (!resp.ok) {
+                return resp.text().then(function (text) {
+                    try {
+                        var errJson = JSON.parse(text);
+                        throw new Error(errJson.message || errJson.error || ('HTTP ' + resp.status));
+                    } catch (parseErr) {
+                        if (parseErr instanceof SyntaxError) {
+                            throw new Error('服务器错误 (HTTP ' + resp.status + '): ' + text.slice(0, 200));
+                        }
+                        throw parseErr;
+                    }
                 });
-            }, delay);
+            }
+            return resp.json();
         });
     }
 
     /**
      * 发布成功后的回调：
-     * - 将新物品数据写入 localStorage（供主页读取）
      * - 显示成功弹窗
-     * - 弹窗关闭后跳转主页
+     * - 弹窗关闭后跳转到寻物启事列表页
      *
      * @param {Object} formData - 提交的表单数据
-     * @param {Object} response - 模拟后端响应
+     * @param {Object} response - 后端响应 { success, lost_id, matches, match_count }
      */
     function onPublishSuccess(formData, response) {
         console.log('[发布成功]', response);
 
-        // ─── 构建新物品数据，存入 localStorage seekingItems 数组 ───
-        // 寻物启事列表页 (lost.html) 加载时从 localStorage 读取全部数据并渲染
-        const newItem = {
-            id: response.itemId,
-            title: formData.itemName,
-            category: formData.itemCategory,
-            place: formData.lostPlace,
-            time: formatLostTime(formData.lostTime),
-            desc: formData.itemDesc,
-            contact: formData.contactInfo,
-            reward: formData.reward,
-            status: '寻找中',
-            // 图片：取第一张作为封面，无图则为空字符串
-            coverImage: formData.images[0] || '',
-            allImages: formData.images,
-            publishedAt: new Date().toISOString()
-        };
-
-        // 从 localStorage 读取现有数组（若不存在则为空数组），追加新项
-        try {
-            var existingItems = [];
-            var stored = localStorage.getItem('seekingItems');
-            if (stored) {
-                existingItems = JSON.parse(stored);
-            }
-            // 新发布的放在数组最前面（最新）
-            existingItems.unshift(newItem);
-            localStorage.setItem('seekingItems', JSON.stringify(existingItems));
-            console.log('[localStorage] seekingItems 已更新，共 ' + existingItems.length + ' 条');
-        } catch (e) {
-            console.warn('[localStorage] 写入失败:', e);
-        }
-
         // ─── 显示成功弹窗 ───
-        showSuccessModal(response.message, function () {
-            window.location.href = HOME_PAGE_URL;
+        var matchCount = response.match_count || 0;
+        var msg = '发布成功！';
+        if (matchCount > 0) {
+            msg += ' 已匹配到 ' + matchCount + ' 条可能的招领信息。';
+        }
+        showSuccessModal(msg, function () {
+            // 跳转到寻物启事列表页，使用 hash 路由刷新数据
+            window.location.href = HOME_PAGE_URL + '#lost';
         });
     }
 

@@ -14,6 +14,32 @@ var currentLostTab = (function() {
   return 'found';
 })();
 
+// ─── 时间格式化（中文可读格式） ─────────
+function formatDisplayTime(timeStr) {
+  if (!timeStr) return '';
+  var t = Date.parse(timeStr);
+  if (!isNaN(t)) {
+    var d = new Date(t);
+    return d.getFullYear() + '年' + (d.getMonth() + 1) + '月' + d.getDate() + '日 ' +
+           String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+  }
+  var m = timeStr.match(/(\d{4})-(\d{1,2})-(\d{1,2})[\sT](\d{1,2}):(\d{2})/);
+  if (m) {
+    var d2 = new Date(parseInt(m[1]), parseInt(m[2]) - 1, parseInt(m[3]),
+                      parseInt(m[4]), parseInt(m[5]));
+    if (!isNaN(d2.getTime())) {
+      return d2.getFullYear() + '年' + (d2.getMonth() + 1) + '月' + d2.getDate() + '日 ' +
+             String(d2.getHours()).padStart(2, '0') + ':' + String(d2.getMinutes()).padStart(2, '0');
+    }
+  }
+  return timeStr;
+}
+
+// ─── ID 安全校验 ──────────────────────────
+function safeId(id) {
+  return (typeof id === 'number' || (typeof id === 'string' && /^\d+$/.test(id))) ? id : '';
+}
+
 // ─── Render: Home ─────────────────────────────────
 function renderHome() {
   try {
@@ -36,11 +62,12 @@ function renderHome() {
   var homeFeedList = document.getElementById('homeFeedList');
   if (homeFeedList) {
     homeFeedList.innerHTML = Store.lostItems.slice(0, 3).map(function(item) {
-      return '<div class="feed-card" onclick="Router.goTo(\'detail\',{id:' + item.id + '})">' +
+      var sid = safeId(item.id);
+      return '<div class="feed-card"' + (sid ? ' onclick="Router.goTo(\'detail\',{id:' + sid + '})"' : '') + '>' +
         '<div class="feed-card-img">' + getItemImage(item) + '</div>' +
         '<div class="feed-card-body">' +
           '<div class="feed-card-title">' + item.title + '</div>' +
-          '<div class="feed-card-meta">📍 ' + item.place + ' · 🕐 ' + item.time + '</div>' +
+          '<div class="feed-card-meta">📍 ' + item.place + ' · 🕐 ' + formatDisplayTime(item.time) + '</div>' +
           '<div class="feed-card-footer">' + tagHTML(item.status) + '</div>' +
         '</div>' +
       '</div>';
@@ -94,14 +121,15 @@ function renderLostList(filters) {
   var lostFeedList = document.getElementById('lostFeedList');
   if (lostFeedList) {
     lostFeedList.innerHTML = items.map(function(item) {
+      var sid = safeId(item.id);
       var imgHtml = item.coverImage
         ? '<img src="' + item.coverImage + '" alt="' + item.title + '" style="width:100%;height:100%;object-fit:cover;border-radius:10px;">'
         : getItemImage(item);
-      return '<div class="feed-card" onclick="Router.goTo(\'detail\',{id:' + item.id + '})">' +
+      return '<div class="feed-card"' + (sid ? ' onclick="Router.goTo(\'detail\',{id:' + sid + '})"' : '') + '>' +
         '<div class="feed-card-img">' + imgHtml + '</div>' +
         '<div class="feed-card-body">' +
           '<div class="feed-card-title">' + item.title + '</div>' +
-          '<div class="feed-card-meta">📍 ' + item.place + ' · 🕐 ' + item.time + '</div>' +
+          '<div class="feed-card-meta">📍 ' + item.place + ' · 🕐 ' + formatDisplayTime(item.time) + '</div>' +
           '<div class="feed-card-footer">' + tagHTML(item.status) + '</div>' +
         '</div>' +
       '</div>';

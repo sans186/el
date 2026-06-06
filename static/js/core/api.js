@@ -24,22 +24,39 @@ function apiPublishFound(photos, formData, lat, lng) {
     var blob = base64ToBlob(photos[i].data);
     fd.append('images', blob, 'photo_' + photos[i].id + '.jpg');
   }
-  fd.append('category', formData.category);
-  fd.append('colors', formData.colors);
-  fd.append('brand_or_text', formData.brand_or_text);
-  fd.append('material', formData.material);
-  fd.append('size_estimate', formData.size_estimate);
-  fd.append('unique_details', formData.unique_details);
-  fd.append('condition', formData.condition);
-  fd.append('location', formData.found_place);
-  fd.append('note', formData.note);
-  if (lat !== undefined) fd.append('lat', lat);
-  if (lng !== undefined) fd.append('lng', lng);
+  // 收集所有表单字段（found_time 在服务端自动补全，found_place → location）
+  fd.append('category', formData.category || '');
+  fd.append('colors', formData.colors || '');
+  fd.append('brand_or_text', formData.brand_or_text || '');
+  fd.append('material', formData.material || '');
+  fd.append('size_estimate', formData.size_estimate || '');
+  fd.append('unique_details', formData.unique_details || '');
+  fd.append('condition', formData.condition || '');
+  fd.append('location', formData.found_place || '');
+  fd.append('note', formData.note || '');
+  if (lat !== undefined && lat !== null) fd.append('lat', String(lat));
+  if (lng !== undefined && lng !== null) fd.append('lng', String(lng));
 
   return fetch('/api/home/publish-found', {
     method: 'POST',
     body: fd
-  }).then(function(resp) { return resp.json(); });
+  }).then(function(resp) {
+    // 检查 HTTP 状态码，非 200 响应尝试提取错误信息
+    if (!resp.ok) {
+      return resp.text().then(function(text) {
+        try {
+          var errJson = JSON.parse(text);
+          throw new Error(errJson.message || errJson.error || ('HTTP ' + resp.status));
+        } catch (parseErr) {
+          if (parseErr instanceof SyntaxError) {
+            throw new Error('服务器错误 (HTTP ' + resp.status + '): ' + text.slice(0, 200));
+          }
+          throw parseErr;  // 已经是 Error 对象，继续抛出
+        }
+      });
+    }
+    return resp.json();
+  });
 }
 
 // ─── 提交反馈 ──────────────────────────────────

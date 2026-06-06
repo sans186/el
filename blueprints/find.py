@@ -8,6 +8,15 @@ find_bp = Blueprint("find", __name__)
 service = FindService()
 
 
+@find_bp.route("/detail")
+def find_detail_page():
+    """寻物启事详情页（lost_item 表）。
+    URL: /find/detail?id={lost_id}
+    页面通过 JS fetch /lost/api/detail/{id}?type=seeking 获取数据。
+    """
+    return render_template('find/find_detail.html')
+
+
 @find_bp.route("/upload", methods=['GET', 'POST'])
 @required_login
 def report_found_item():

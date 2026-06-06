@@ -16,10 +16,73 @@ from utils.file_utils import GoodsFileTool
 from utils.recommend import RecommendEngine, RECOMMEND_CONFIG
 
 
+def _parse_datetime(value):
+    """将各种格式的日期时间字符串统一转为 MySQL DATETIME 格式 'YYYY-MM-DD HH:MM:SS'。
+
+    支持格式:
+      - 'YYYY-MM-DDTHH:MM'       (datetime-local input)
+      - 'YYYY-MM-DD HH:MM:SS'    (MySQL 标准格式)
+      - 'Sat, 06 Jun 2026 16:51:00 GMT'  (JavaScript Date.toString())
+      - 空值 → 当前时间
+    """
+    if not value or not str(value).strip():
+        return datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+
+    s = str(value).strip()
+
+    # 格式列表：(格式字符串, 是否使用 strptime)
+    patterns = [
+        '%Y-%m-%dT%H:%M',        # datetime-local input
+        '%Y-%m-%dT%H:%M:%S',     # ISO with seconds
+        '%Y-%m-%d %H:%M:%S',     # MySQL standard
+        '%Y-%m-%d %H:%M',        # MySQL without seconds
+        '%Y-%m-%d',              # date only
+        # JavaScript Date 格式
+        '%a, %d %b %Y %H:%M:%S GMT',     # toGMTString(): "Sat, 06 Jun 2026 16:51:00 GMT"
+        '%a %b %d %Y %H:%M:%S GMT%z',    # toString() with timezone offset
+        '%a %b %d %Y %H:%M:%S',          # toString() without timezone
+        '%m/%d/%Y %H:%M:%S',             # US format
+        '%m/%d/%Y %H:%M',                # US format without seconds
+    ]
+
+    for pat in patterns:
+        try:
+            dt = datetime.strptime(s, pat)
+            return dt.strftime('%Y-%m-%d %H:%M:%S')
+        except ValueError:
+            continue
+
+    # 正则回退：从任意字符串中提取日期时间数字
+    import re
+    m = re.search(r'(\d{4})[/-](\d{1,2})[/-](\d{1,2})[\sT](\d{1,2}):(\d{2})(?::(\d{2}))?', s)
+    if not m:
+        # 尝试英文月份格式: "Jun 06 2026 16:51:00"
+        m = re.search(r'(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+(\d{1,2})\s+(\d{4})\s+(\d{1,2}):(\d{2}):(\d{2})', s)
+        if m:
+            month_map = {'Jan':1,'Feb':2,'Mar':3,'Apr':4,'May':5,'Jun':6,'Jul':7,'Aug':8,'Sep':9,'Oct':10,'Nov':11,'Dec':12}
+            return f'{int(m.group(3)):04d}-{month_map[m.group(1)]:02d}-{int(m.group(2)):02d} {int(m.group(4)):02d}:{int(m.group(5)):02d}:{int(m.group(6)):02d}'
+    if m:
+        y, mo, d, h, mi = int(m.group(1)), int(m.group(2)), int(m.group(3)), int(m.group(4)), int(m.group(5))
+        s_sec = int(m.group(6)) if m.lastindex and m.lastindex >= 6 and m.group(6) else 0
+        return f'{y:04d}-{mo:02d}-{d:02d} {h:02d}:{mi:02d}:{s_sec:02d}'
+
+    # 尝试用 dateutil 解析（需要 pip install python-dateutil）
+    try:
+        from dateutil.parser import parse as dateutil_parse
+        dt = dateutil_parse(s)
+        return dt.strftime('%Y-%m-%d %H:%M:%S')
+    except (ImportError, ValueError):
+        pass
+
+    # 最终回退：当前时间
+    return datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+
+
 class HomeService:
     def __init__(self):
         self.home_tool = HomeTool()
         self.find_db = Find_SQL()
+        self.lost_db = Lost_SQL()
         self.cross_db = Both_find_and_lost()
         self.goods_db = Goods()
         self.recommend_engine = RecommendEngine(self.goods_db)
@@ -101,14 +164,57 @@ class HomeService:
 
         if not found_time:
             found_time = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+        else:
+            found_time = _parse_datetime(found_time)
         if not location:
             location = "未知"
 
-        find_id = user_tool.get_next_find_id()
-        user_tool.insert_find_images(find_id, valid_images)
-        self.find_db.report_found_item(uid, found_time, location, description, find_id)
-        matches = self.cross_db.try_match_found_lost(find_id)
-        return {'found_id': find_id, 'matches': matches}
+        # 先插入数据库，让 AUTO_INCREMENT 生成唯一 ID，避免 per-user 计数器导致主键重复
+        found_id = self.find_db.report_found_item(uid, found_time, location, description)
+        user_tool.insert_find_images(found_id, valid_images)
+        matches = self.cross_db.try_match_found_lost(found_id)
+        return {'found_id': found_id, 'matches': matches}
+
+    # ---------- 发布寻物启事 ----------
+    def publish_lost(self, uid, form, files):
+        """处理寻物启事发布（与 publish_found 对称，供 /api/home/publish-lost 调用）。
+
+        form 字段（来自 publish-lost.js）:
+          itemName, itemCategory, lostTime, lostPlace, itemDesc
+        files: 图片列表
+
+        返回: {'lost_id': int, 'matches': list}
+        """
+        from utils.user_tool import User_tool
+
+        images = files.getlist('images')
+        valid_images = [img for img in images if img.filename]
+
+        item_name = (form.get('itemName') or '').strip()
+        item_category = (form.get('itemCategory') or '').strip()
+        lost_time = (form.get('lostTime') or '').strip()
+        lost_place = (form.get('lostPlace') or '').strip()
+        item_desc = (form.get('itemDesc') or '').strip()
+
+        # 拼接结构化描述
+        desc_parts = []
+        if item_name:
+            desc_parts.append(f"【物品名称】{item_name}")
+        if item_category:
+            desc_parts.append(f"【类别】{item_category}")
+        if item_desc:
+            desc_parts.append(f"【描述】{item_desc}")
+        description = "；".join(desc_parts) if desc_parts else "无描述"
+
+        if not lost_place:
+            lost_place = "未知"
+
+        # 将前端传来的 lost_time 统一转为数据库字符串格式
+        lost_time = _parse_datetime(lost_time)
+
+        lost_id = self.lost_db.report_lost_item(uid, lost_time, lost_place, description, valid_images)
+        matches = self.cross_db.try_match_lost_found(lost_id)
+        return {'lost_id': lost_id, 'matches': matches}
 
     # ---------- 匹配决策 ----------
     def match_decision(self, uid, data):

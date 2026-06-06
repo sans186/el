@@ -1,0 +1,688 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>失物详情 — 404 Has Found</title>
+<style>
+  /* ===== Reset & Variables ===== */
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --primary: #E8734A;
+    --primary-light: #FFF0EB;
+    --primary-dark: #C55A32;
+    --cta: #FF6B6B;
+    --bg: #FFF5F3;
+    --card: #FFFFFF;
+    --border: #F0E4E0;
+    --text: #3D1F1F;
+    --text-secondary: #8B6B6B;
+    --text-muted: #B8A09A;
+    --green: #10B981;
+    --green-light: #ECFDF5;
+    --radius: 16px;
+    --radius-sm: 10px;
+    --shadow: 0 4px 20px rgba(232,115,74,0.08);
+    --shadow-md: 0 8px 30px rgba(232,115,74,0.12);
+    --transition: 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+  html { font-size: 16px; -webkit-tap-highlight-color: transparent; }
+  body {
+    font-family: "PingFang SC", "Source Han Sans SC", -apple-system, sans-serif;
+    background: var(--bg); color: var(--text); min-height: 100dvh;
+    line-height: 1.55; -webkit-font-smoothing: antialiased;
+  }
+
+  /* ===== App Shell ===== */
+  .app {
+    max-width: 480px; margin: 0 auto;
+    min-height: 100dvh; background: rgba(255,248,245,0.7);
+    position: relative; overflow-x: hidden;
+    box-shadow: 0 0 0 1px var(--border);
+  }
+
+  /* ===== Loading / Error States ===== */
+  .state-screen {
+    display: flex; flex-direction: column; align-items: center;
+    justify-content: center; min-height: 60dvh; gap: 16px;
+    padding: 32px; text-align: center;
+  }
+  .state-screen svg { color: var(--text-muted); }
+  .state-screen p { color: var(--text-secondary); font-size: 14px; }
+
+  .spinner {
+    width: 40px; height: 40px; border: 3px solid var(--border);
+    border-top-color: var(--primary); border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* ===== Top Bar ===== */
+  .topbar {
+    position: sticky; top: 0; z-index: 90;
+    background: rgba(255,255,255,0.82);
+    backdrop-filter: blur(16px) saturate(180%);
+    -webkit-backdrop-filter: blur(16px) saturate(180%);
+    border-bottom: 1px solid var(--border);
+  }
+  .topbar-inner {
+    display: flex; align-items: center; height: 56px; padding: 0 16px; gap: 8px;
+  }
+  .btn-back {
+    display: flex; align-items: center; gap: 6px; padding: 8px 12px;
+    border-radius: var(--radius-sm); font-size: 14px; font-weight: 600;
+    color: var(--text-secondary); background: transparent; border: none;
+    cursor: pointer; transition: all var(--transition);
+  }
+  .btn-back:hover { color: var(--primary); background: var(--primary-light); }
+  .btn-back:active { transform: scale(0.95); }
+  .topbar-title {
+    font-size: 16px; font-weight: 700; color: var(--text);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+
+  /* ===== Content ===== */
+  .content { padding: 0 16px 120px; }
+
+  /* Hero Image */
+  .hero-image-wrap {
+    margin: 0 0 20px; padding: 12px; position: relative; overflow: visible;
+    background: linear-gradient(135deg, #F5F0ED, #FFF5F3);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+  }
+  /* Stack container */
+  .hero-stack {
+    position: relative; width: 100%;
+  }
+  /* Stack card */
+  .stack-card {
+    position: absolute; top: 0; left: 0; width: 100%;
+    border-radius: 12px; overflow: hidden;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.06);
+  }
+  .stack-card img {
+    width: 100%; height: 280px; object-fit: cover; display: block;
+  }
+  /* Positions: offset stacking */
+  .stack-card.pos-0 { z-index: 3; transform: translate(0, 0);        opacity: 1; }
+  .stack-card.pos-1 { z-index: 2; transform: translate(6px, 8px);   opacity: 0.92; }
+  .stack-card.pos-2 { z-index: 1; transform: translate(12px, 16px); opacity: 0.82; }
+  /* Top card clickable */
+  .stack-card.pos-0 { cursor: pointer; }
+  .stack-card:not(.pos-0) { pointer-events: none; }
+  .stack-card.pos-0:active { transform: translate(0, 0) scale(0.98); }
+  /* Single image */
+  .stack-card.single {
+    position: relative; cursor: default; pointer-events: none;
+    box-shadow: none; transform: none;
+  }
+  /* Dot indicators */
+  .stack-dots {
+    display: flex; justify-content: center; gap: 6px;
+    margin-top: 10px;
+  }
+  .stack-dots.hidden { display: none; }
+  .stack-dot {
+    width: 6px; height: 6px; border-radius: 50%;
+    background: var(--border); transition: background 0.3s;
+  }
+  .stack-dot.active { background: var(--primary); }
+  /* Placeholder */
+  .img-placeholder {
+    width: 100%; height: 280px; display: flex; align-items: center;
+    justify-content: center; font-size: 72px;
+    background: linear-gradient(135deg, var(--primary-light), #FFF5F3);
+    border-radius: 12px;
+  }
+
+  /* Category Badge */
+  .cat-badge {
+    display: inline-flex; align-items: center; gap: 4px;
+    padding: 4px 12px; border-radius: 50px;
+    font-size: 12px; font-weight: 700; margin-bottom: 10px;
+    background: var(--primary-light); color: var(--primary);
+  }
+
+  /* Item Name */
+  .item-name {
+    font-size: 24px; font-weight: 800; letter-spacing: -0.3px;
+    margin-bottom: 6px; line-height: 1.3;
+  }
+
+  /* Status Tag */
+  .status-tag {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 6px 14px; border-radius: 50px;
+    font-size: 12px; font-weight: 700; margin-bottom: 16px;
+  }
+  .status-tag.searching { background: #FEF3C7; color: #92400E; }
+  .status-tag.found    { background: var(--green-light); color: #065F46; }
+  .status-tag .status-dot { width: 6px; height: 6px; border-radius: 50%; }
+  .status-tag.searching .status-dot { background: #F59E0B; animation: pulse 2s infinite; }
+  .status-tag.found    .status-dot { background: var(--green); }
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.4; }
+  }
+
+  /* Info Card */
+  .info-card {
+    background: var(--card); border: 2px solid var(--border);
+    border-radius: var(--radius); padding: 20px;
+    box-shadow: 0 3px 0 rgba(240,228,224,0.4);
+    margin-bottom: 16px;
+  }
+  .info-card-title {
+    font-size: 13px; font-weight: 700; color: var(--text-muted);
+    letter-spacing: 0.5px; margin-bottom: 14px;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .info-card-title::before {
+    content: ''; display: block; width: 4px; height: 16px;
+    border-radius: 2px; background: linear-gradient(180deg, var(--primary), var(--cta));
+  }
+
+  /* Field Rows */
+  .field-row {
+    display: flex; align-items: flex-start; gap: 10px; padding: 10px 0;
+  }
+  .field-row + .field-row { border-top: 1px solid #F5EDEA; }
+  .field-icon {
+    width: 36px; height: 36px; border-radius: 10px; flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center;
+    background: var(--primary-light);
+  }
+  .field-icon svg { width: 18px; height: 18px; }
+  .field-body { flex: 1; min-width: 0; }
+  .field-label { font-size: 11px; color: var(--text-muted); font-weight: 600; margin-bottom: 2px; }
+  .field-value { font-size: 15px; font-weight: 600; color: var(--text); word-break: break-word; line-height: 1.4; }
+
+  /* Claim Button */
+  .claim-section {
+    position: fixed; bottom: 0; left: 50%; transform: translateX(-50%);
+    width: 100%; max-width: 480px; padding: 12px 16px calc(16px + env(safe-area-inset-bottom, 16px));
+    background: linear-gradient(0deg, rgba(255,248,245,0.98) 60%, rgba(255,248,245,0) 100%);
+    z-index: 50;
+  }
+  /* 按钮容器：垂直排列 */
+  .claim-buttons {
+    display: flex; flex-direction: column; gap: 10px;
+  }
+  .btn-claim {
+    width: 100%; height: 52px; border-radius: 16px; border: none;
+    background: linear-gradient(135deg, var(--primary), var(--cta));
+    color: #fff; font-size: 17px; font-weight: 700;
+    letter-spacing: 1px; cursor: pointer;
+    box-shadow: 0 6px 0 var(--primary-dark), 0 8px 20px rgba(232,115,74,0.25);
+    transition: all var(--transition);
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+  }
+  .btn-claim:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 4px var(--primary-dark), 0 12px 28px rgba(232,115,74,0.3);
+  }
+  .btn-claim:active {
+    transform: translateY(2px);
+    box-shadow: 0 2px 0 var(--primary-dark), 0 4px 12px rgba(232,115,74,0.2);
+  }
+  /* 导航按钮（蓝色变体） */
+  .btn-claim.btn-nav {
+    background: linear-gradient(135deg, #1890ff, #40a9ff);
+    box-shadow: 0 6px 0 #096dd9, 0 8px 20px rgba(24,144,255,0.25);
+    animation: navSlideIn 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+  .btn-claim.btn-nav:hover {
+    box-shadow: 0 8px 4px #096dd9, 0 12px 28px rgba(24,144,255,0.3);
+  }
+  @keyframes navSlideIn {
+    from { opacity: 0; transform: translateY(8px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  /* Responsive */
+  @media (max-width: 480px) {
+    .stack-card img, .img-placeholder { height: 240px; }
+    .item-name { font-size: 22px; }
+  }
+</style>
+</head>
+<body>
+<div class="app" id="app">
+
+  <!-- ===== Top Bar ===== -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="btn-back" href="javascript:history.back()">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><polyline points="15 18 9 12 15 6"/></svg>
+        返回
+      </a>
+      <span class="topbar-title">失物详情</span>
+    </div>
+  </header>
+
+  <!-- ===== Content ===== -->
+  <main id="mainContent">
+    <div class="state-screen" id="loadingState">
+      <div class="spinner"></div>
+      <p>正在加载失物信息…</p>
+    </div>
+  </main>
+
+  <!-- ===== Bottom Action Buttons ===== -->
+  <div class="claim-section" id="claimSection" style="display:none">
+    <div class="claim-buttons" id="claimButtons">
+      <!-- 导航按钮（动态创建，初始不存在） -->
+      <button class="btn-claim" id="btnClaim">
+        <span id="btnClaimText">这是我的失物</span>
+      </button>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ========================================
+   失物详情（招领启事）— 真实 API 数据获取 & 渲染
+   通过 URL 参数 ?id= 获取 found_item ID
+   调用 /lost/api/detail/{id}?type=found
+   ======================================== */
+
+// ── 读取 URL 参数 ──
+var params = new URLSearchParams(window.location.search);
+var itemId = params.get('id');
+
+// ── ID 验证：必须为数字（防止中文等非数字值导致 404） ──
+if (!itemId || !/^\d+$/.test(itemId)) {
+  console.error('[lost-detail] URL 参数 id 不是有效数字:', itemId);
+  document.getElementById('mainContent').innerHTML =
+    '<div class="state-screen">'
+    + '<svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>'
+    + '<p>物品信息无效，请从列表页重新进入</p>'
+    + '</div>';
+  throw new Error('无效的物品 ID: ' + itemId);
+}
+
+// ─── 时间格式化（中文可读格式） ─────────
+function formatDetailTime(timeStr) {
+  if (!timeStr) return '';
+  var t = Date.parse(timeStr);
+  if (!isNaN(t)) {
+    var d = new Date(t);
+    return d.getFullYear() + '年' + (d.getMonth() + 1) + '月' + d.getDate() + '日 ' +
+           String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+  }
+  var m = timeStr.match(/(\d{4})-(\d{1,2})-(\d{1,2})[\sT](\d{1,2}):(\d{2})/);
+  if (m) {
+    return m[1] + '年' + parseInt(m[2]) + '月' + parseInt(m[3]) + '日 ' +
+           String(parseInt(m[4])).padStart(2, '0') + ':' + m[5];
+  }
+  return timeStr;
+}
+
+// ── 真实 API：获取招领启事详情 ──
+function fetchLostItemDetail(id) {
+  if (!id) {
+    return Promise.reject(new Error('缺少物品 ID'));
+  }
+  return fetch('/lost/api/detail/' + encodeURIComponent(id) + '?type=found')
+    .then(function(resp) { return resp.json(); })
+    .then(function(json) {
+      if (json.code !== 0 || !json.data) {
+        throw new Error(json.message || '物品不存在或已被删除');
+      }
+      // 将后端字段映射为模板期望的格式
+      var d = json.data;
+      var pf = d.parsed_fields || {};
+      return {
+        success: true,
+        data: {
+          itemId: d.id,
+          imageUrls: d.images || [],
+          itemName: pf['类别'] || d.title || '无标题',
+          category: pf['类别'] || '其他',
+          appearance: pf['特征'] || d.description || '',
+          color: pf['颜色'] || '',
+          brand: pf['品牌/标识'] || '',
+          material: pf['材质'] || '',
+          sizeEstimate: pf['尺寸'] || '',
+          location: d.location || '未知地点',
+          foundTime: formatDetailTime(d.time || d.create_time || ''),
+          status: d.status || 'pending',
+          finderNote: pf['备注'] || '',
+          finderName: d.username || '匿名',
+          isClaimed: d.is_claimed || false,
+          claimedByMe: d.claimed_by_me || false,
+          claimedByUid: d.claimed_by_uid || null,
+        }
+      };
+    });
+}
+
+// ── SVG 图标 ──
+var ICONS = {
+  category:   '<svg viewBox="0 0 24 24" fill="none" stroke="#E8734A" stroke-width="2" stroke-linecap="round"><rect x="2" y="7" width="20" height="14" rx="2" ry="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg>',
+  appearance: '<svg viewBox="0 0 24 24" fill="none" stroke="#F59E0B" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>',
+  color:      '<svg viewBox="0 0 24 24" fill="#E8734A" stroke="none"><circle cx="12" cy="12" r="10"/></svg>',
+  brand:      '<svg viewBox="0 0 24 24" fill="none" stroke="#7C3AED" stroke-width="2" stroke-linecap="round"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>',
+  location:   '<svg viewBox="0 0 24 24" fill="none" stroke="#10B981" stroke-width="2" stroke-linecap="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>',
+  time:       '<svg viewBox="0 0 24 24" fill="none" stroke="#6366F1" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>',
+  material:   '<svg viewBox="0 0 24 24" fill="none" stroke="#EC4899" stroke-width="2" stroke-linecap="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>',
+  size:       '<svg viewBox="0 0 24 24" fill="none" stroke="#0EA5E9" stroke-width="2" stroke-linecap="round"><polyline points="22 5 12 13 2 5"/></svg>',
+  note:       '<svg viewBox="0 0 24 24" fill="none" stroke="#F59E0B" stroke-width="2" stroke-linecap="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>',
+};
+
+// ── 字段配置（按优先级） ──
+var FIELD_CONFIG = [
+  { key: 'category',     label: '物品种类', icon: ICONS.category },
+  { key: 'appearance',   label: '外观描述', icon: ICONS.appearance },
+  { key: 'color',        label: '颜色',      icon: ICONS.color },
+  { key: 'brand',        label: '品牌',      icon: ICONS.brand },
+  { key: 'material',     label: '材质',      icon: ICONS.material },
+  { key: 'sizeEstimate', label: '预估尺寸',  icon: ICONS.size },
+  { key: 'location',     label: '遗留位置',  icon: ICONS.location },
+  { key: 'foundTime',    label: '拾取时间',  icon: ICONS.time },
+  { key: 'finderNote',   label: '备注',      icon: ICONS.note },
+];
+
+// ── HTML 转义 ──
+function esc(str) {
+  var d = document.createElement('div');
+  d.textContent = str;
+  return d.innerHTML;
+}
+
+// ── 图片尺寸（响应式） ──
+function getImgHeight() {
+  return window.innerWidth <= 480 ? 240 : 280;
+}
+
+// ── 图片区域构建：单图 / 多图叠放 ──
+function buildImageSection(imageUrls) {
+  if (!imageUrls || imageUrls.length === 0) {
+    return '<div class="hero-image-wrap">'
+      + '<div class="img-placeholder">📦</div>'
+      + '</div>';
+  }
+
+  // 单图：普通展示，不叠放
+  if (imageUrls.length === 1) {
+    return '<div class="hero-image-wrap">'
+      + '<div class="hero-stack" style="height:' + getImgHeight() + 'px">'
+      + '<div class="stack-card single pos-0">'
+      + '<img src="' + esc(imageUrls[0]) + '" alt="" onerror="this.parentElement.style.display=\'none\'">'
+      + '</div></div>'
+      + '<div class="stack-dots hidden"></div>'
+      + '</div>';
+  }
+
+  // 多图：叠放 + 轮换
+  window._stackImages = imageUrls.slice();
+  window._stackIndex = 0;
+
+  var imgH = getImgHeight();
+  var stackH = imgH + (imageUrls.length - 1) * 8;
+
+  var cardsHtml = imageUrls.map(function(url, i) {
+    return '<div class="stack-card pos-' + i + '" style="z-index:' + (imageUrls.length - i) + '">'
+      + '<img src="' + esc(url) + '" alt="" onerror="this.style.display=\'none\'">'
+      + '</div>';
+  }).join('');
+
+  var dotsHtml = imageUrls.map(function(_, i) {
+    return '<span class="stack-dot' + (i === 0 ? ' active' : '') + '"></span>';
+  }).join('');
+
+  return '<div class="hero-image-wrap">'
+    + '<div class="hero-stack" id="heroStack" style="height:' + stackH + 'px" onclick="rotateStack()">'
+    + cardsHtml
+    + '</div>'
+    + '<div class="stack-dots" id="stackDots">' + dotsHtml + '</div>'
+    + '</div>';
+}
+
+// ── 轮换：两阶段动画（抽出 → 插入底部） ──
+function rotateStack() {
+  var images = window._stackImages;
+  if (!images || images.length < 2) return;
+
+  var stack = document.getElementById('heroStack');
+  var cards = stack.querySelectorAll('.stack-card');
+  if (cards.length < 2) return;
+
+  // 防止动画重叠触发
+  if (window._animating) return;
+  window._animating = true;
+  stack.style.pointerEvents = 'none';
+
+  var total = images.length;
+  var ease = 'cubic-bezier(0.4, 0, 0.2, 1)';
+
+  // ═══ 阶段 1：抽出首张 + 其余卡片弹跳前移（180ms） ═══
+
+  // 首张卡片：向左上方飞出 + 淡出
+  cards[0].animate([
+    { transform: 'translate(0, 0)',       opacity: 1 },
+    { transform: 'translate(-14px, -14px)', opacity: 0 }
+  ], { duration: 180, easing: ease, fill: 'forwards' });
+
+  // 其余卡片：轻微弹跳后前移一个位置
+  for (var i = 1; i < cards.length; i++) {
+    var oldX = i * 6;
+    var oldY = i * 8;
+    var bounceX = oldX - 5;
+    var bounceY = oldY - 7;
+    var newX = (i - 1) * 6;
+    var newY = (i - 1) * 8;
+
+    cards[i].animate([
+      { transform: 'translate(' + oldX + 'px, ' + oldY + 'px)' },
+      { transform: 'translate(' + bounceX + 'px, ' + bounceY + 'px)', offset: 0.45 },
+      { transform: 'translate(' + newX + 'px, ' + newY + 'px)' }
+    ], { duration: 180, easing: ease, fill: 'forwards' });
+  }
+
+  // ═══ 阶段 2：重建 DOM + 底部卡片淡入（180ms） ═══
+  setTimeout(function () {
+    window._stackIndex = (window._stackIndex + 1) % images.length;
+
+    var reordered = [];
+    for (var i = 0; i < images.length; i++) {
+      reordered.push(images[(window._stackIndex + i) % images.length]);
+    }
+
+    var imgH = getImgHeight();
+    var stackH = imgH + (reordered.length - 1) * 8;
+    stack.style.height = stackH + 'px';
+
+    // 重建卡片，底部卡片起始不可见
+    stack.innerHTML = reordered.map(function (url, i) {
+      var isNewBottom = (i === reordered.length - 1);
+      var style = 'z-index:' + (reordered.length - i);
+      if (isNewBottom) style += '; opacity:0';
+      return '<div class="stack-card pos-' + i + '" style="' + style + '">'
+        + '<img src="' + esc(url) + '" alt="" onerror="this.style.display=\'none\'">'
+        + '</div>';
+    }).join('');
+
+    // 底部卡片淡入
+    var newCards = stack.querySelectorAll('.stack-card');
+    var bottomCard = newCards[newCards.length - 1];
+    if (bottomCard) {
+      bottomCard.animate([
+        { opacity: 0 },
+        { opacity: total === 2 ? 0.92 : 0.82 }
+      ], { duration: 180, easing: 'ease-out', fill: 'forwards' });
+    }
+
+    // 更新圆点
+    var dots = document.getElementById('stackDots');
+    if (dots) {
+      var dotSpans = dots.querySelectorAll('.stack-dot');
+      dotSpans.forEach(function (d, i) {
+        d.classList.toggle('active', i === window._stackIndex);
+      });
+    }
+
+    stack.style.pointerEvents = '';
+    window._animating = false;
+  }, 200);
+}
+
+// ── 主渲染 ──
+function init() {
+  var main = document.getElementById('mainContent');
+  var claimSection = document.getElementById('claimSection');
+
+  fetchLostItemDetail(itemId).then(function (json) {
+    if (!json.success || !json.data) { throw new Error('数据为空'); }
+
+    var d = json.data;
+
+    // 把数据存到全局，供导航按钮读取经纬度
+    _itemData = d;
+
+    var fieldsHtml = FIELD_CONFIG
+      .filter(function (f) { return d[f.key]; })
+      .map(function (f) {
+        return '<div class="field-row">'
+          + '<div class="field-icon">' + f.icon + '</div>'
+          + '<div class="field-body">'
+          + '<div class="field-label">' + f.label + '</div>'
+          + '<div class="field-value">' + esc(d[f.key]) + '</div>'
+          + '</div></div>';
+      }).join('');
+
+    var statusLabel = d.status === 'found' ? '已找回' : '寻找中';
+    var statusClass = d.status === 'found' ? 'found' : 'searching';
+
+    main.innerHTML =
+      '<div class="content">'
+      + buildImageSection(d.imageUrls)
+      + '<span class="cat-badge">📂 ' + esc(d.category) + '</span>'
+      + '<h1 class="item-name">' + esc(d.itemName) + '</h1>'
+      + '<div class="status-tag ' + statusClass + '"><span class="status-dot"></span> ' + statusLabel + '</div>'
+      + '<div class="info-card"><div class="info-card-title">物品详情</div>' + fieldsHtml + '</div>'
+      + '</div>';
+
+    // 根据认领状态设置按钮初始状态
+    if (d.isClaimed) {
+      if (d.claimedByMe) {
+        _isClaimed = true;
+        document.getElementById('btnClaimText').textContent = '我看错了，这不是我的失物';
+        // 显示导航按钮
+        var nav = document.getElementById('btnNav');
+        if (!nav) {
+          nav = document.createElement('button');
+          nav.id = 'btnNav';
+          nav.className = 'btn-claim btn-nav';
+          nav.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="10" r="3"/><path d="M12 2a8 8 0 0 0-8 8c0 5.4 8 12 8 12s8-6.6 8-12a8 8 0 0 0-8-8z"/><line x1="8" y1="22" x2="16" y2="22"/></svg> 导航寻找失物';
+          document.getElementById('claimButtons').insertBefore(nav, document.getElementById('btnClaim'));
+        }
+      } else {
+        // 已被他人认领，禁用按钮
+        document.getElementById('btnClaim').disabled = true;
+        document.getElementById('btnClaim').style.opacity = '0.5';
+        document.getElementById('btnClaim').style.cursor = 'not-allowed';
+        document.getElementById('btnClaimText').textContent = '已被他人认领';
+      }
+    }
+
+    claimSection.style.display = 'block';
+
+  }).catch(function (err) {
+    console.error('加载失物信息失败:', err);
+    main.innerHTML =
+      '<div class="state-screen">'
+      + '<svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>'
+      + '<p>加载失败，请稍后重试</p>'
+      + '</div>';
+  });
+}
+
+// ═══════════════════════════════════════════
+// 底部按钮：认领 / 取消 / 导航 —— 事件委托
+// ═══════════════════════════════════════════
+
+// 导航目标文件名（对接真实页面时修改此处）
+var MAP_PAGE = 'amap_navigation.html';
+var _itemData = {};
+var _isClaimed = false;
+
+// 事件委托
+(function () {
+  var s = document.getElementById('claimSection');
+  if (!s) return;
+  s.addEventListener('click', function (e) {
+    var b = e.target.closest('button');
+    if (!b) return;
+    if (b.id === 'btnClaim') toggleClaim();
+    else if (b.id === 'btnNav') goNavigate();
+  });
+})();
+
+function toggleClaim() {
+  if (_isClaimed) {
+    // 取消认领
+    callClaimAPI('/lost/api/unclaim/' + itemId).then(function(ok) {
+      if (ok) {
+        _isClaimed = false;
+        document.getElementById('btnClaimText').textContent = '这是我的失物';
+        var nv = document.getElementById('btnNav');
+        if (nv) nv.remove();
+      }
+    });
+  } else {
+    // 发起认领
+    callClaimAPI('/lost/api/claim/' + itemId).then(function(ok) {
+      if (ok) {
+        _isClaimed = true;
+        document.getElementById('btnClaimText').textContent = '我看错了，这不是我的失物';
+        var c = document.getElementById('claimButtons');
+        var b = document.getElementById('btnClaim');
+        if (!document.getElementById('btnNav')) {
+          var n = document.createElement('button');
+          n.id = 'btnNav';
+          n.className = 'btn-claim btn-nav';
+          n.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="10" r="3"/><path d="M12 2a8 8 0 0 0-8 8c0 5.4 8 12 8 12s8-6.6 8-12a8 8 0 0 0-8-8z"/><line x1="8" y1="22" x2="16" y2="22"/></svg> 导航寻找失物';
+          c.insertBefore(n, b);
+        }
+      }
+    });
+  }
+}
+
+// ── 调用认领/取消认领 API ──
+function callClaimAPI(url) {
+  return fetch(url, { method: 'POST' })
+    .then(function(resp) { return resp.json(); })
+    .then(function(json) {
+      if (json.code === 0) {
+        return true;
+      } else {
+        alert(json.message || '操作失败');
+        return false;
+      }
+    })
+    .catch(function(err) {
+      console.error('[claim] API 调用失败:', err);
+      alert('网络错误，请重试');
+      return false;
+    });
+}
+
+function goNavigate() {
+  var lat = _itemData.latitude, lng = _itemData.longitude;
+  var addr = _itemData.location || '';
+  var p = [];
+  if (lat != null) p.push('lat=' + encodeURIComponent(lat));
+  if (lng != null) p.push('lng=' + encodeURIComponent(lng));
+  if (addr) p.push('address=' + encodeURIComponent(addr));
+  var url = MAP_PAGE + (p.length ? '?' + p.join('&') : '');
+  alert('即将打开导航：\n目的地：' + addr + '\n坐标：' + lat + ', ' + lng + '\n\n修改 MAP_PAGE 变量可更换目标文件。');
+  window.location.href = url;
+}
+
+init();
+</script>
+</body>
+</html>
