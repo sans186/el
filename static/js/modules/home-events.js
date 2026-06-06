@@ -10,9 +10,14 @@
 var cameraEventsBound = false;
 
 function bindHomeEvents() {
+  // 如果 lost-found.js 已加载（lostFoundState 存在），则该模块管理以下元素：
+  //   #lostTabs, #lostChips, #lostStatusChips
+  // 跳过绑定以避免事件冲突和竞态条件。
+  var _managedByLostFound = (typeof lostFoundState !== 'undefined');
+
   // ─── Lost Tabs ──────────────────────────────────
   var lostTabs = document.getElementById('lostTabs');
-  if (lostTabs) {
+  if (lostTabs && !_managedByLostFound) {
     $$('#lostTabs .lost-tab').forEach(function(t) {
       t.classList.toggle('active', t.dataset.lostTab === currentLostTab);
     });
@@ -35,7 +40,7 @@ function bindHomeEvents() {
 
   // ─── Lost Category Chips ────────────────────────
   var lostChips = document.getElementById('lostChips');
-  if (lostChips) {
+  if (lostChips && !_managedByLostFound) {
     lostChips.addEventListener('click', function(e) {
       var chip = e.target.closest('.chip');
       if (!chip) return;
@@ -48,7 +53,7 @@ function bindHomeEvents() {
 
   // ─── Lost Status Chips ──────────────────────────
   var lostStatusChips = document.getElementById('lostStatusChips');
-  if (lostStatusChips) {
+  if (lostStatusChips && !_managedByLostFound) {
     lostStatusChips.addEventListener('click', function(e) {
       var chip = e.target.closest('.chip-sm');
       if (!chip) return;
@@ -103,30 +108,14 @@ function bindHomeEvents() {
   if (homeSearch) {
     homeSearch.addEventListener('keydown', function(e) {
       if (e.key === 'Enter') {
-        location.href = '/lost/page';
-        var q = e.target.value.toLowerCase();
+        var q = e.target.value.trim();
+        // 将搜索关键词存入 sessionStorage，跳转后由 lost-found.js 读取并发起后端搜索
         if (q) {
-          setTimeout(function() {
-            var items = Store.lostItems.filter(function(i) {
-              return i.title.toLowerCase().includes(q) || i.place.includes(q) || i.category.includes(q);
-            });
-            var feed = document.getElementById('lostFeedList');
-            if (feed) {
-              feed.innerHTML = items.map(function(item) {
-                return '<div class="feed-card" onclick="Router.goTo(\'detail\',{id:' + item.id + '})">' +
-                  '<div class="feed-card-img" style="width:110px;height:110px;">' + getItemImage(item) + '</div>' +
-                  '<div class="feed-card-body">' +
-                    '<div class="feed-card-title">' + item.title + '</div>' +
-                    '<div class="feed-card-meta">📍 ' + item.place + ' · 🕐 ' + item.time + '</div>' +
-                    '<div class="feed-card-footer">' + tagHTML(item.status) + '</div>' +
-                  '</div>' +
-                '</div>';
-              }).join('');
-              var empty = document.getElementById('lostEmpty');
-              if (empty) empty.style.display = items.length === 0 ? 'block' : 'none';
-            }
-          }, 100);
+          sessionStorage.setItem('lostSearchKeyword', q);
+        } else {
+          sessionStorage.removeItem('lostSearchKeyword');
         }
+        location.href = '/lost/page';
       }
     });
   }

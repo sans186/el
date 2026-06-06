@@ -203,9 +203,10 @@ class GoodsService:
                         user_tool.delete_goods_images(goods_id)
                         self.goods_db.delete_goods(goods_id)
                         raise ValueError(reason)
-                    # 生成 embedding 文本
+                    # 生成 embedding 文本（包含更多字段以提升搜索精度）
                     desc_parts = []
-                    for field in ('category', 'brand', 'condition_grade', 'ai_summary'):
+                    for field in ('category', 'brand', 'model', 'condition_grade',
+                                  'condition_detail', 'ai_summary'):
                         val = ai_tags.get(field)
                         if val:
                             desc_parts.append(str(val))
@@ -226,7 +227,23 @@ class GoodsService:
         # 更新 AI 标签
         if ai_tags:
             colors_str = ','.join(ai_tags.get('colors', [])) if ai_tags.get('colors') else None
-            keywords_str = ','.join(ai_tags.get('keywords', [])) if ai_tags.get('keywords') else None
+            # 将 model 和 condition_detail 融入 keywords 以增强搜索
+            keywords = list(ai_tags.get('keywords', []))
+            model_val = ai_tags.get('model')
+            if model_val and model_val not in keywords:
+                keywords.insert(0, model_val)
+            keywords_str = ','.join(keywords) if keywords else None
+            # 将 model 和 condition_detail 融入 ai_summary
+            summary_parts = []
+            if model_val:
+                summary_parts.append(model_val)
+            ai_summary = ai_tags.get('ai_summary')
+            if ai_summary:
+                summary_parts.append(ai_summary)
+            cond_detail = ai_tags.get('condition_detail')
+            if cond_detail:
+                summary_parts.append(cond_detail)
+            enriched_summary = ' | '.join(summary_parts) if summary_parts else None
             self.goods_db.update_goods_ai_tags(
                 goods_id,
                 category=ai_tags.get('category'),
@@ -234,7 +251,7 @@ class GoodsService:
                 condition_grade=ai_tags.get('condition_grade'),
                 colors=colors_str,
                 keywords=keywords_str,
-                ai_summary=ai_tags.get('ai_summary'),
+                ai_summary=enriched_summary,
                 embedding=embedding
             )
 

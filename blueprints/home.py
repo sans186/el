@@ -1,13 +1,13 @@
 from flask import Blueprint, jsonify, session, request
 from services.home_service import HomeService
-from utils.auth_decorators import required_login
+from utils.auth_decorators import required_login, login_required_api
 
 home_bp = Blueprint("home", __name__)
 service = HomeService()
 
 # ---------- 首页仪表盘 ----------
 @home_bp.route("/dashboard")
-@required_login
+@login_required_api
 def dashboard():
     uid = session.get("uid")
     data = service.dashboard(uid)
@@ -59,7 +59,7 @@ def analyze_image():
 
 # ---------- 发布拾物 ----------
 @home_bp.route("/publish-found", methods=["POST"])
-@required_login
+@login_required_api
 def publish_found():
     uid = session.get("uid")
     try:
@@ -75,9 +75,28 @@ def publish_found():
         return jsonify({"success": False, "message": str(e)}), 400
 
 
+# ---------- 发布寻物启事 ----------
+@home_bp.route("/publish-lost", methods=["POST"])
+@login_required_api
+def publish_lost():
+    """JSON API：发布寻物启事（供 publish-lost.js 调用）。"""
+    uid = session.get("uid")
+    try:
+        data = service.publish_lost(uid, request.form, request.files)
+        return jsonify({
+            "success": True,
+            "lost_id": data['lost_id'],
+            "message": "发布成功",
+            "matches": data['matches'],
+            "match_count": len(data['matches']),
+        })
+    except Exception as e:
+        return jsonify({"success": False, "message": str(e)}), 400
+
+
 # ---------- 匹配决策 ----------
 @home_bp.route("/match-decision", methods=["POST"])
-@required_login
+@login_required_api
 def match_decision():
     uid = session.get("uid")
     data = request.get_json(silent=True)
@@ -109,7 +128,7 @@ def pending_matches():
 
 # ---------- 反馈 ----------
 @home_bp.route("/feedback", methods=["POST"])
-@required_login
+@login_required_api
 def submit_feedback():
     uid = session.get("uid")
     data = request.get_json(silent=True)
@@ -132,32 +151,36 @@ def submit_feedback():
 
 
 @home_bp.route("/feedback", methods=["GET"])
-@required_login
+@login_required_api
 def list_feedbacks():
     uid = session.get("uid")
     limit = request.args.get("limit", 20, type=int)
     offset = request.args.get("offset", 0, type=int)
     rows = service.list_feedbacks(uid, limit, offset)
-    feedbacks = [{"feedback_id": r[0], "title": r[1], "content": r[2], "type": r[3], "status": r[4],
-                  "created_at": str(r[5]) if r[5] else None, "updated_at": str(r[6]) if r[6] else None} for r in rows]
+    feedbacks = [{"feedback_id": r['feedback_id'], "title": r['title'], "content": r['content'],
+                  "type": r['type'], "status": r['status'],
+                  "created_at": str(r['created_at']) if r['created_at'] else None,
+                  "updated_at": str(r['updated_at']) if r['updated_at'] else None} for r in rows]
     return jsonify({"success": True, "feedbacks": feedbacks, "count": len(feedbacks)})
 
 
 @home_bp.route("/feedback/<int:feedback_id>", methods=["GET"])
-@required_login
+@login_required_api
 def feedback_detail(feedback_id):
     row = service.feedback_detail(feedback_id)
     if not row:
         return jsonify({"success": False, "message": "反馈记录不存在"}), 404
-    fb = {"feedback_id": row[0], "uid": row[1], "username": row[2], "title": row[3], "content": row[4],
-          "type": row[5], "status": row[6], "created_at": str(row[7]) if row[7] else None,
-          "updated_at": str(row[8]) if row[8] else None}
+    fb = {"feedback_id": row['feedback_id'], "uid": row['uid'], "username": row['username'],
+          "title": row['title'], "content": row['content'],
+          "type": row['type'], "status": row['status'],
+          "created_at": str(row['created_at']) if row['created_at'] else None,
+          "updated_at": str(row['updated_at']) if row['updated_at'] else None}
     return jsonify({"success": True, "feedback": fb})
 
 
 # ---------- 二手推荐 ----------
 @home_bp.route("/goods-recommend")
-@required_login
+@login_required_api
 def goods_recommend():
     uid = session.get("uid")
     top_n = request.args.get("top_n", None, type=int)

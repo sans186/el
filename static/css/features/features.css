@@ -292,28 +292,101 @@
   box-shadow: 0 1px 0 rgba(232,115,74,0.1);
 }
 
-/* ---------- Market Grid ---------- */
-.market-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 16px; }
+/* ---------- Market Grid (魔方瀑布流) ---------- */
+.market-grid {
+  columns: 2; column-gap: 10px; margin-top: 16px;
+}
 .market-card {
   background: var(--card); border: 2px solid var(--border-light);
   border-radius: var(--radius); overflow: hidden;
   transition: all var(--transition); cursor: pointer;
   box-shadow: 0 3px 0 rgba(240,228,224,0.4);
+  break-inside: avoid; margin-bottom: 10px;
+  animation: cardFadeUp 0.4s ease both;
 }
 .market-card:active {
   border-color: var(--primary-400);
   transform: translateY(1px);
   box-shadow: 0 1px 0 rgba(240,228,224,0.4);
 }
+/* 卡片尺寸变体 */
+.market-card.card-tall .market-card-img { height: 190px; }
+.market-card.card-short .market-card-img { height: 105px; }
 .market-card-img {
   height: 140px; background: linear-gradient(135deg, #FFF8F5, var(--bg));
   display: flex; align-items: center; justify-content: center;
   font-size: 40px; overflow: hidden;
 }
-.market-card-img img { width: 100%; height: 100%; object-fit: cover; }
+.market-card-img img { width: 100%; height: 100%; object-fit: cover; transition: transform 0.35s ease; }
+.market-card:hover .market-card-img img { transform: scale(1.04); }
 .market-card-body { padding: 12px; }
+.market-card-title { font-size: 13px; font-weight: 700; }
 .market-price { font-family: 'ZCOOL KuaiLe', sans-serif; font-size: 18px; font-weight: 700; color: var(--cta); }
 .market-meta { font-size: 12px; color: var(--text-secondary); margin: 4px 0; display: flex; align-items: center; gap: 6px; }
+
+@keyframes cardFadeUp {
+  from { opacity: 0; transform: translateY(18px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+/* ---------- Market Preview (首页单列预览) ---------- */
+.market-preview-list {
+  display: flex; flex-direction: column; gap: 10px;
+}
+.market-preview-card {
+  background: var(--card); border: 2px solid var(--border-light);
+  border-radius: var(--radius); overflow: hidden;
+  display: flex; gap: 12px; padding: 10px;
+  transition: all var(--transition); cursor: pointer;
+  box-shadow: 0 2px 0 rgba(240,228,224,0.4);
+  animation: cardSlideIn 0.4s ease both;
+}
+.market-preview-card:active {
+  border-color: var(--primary-400);
+  transform: translateY(2px) scale(0.98);
+  box-shadow: 0 1px 0 rgba(240,228,224,0.4);
+}
+.market-preview-img {
+  width: 90px; height: 90px; border-radius: var(--radius-sm);
+  background: linear-gradient(135deg, #FFF8F5, var(--bg));
+  display: flex; align-items: center; justify-content: center;
+  font-size: 32px; flex-shrink: 0; overflow: hidden;
+}
+.market-preview-img img { width: 100%; height: 100%; object-fit: cover; }
+.market-preview-body {
+  flex: 1; display: flex; flex-direction: column; justify-content: center;
+  gap: 4px; min-width: 0;
+}
+.market-preview-title {
+  font-size: 14px; font-weight: 700;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.market-preview-price {
+  font-family: 'ZCOOL KuaiLe', sans-serif;
+  font-size: 17px; font-weight: 700; color: var(--cta);
+}
+.market-preview-meta {
+  font-size: 12px; color: var(--text-secondary);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.market-preview-more {
+  display: flex; align-items: center; justify-content: center;
+  margin-top: 14px; padding: 12px;
+  background: var(--card); border: 2px dashed var(--border);
+  border-radius: var(--radius); color: var(--primary);
+  font-size: 14px; font-weight: 700;
+  transition: all var(--transition);
+  text-decoration: none;
+}
+.market-preview-more:active {
+  background: var(--primary-light);
+  border-color: var(--primary-400);
+}
+
+@keyframes cardSlideIn {
+  from { opacity: 0; transform: translateX(-12px); }
+  to   { opacity: 1; transform: translateX(0); }
+}
 
 /* ---------- Profile ---------- */
 .profile-hero {
@@ -465,7 +538,6 @@
 @media (min-width: 768px) {
   .app { border-left: 1px solid var(--border); border-right: 1px solid var(--border); }
   .screen { padding: 24px; }
-  .market-grid { grid-template-columns: repeat(3, 1fr); }
   .hero-404-glitch .glitch-digit { font-size: 100px; }
   .quick-grid { grid-template-columns: repeat(3, 1fr); gap: 14px; }
   .login-card, .register-card { max-width: 380px; margin: 0 auto; }

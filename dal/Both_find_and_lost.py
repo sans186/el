@@ -7,7 +7,132 @@ class Both_find_and_lost(MySQL):
     def __init__(self):
         super().__init__()
 
-    # ==================== 认领请求 ====================
+    # ==================== 直接认领（通过 claim_request 表实现） ====================
+    #
+    # 说明：为避免在 found_item 表上新增 claimed_by_uid / claimed_at 列（需要 DBA 执行 DDL），
+    #       直接认领功能改为复用已有的 claim_request 表：
+    #       - 认领时创建一条 status='confirmed' 的 claim_request 记录
+    #       - 查询时通过 LEFT JOIN claim_request 获取认领人信息
+    #       - 这与 Find_SQL.get_found_library() 的 JOIN 方案保持一致
+    #
+    #       如需改为 found_item 直列方案（性能更优），请参考 database_changes_required.md
+
+    def claim_found_item_direct(self, found_id, owner_uid):
+        """失主直接认领招领物品（通过 claim_request 表，无需 found_item 新增列）。
+
+        用于详情页"这是我的失物"按钮点击后的全局认领标记。
+        一个物品只能被一个人认领（先到先得）。
+
+        Args:
+            found_id: 招领物品 ID
+            owner_uid: 认领人（失主）UID
+        Returns:
+            {'success': True} 或 {'success': False, 'error': str}
+        """
+        with self.txn() as conn:
+            with conn.cursor() as cur:
+                # 检查物品是否存在（FOR UPDATE 防止并发认领）
+                cur.execute(
+                    "SELECT status FROM found_item WHERE found_id = %s FOR UPDATE",
+                    (found_id,)
+                )
+                row = cur.fetchone()
+                if not row:
+                    return {'success': False, 'error': f'失物记录 {found_id} 不存在'}
+
+                # 检查是否已有被确认的认领（全局唯一认领）
+                cur.execute(
+                    "SELECT owner_uid FROM claim_request "
+                    "WHERE found_id = %s AND status = 'confirmed' "
+                    "LIMIT 1",
+                    (found_id,)
+                )
+                confirmed = cur.fetchone()
+                if confirmed:
+                    if confirmed['owner_uid'] != owner_uid:
+                        return {'success': False, 'error': '该物品已被其他用户认领'}
+                    else:
+                        return {'success': False, 'error': '您已认领该物品'}
+
+                # 检查用户是否已有 pending 请求，有则直接升级为 confirmed
+                cur.execute(
+                    "SELECT request_id FROM claim_request "
+                    "WHERE found_id = %s AND owner_uid = %s AND status = 'pending' "
+                    "LIMIT 1",
+                    (found_id, owner_uid)
+                )
+                pending = cur.fetchone()
+                if pending:
+                    cur.execute(
+                        "UPDATE claim_request SET status = 'confirmed' "
+                        "WHERE request_id = %s",
+                        (pending['request_id'],)
+                    )
+                else:
+                    # 创建直接确认的认领记录
+                    cur.execute(
+                        "INSERT INTO claim_request (owner_uid, found_id, status) "
+                        "VALUES (%s, %s, 'confirmed')",
+                        (owner_uid, found_id)
+                    )
+
+                print(f"found_id={found_id} 已被 uid={owner_uid} 直接认领（via claim_request）")
+                return {'success': True}
+
+    def unclaim_found_item(self, found_id, owner_uid):
+        """取消认领（将 claim_request 状态改为 cancelled）。
+
+        只有认领人本人可以取消。
+
+        Args:
+            found_id: 招领物品 ID
+            owner_uid: 取消认领的用户 UID
+        Returns:
+            {'success': True} 或 {'success': False, 'error': str}
+        """
+        with self.txn() as conn:
+            with conn.cursor() as cur:
+                # 查找当前用户对此物品的 confirmed 认领请求
+                cur.execute(
+                    "SELECT request_id FROM claim_request "
+                    "WHERE found_id = %s AND owner_uid = %s "
+                    "AND status = 'confirmed' "
+                    "LIMIT 1 "
+                    "FOR UPDATE",
+                    (found_id, owner_uid)
+                )
+                row = cur.fetchone()
+                if not row:
+                    # 检查物品是否存在
+                    cur.execute(
+                        "SELECT found_id FROM found_item WHERE found_id = %s",
+                        (found_id,)
+                    )
+                    if not cur.fetchone():
+                        return {'success': False, 'error': f'失物记录 {found_id} 不存在'}
+
+                    # 检查是否有其他人的认领
+                    cur.execute(
+                        "SELECT owner_uid FROM claim_request "
+                        "WHERE found_id = %s AND status = 'confirmed' "
+                        "LIMIT 1",
+                        (found_id,)
+                    )
+                    other = cur.fetchone()
+                    if other and other['owner_uid'] != owner_uid:
+                        return {'success': False, 'error': '只有认领人本人才能取消认领'}
+                    return {'success': False, 'error': '该物品尚未被认领'}
+
+                # 取消认领
+                cur.execute(
+                    "UPDATE claim_request SET status = 'cancelled' "
+                    "WHERE request_id = %s",
+                    (row['request_id'],)
+                )
+                print(f"found_id={found_id} 已被 uid={owner_uid} 取消认领（via claim_request）")
+                return {'success': True}
+
+    # ==================== 认领请求（原有流程，不受影响） ====================
 
     def create_claim_request(self, owner_uid, found_id, lost_id=None):
         """失主对某个 found_item 发起认领请求。"""
@@ -21,8 +146,8 @@ class Both_find_and_lost(MySQL):
                 row = cur.fetchone()
                 if not row:
                     raise ValueError(f"失物记录 {found_id} 不存在")
-                if row[0] != 'pending':
-                    raise ValueError(f"该物品当前状态为 '{row[0]}'，无法发起认领")
+                if row['status'] != 'pending':
+                    raise ValueError(f"该物品当前状态为 '{row['status']}'，无法发起认领")
 
                 # 检查是否已有重复请求
                 cur.execute(
@@ -32,7 +157,7 @@ class Both_find_and_lost(MySQL):
                 )
                 existing = cur.fetchone()
                 if existing:
-                    raise ValueError(f"您已对该物品发起过认领请求（状态: {existing[1]}）")
+                    raise ValueError(f"您已对该物品发起过认领请求（状态: {existing['status']}）")
 
                 cur.execute(
                     "INSERT INTO claim_request (owner_uid, found_id, lost_id) "
@@ -57,7 +182,9 @@ class Both_find_and_lost(MySQL):
                 found_row = cur.fetchone()
                 if not found_row:
                     raise ValueError(f"认领请求 {request_id} 关联的失物记录不存在")
-                actual_finder, found_status = found_row
+                actual_finder = found_row['finder_uid']
+                found_status = found_row['status']
+
 
                 # 锁定 claim_request 行
                 cur.execute(
@@ -68,7 +195,10 @@ class Both_find_and_lost(MySQL):
                 req_row = cur.fetchone()
                 if not req_row:
                     raise ValueError(f"认领请求 {request_id} 不存在")
-                req_owner_uid, found_id, lost_id, req_status = req_row
+                req_owner_uid = req_row['owner_uid']
+                found_id = req_row['found_id']
+                lost_id = req_row['lost_id']
+                req_status = req_row['status']
 
                 if actual_finder != finder_uid:
                     raise ValueError("只有物品发现者才能确认认领请求")
@@ -110,7 +240,7 @@ class Both_find_and_lost(MySQL):
                         )
                         lost_row = cur.fetchone()
                         if lost_row:
-                            lost_owner = lost_row[0]
+                            lost_owner = lost_row['owner_uid']
                             self._change_user_stat(lost_owner, "lost_posted_count", -1, conn)
 
                 # 6. found_item 已认领，减少 finder 的 found_reported_count
@@ -133,7 +263,8 @@ class Both_find_and_lost(MySQL):
                 row = cur.fetchone()
                 if not row:
                     raise ValueError(f"认领请求 {request_id} 不存在")
-                _, _, req_status, actual_finder = row
+                req_status = row['status']
+                actual_finder = row['finder_uid']
 
                 if actual_finder != finder_uid:
                     raise ValueError("只有物品发现者才能拒绝认领请求")
@@ -230,14 +361,24 @@ class Both_find_and_lost(MySQL):
                 }
 
     def get_found_item_with_claims(self, found_id):
-        """获取某个 found_item 详情及其所有认领请求"""
+        """获取某个 found_item 详情及其所有认领请求。
+
+        claimed_by_uid / claimed_at 通过 LEFT JOIN claim_request 获取，
+        避免依赖 found_item 表上不存在的列。
+        返回列序：found_id, finder_uid, found_time, found_location,
+                  description, status, create_time, finder_name,
+                  claimed_by_uid, claimed_at
+        """
         with self.txn() as conn:
             with conn.cursor() as cur:
                 cur.execute(
                     "SELECT fi.found_id, fi.finder_uid, fi.found_time, fi.found_location, "
-                    "fi.description, fi.status, fi.create_time, u.username AS finder_name "
+                    "fi.description, fi.status, fi.create_time, u.username AS finder_name, "
+                    "cr.owner_uid AS claimed_by_uid, cr.created_at AS claimed_at "
                     "FROM found_item fi "
                     "JOIN user u ON fi.finder_uid = u.uid "
+                    "LEFT JOIN claim_request cr ON fi.found_id = cr.found_id "
+                    "  AND cr.status = 'confirmed' "
                     "WHERE fi.found_id = %s",
                     (found_id,)
                 )
@@ -284,7 +425,7 @@ class Both_find_and_lost(MySQL):
                     "AND fi.found_time >= %s "
                     "ORDER BY fi.create_time DESC "
                     "LIMIT 20",
-                    (item[1], item[2])  # owner_uid, last_seen_time
+                    (item['owner_uid'], item['last_seen_time'])
                 )
                 matches = cur.fetchall()
 
@@ -410,7 +551,12 @@ class Both_find_and_lost(MySQL):
                 found_row = cur.fetchone()
                 if not found_row:
                     return []
-                found_id_val, finder_uid, found_time, found_location, found_desc, campus = found_row
+                found_id_val = found_row['found_id']
+                finder_uid = found_row['finder_uid']
+                found_time = found_row['found_time']
+                found_location = found_row['found_location']
+                found_desc = found_row['description']
+                campus = found_row['campus']
 
                 cur.execute(
                     "SELECT li.lost_id, li.owner_uid, li.last_seen_time, li.last_seen_location, "
@@ -427,7 +573,13 @@ class Both_find_and_lost(MySQL):
 
                 matches = []
                 for row in candidates:
-                    lost_id_val, owner_uid, last_time, last_loc, lost_desc, owner_name, lost_campus = row
+                    lost_id_val = row['lost_id']
+                    owner_uid = row['owner_uid']
+                    last_time = row['last_seen_time']
+                    last_loc = row['last_seen_location']
+                    lost_desc = row['description']
+                    owner_name = row['username']
+                    lost_campus = row['campus']
                     score = self._calculate_match_score(found_desc, lost_desc)
                     if score >= self.SIMILARITY_THRESHOLD:
                         reason = self._build_match_reason(found_desc, lost_desc, score)
@@ -464,7 +616,12 @@ class Both_find_and_lost(MySQL):
                 lost_row = cur.fetchone()
                 if not lost_row:
                     return []
-                lost_id_val, owner_uid, last_time, last_loc, lost_desc, campus = lost_row
+                lost_id_val = lost_row['lost_id']
+                owner_uid = lost_row['owner_uid']
+                last_time = lost_row['last_seen_time']
+                last_loc = lost_row['last_seen_location']
+                lost_desc = lost_row['description']
+                campus = lost_row['campus']
 
                 cur.execute(
                     "SELECT fi.found_id, fi.finder_uid, fi.found_time, fi.found_location, "
@@ -481,7 +638,13 @@ class Both_find_and_lost(MySQL):
 
                 matches = []
                 for row in candidates:
-                    fid, finder_uid, found_time, found_location, found_desc, finder_name, f_campus = row
+                    fid = row['found_id']
+                    finder_uid = row['finder_uid']
+                    found_time = row['found_time']
+                    found_location = row['found_location']
+                    found_desc = row['description']
+                    finder_name = row['username']
+                    f_campus = row['campus']
                     score = self._calculate_match_score(lost_desc, found_desc)
                     if score >= self.SIMILARITY_THRESHOLD:
                         reason = self._build_match_reason(lost_desc, found_desc, score)
@@ -545,7 +708,8 @@ class Both_find_and_lost(MySQL):
                 row = cur.fetchone()
                 if not row:
                     raise ValueError(f"失物记录 {found_id} 不存在")
-                finder_uid, status = row
+                finder_uid = row['finder_uid']
+                status = row['status']
                 if status != 'pending':
                     raise ValueError(f"该物品状态为 '{status}'，无法认领")
 

@@ -50,6 +50,17 @@ class Find_SQL(MySQL):
                          station_id, handover_action, station_status)
                     )
                     found_id = cur.lastrowid
+                    # API 网关模式下 lastrowid 可能为 0，回退到 SELECT 查询
+                    if not found_id:
+                        cur.execute(
+                            "SELECT found_id FROM found_item "
+                            "WHERE finder_uid = %s AND description = %s "
+                            "ORDER BY create_time DESC LIMIT 1",
+                            (finder_uid, description)
+                        )
+                        row = cur.fetchone()
+                        if row:
+                            found_id = row[0] if not hasattr(row, 'keys') else row['found_id']
 
                 self._change_user_stat(finder_uid, "found_reported_count", 1, conn)
                 print(f"失物招领 {found_id} 已登记")
@@ -106,21 +117,77 @@ class Find_SQL(MySQL):
                 )
                 return cur.fetchall()
 
-    def get_found_library(self, status='pending', campus=None, limit=50, offset=0):
-        """获取发现者失物库（所有 found_item），可按状态/校区筛选"""
+    def get_found_library(self, status='pending', campus=None, limit=50, offset=0,
+                          claim_status=None):
+        """获取发现者失物库（所有 found_item），可按状态/校区/认领状态筛选。
+
+        Args:
+            status: 物品处理状态筛选，None 表示不筛选
+            campus: 校区筛选，None 表示不筛选
+            claim_status: 认领状态筛选 — 'claimed' / 'unclaimed' / None（全部）
+                         使用 LEFT JOIN claim_request 而非不存在的 claimed_by_uid 列
+        """
         with self.txn() as conn:
             with conn.cursor() as cur:
-                conditions = ["fi.status = %s"]
-                params = [status]
+                conditions = []
+                params = []
+                if status is not None:
+                    conditions.append("fi.status = %s")
+                    params.append(status)
                 if campus is not None:
                     conditions.append("u.campus = %s")
                     params.append(campus)
+                if claim_status == 'claimed':
+                    conditions.append("cr.owner_uid IS NOT NULL")
+                elif claim_status == 'unclaimed':
+                    conditions.append("cr.owner_uid IS NULL")
+                where = " AND ".join(conditions) if conditions else "1=1"
+                cur.execute(
+                    f"SELECT fi.found_id, fi.finder_uid, fi.found_time, fi.found_location, "
+                    f"fi.description, fi.status, fi.create_time, u.username, u.campus, "
+                    f"cr.owner_uid AS claimed_by_uid "
+                    f"FROM found_item fi "
+                    f"JOIN user u ON fi.finder_uid = u.uid "
+                    f"LEFT JOIN claim_request cr ON fi.found_id = cr.found_id AND cr.status = 'confirmed' "
+                    f"WHERE {where} "
+                    f"ORDER BY fi.create_time DESC "
+                    f"LIMIT %s OFFSET %s",
+                    params + [limit, offset]
+                )
+                return cur.fetchall()
+
+    def search_found_items(self, keyword, status='pending', campus=None, limit=100, offset=0,
+                           claim_status=None):
+        """按关键词搜索招领启事（发现物库），使用 LIKE 模糊匹配 location + description。
+
+        Args:
+            keyword: 搜索关键词
+            status: 物品处理状态筛选，None 表示不筛选
+            claim_status: 认领状态筛选 — 'claimed' / 'unclaimed' / None（全部）
+        """
+        like = f"%{keyword}%"
+        with self.txn() as conn:
+            with conn.cursor() as cur:
+                conditions = ["(fi.found_location LIKE %s OR fi.description LIKE %s)"]
+                params = [like, like]
+                if status is not None:
+                    conditions.append("fi.status = %s")
+                    params.append(status)
+                if campus is not None:
+                    conditions.append("u.campus = %s")
+                    params.append(campus)
+                if claim_status == 'claimed':
+                    conditions.append("cr.owner_uid IS NOT NULL")
+                elif claim_status == 'unclaimed':
+                    conditions.append("cr.owner_uid IS NULL")
                 where = " AND ".join(conditions)
                 cur.execute(
                     f"SELECT fi.found_id, fi.finder_uid, fi.found_time, fi.found_location, "
-                    f"fi.description, fi.status, fi.create_time, u.username, u.campus "
+                    f"fi.description, fi.status, fi.create_time, u.username, u.campus, "
+                    f"cr.owner_uid AS claimed_by_uid "
                     f"FROM found_item fi "
                     f"JOIN user u ON fi.finder_uid = u.uid "
+                    f"LEFT JOIN claim_request cr ON fi.found_id = cr.found_id AND cr.status = 'confirmed' "
                     f"WHERE {where} "
                     f"ORDER BY fi.create_time DESC "
                     f"LIMIT %s OFFSET %s",

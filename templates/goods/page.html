@@ -46,12 +46,38 @@
     .search-dropdown-empty { padding: 16px; text-align: center; color: #9ca3af; font-size: 13px; }
     .search-dropdown-divider { height: 1px; background: #f3f4f6; margin: 0 16px; }
 
-    /* ─── 列表网格 ─── */
-    .goods-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; padding-bottom: 80px; }
-    .goods-card { background: #fff; border-radius: var(--radius); box-shadow: var(--shadow-sm); overflow: hidden; transition: transform 0.15s; cursor: pointer; }
+    /* ─── 魔方瀑布流网格 ─── */
+    .goods-grid {
+      columns: 2; column-gap: 10px; padding-bottom: 80px;
+    }
+    .goods-card {
+      background: #fff; border-radius: var(--radius); overflow: hidden;
+      transition: transform 0.2s, box-shadow 0.2s; cursor: pointer;
+      break-inside: avoid; margin-bottom: 10px;
+      box-shadow: 0 2px 8px rgba(232,115,74,0.04);
+      animation: cardFadeUp 0.45s ease both;
+    }
     .goods-card:active { transform: scale(0.97); }
-    .goods-card-img-wrap { width: 100%; height: 140px; background: #f3f4f6; display: flex; align-items: center; justify-content: center; overflow: hidden; }
-    .goods-card-img-wrap img { width: 100%; height: 100%; object-fit: cover; }
+    .goods-card:hover { transform: translateY(-2px); box-shadow: 0 6px 20px rgba(232,115,74,0.1); }
+
+    @keyframes cardFadeUp {
+      from { opacity: 0; transform: translateY(18px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    /* 卡片尺寸变体 */
+    .goods-card.card-tall .goods-card-img-wrap { height: 210px; }
+    .goods-card.card-short .goods-card-img-wrap { height: 110px; }
+    .goods-card.card-hero .goods-card-img-wrap { height: 180px; }
+    .goods-card.card-hero .goods-card-title { font-size: 17px; }
+    .goods-card.card-hero .goods-card-price { font-size: 22px; }
+
+    .goods-card-img-wrap {
+      width: 100%; height: 150px; background: #f3f4f6;
+      display: flex; align-items: center; justify-content: center; overflow: hidden;
+    }
+    .goods-card-img-wrap img { width: 100%; height: 100%; object-fit: cover; transition: transform 0.35s ease; }
+    .goods-card:hover .goods-card-img-wrap img { transform: scale(1.04); }
     .goods-card-img-placeholder { font-size: 40px; color: #d1d5db; }
     .goods-card-body { padding: 10px 12px; }
     .goods-card-title { font-size: 15px; font-weight: 700; margin-bottom: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -153,21 +179,135 @@
     .loading-spinner { text-align: center; padding: 40px; color: var(--text-muted); }
 
     /* ─── 拍照取景框 ─── */
-    .camera-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: #000; z-index: 9999; display: none; flex-direction: column; }
+    .camera-overlay {
+        position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+        background: #000; z-index: 9999; display: none; flex-direction: column;
+        font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    }
     .camera-overlay.active { display: flex; }
-    .camera-topbar { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; color: #fff; position: absolute; top: 0; left: 0; right: 0; z-index: 2; }
-    .camera-btn-close { background: rgba(255,255,255,0.2); border: none; color: #fff; width: 36px; height: 36px; border-radius: 50%; font-size: 20px; cursor: pointer; display: flex; align-items: center; justify-content: center; }
-    .camera-video-wrap { flex: 1; display: flex; align-items: center; justify-content: center; position: relative; overflow: hidden; }
+
+    /* 顶部栏 */
+    .camera-topbar {
+        display: flex; align-items: center; justify-content: space-between;
+        padding: 16px 20px; color: #fff; position: absolute; top: 0;
+        left: 0; right: 0; z-index: 10; pointer-events: none;
+    }
+    .camera-topbar > * { pointer-events: auto; }
+    .camera-btn-close {
+        background: rgba(255,255,255,0.15); border: none; color: #fff;
+        width: 40px; height: 40px; border-radius: 50%; font-size: 20px;
+        cursor: pointer; display: flex; align-items: center; justify-content: center;
+        backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+        transition: background 0.2s;
+    }
+    .camera-btn-close:active { background: rgba(255,255,255,0.3); }
+    .camera-photo-count {
+        background: rgba(0,0,0,0.5); color: #fff; font-size: 13px; font-weight: 600;
+        padding: 8px 16px; border-radius: 20px; backdrop-filter: blur(10px);
+        -webkit-backdrop-filter: blur(10px); letter-spacing: 0.5px;
+    }
+    .camera-photo-count .count-num { color: #60a5fa; font-weight: 700; }
+
+    /* 视频区域 */
+    .camera-video-wrap {
+        flex: 1; display: flex; align-items: center; justify-content: center;
+        position: relative; overflow: hidden; background: #000;
+    }
     .camera-video-wrap video { width: 100%; height: 100%; object-fit: cover; }
     .camera-canvas { display: none; }
-    .camera-bottombar { position: absolute; bottom: 50px; left: 0; right: 0; display: flex; align-items: center; justify-content: center; gap: 24px; }
-    .camera-btn-capture { width: 72px; height: 72px; border-radius: 50%; border: 4px solid #fff; background: rgba(255,255,255,0.3); cursor: pointer; position: relative; transition: transform 0.1s; }
-    .camera-btn-capture:active { transform: scale(0.9); }
-    .camera-btn-capture::after { content: ''; position: absolute; top: 8px; left: 8px; right: 8px; bottom: 8px; border-radius: 50%; background: #fff; }
-    .camera-btn-flip { background: rgba(255,255,255,0.2); border: none; color: #fff; width: 44px; height: 44px; border-radius: 50%; font-size: 20px; cursor: pointer; display: flex; align-items: center; justify-content: center; }
-    .camera-mini-previews { position: absolute; bottom: 30px; right: 16px; display: flex; gap: 6px; z-index: 2; }
-    .camera-mini-thumb { width: 44px; height: 44px; border-radius: 6px; object-fit: cover; border: 2px solid rgba(255,255,255,0.6); }
-    .camera-flash { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: #fff; z-index: 10000; pointer-events: none; opacity: 0; transition: opacity 0.08s; }
+
+    /* 取景框引导线 */
+    .camera-viewfinder {
+        position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+        width: 75%; max-width: 320px; aspect-ratio: 1; pointer-events: none; z-index: 2;
+    }
+    .camera-viewfinder .corner {
+        position: absolute; width: 28px; height: 28px;
+        border-color: rgba(255,255,255,0.7); border-style: solid;
+    }
+    .camera-viewfinder .corner.tl { top: 0; left: 0; border-width: 3px 0 0 3px; border-radius: 4px 0 0 0; }
+    .camera-viewfinder .corner.tr { top: 0; right: 0; border-width: 3px 3px 0 0; border-radius: 0 4px 0 0; }
+    .camera-viewfinder .corner.bl { bottom: 0; left: 0; border-width: 0 0 3px 3px; border-radius: 0 0 0 4px; }
+    .camera-viewfinder .corner.br { bottom: 0; right: 0; border-width: 0 3px 3px 0; border-radius: 0 0 4px 0; }
+    .camera-viewfinder .grid-line {
+        position: absolute; background: rgba(255,255,255,0.12);
+    }
+    .camera-viewfinder .grid-line.h { left: 0; right: 0; height: 1px; top: 50%; transform: translateY(-50%); }
+    .camera-viewfinder .grid-line.v { top: 0; bottom: 0; width: 1px; left: 50%; transform: translateX(-50%); }
+
+    /* 拍摄提示文字 */
+    .camera-hint {
+        position: absolute; top: calc(50% + 180px); left: 50%; transform: translateX(-50%);
+        color: rgba(255,255,255,0.7); font-size: 13px; z-index: 2; pointer-events: none;
+        text-align: center; letter-spacing: 0.5px;
+    }
+
+    /* 底部控制栏 */
+    .camera-bottombar {
+        position: absolute; bottom: 0; left: 0; right: 0;
+        padding: 24px 20px 40px; z-index: 10;
+        display: flex; align-items: center; justify-content: space-around;
+        background: linear-gradient(transparent, rgba(0,0,0,0.6));
+    }
+    .camera-bottombar > * { pointer-events: auto; }
+
+    /* 辅助按钮统一样式 */
+    .camera-btn-aux {
+        width: 48px; height: 48px; border-radius: 50%; border: none;
+        background: rgba(255,255,255,0.12); color: #fff;
+        display: flex; align-items: center; justify-content: center;
+        cursor: pointer; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+        transition: all 0.2s; font-size: 18px;
+    }
+    .camera-btn-aux:active { background: rgba(255,255,255,0.25); transform: scale(0.92); }
+
+    /* 主拍摄按钮 */
+    .camera-btn-capture-wrap { position: relative; }
+    .camera-btn-capture {
+        width: 76px; height: 76px; border-radius: 50%;
+        border: 5px solid rgba(255,255,255,0.9); background: transparent;
+        cursor: pointer; position: relative; transition: transform 0.15s;
+        display: flex; align-items: center; justify-content: center;
+    }
+    .camera-btn-capture:active { transform: scale(0.88); }
+    .camera-btn-capture::after {
+        content: ''; position: absolute; top: 8px; left: 8px;
+        right: 8px; bottom: 8px; border-radius: 50%; background: #fff;
+        transition: background 0.15s;
+    }
+    .camera-btn-capture:active::after { background: #e5e7eb; }
+
+    /* 拍摄按钮脉冲环 */
+    .camera-btn-capture::before {
+        content: ''; position: absolute; top: -10px; left: -10px;
+        right: -10px; bottom: -10px; border-radius: 50%;
+        border: 2px solid rgba(255,255,255,0.3);
+        animation: capturePulse 2.5s ease-out infinite;
+    }
+    @keyframes capturePulse {
+        0%, 100% { transform: scale(1); opacity: 0.4; }
+        50% { transform: scale(1.12); opacity: 0; }
+    }
+
+    /* 缩略图预览（底部居中） */
+    .camera-mini-previews {
+        position: absolute; bottom: 130px; left: 50%; transform: translateX(-50%);
+        display: flex; gap: 8px; z-index: 10;
+    }
+    .camera-mini-thumb {
+        width: 48px; height: 48px; border-radius: 8px; object-fit: cover;
+        border: 2px solid rgba(255,255,255,0.5);
+        box-shadow: 0 2px 12px rgba(0,0,0,0.3);
+        transition: border-color 0.2s;
+    }
+    .camera-mini-thumb:first-child { border-color: #60a5fa; }
+
+    /* 闪光动画 */
+    .camera-flash {
+        position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+        background: #fff; z-index: 10000; pointer-events: none;
+        opacity: 0; transition: opacity 0.05s;
+    }
 </style>
 {% endblock %}
 
@@ -176,18 +316,34 @@
     <!-- ═══ 拍照取景框 ═══ -->
     <div class="camera-overlay" id="cameraOverlay">
         <div class="camera-topbar">
-            <span id="cameraPhotoCount">0/3 张</span>
             <button class="camera-btn-close" id="btnCloseCamera" type="button">✕</button>
+            <span class="camera-photo-count" id="cameraPhotoCount">已拍 <span class="count-num">0</span>/3 张</span>
+            <div style="width:40px"></div>
         </div>
         <div class="camera-video-wrap">
             <video id="cameraVideo" autoplay playsinline></video>
             <canvas id="cameraCanvas" class="camera-canvas"></canvas>
-            <div class="camera-bottombar">
-                <button class="camera-btn-flip" id="btnFlipCamera" type="button" title="切换摄像头">🔄</button>
-                <button class="camera-btn-capture" id="btnCapture" type="button"></button>
-                <div style="width:44px"></div>
+            <!-- 取景框引导 -->
+            <div class="camera-viewfinder">
+                <div class="corner tl"></div><div class="corner tr"></div>
+                <div class="corner bl"></div><div class="corner br"></div>
+                <div class="grid-line h"></div><div class="grid-line v"></div>
             </div>
+            <div class="camera-hint" id="cameraHint">将物品放入框内，点击下方按钮拍摄</div>
+            <!-- 缩略图预览 -->
             <div class="camera-mini-previews" id="cameraMiniPreviews"></div>
+            <!-- 底部控制 -->
+            <div class="camera-bottombar">
+                <button class="camera-btn-aux" id="btnFlipCamera" type="button" title="切换摄像头">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M20 7h-3l-2-3H9L7 4H4c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V9c0-1.1-.9-2-2-2z"/><circle cx="12" cy="13" r="3"/><path d="M22 17l-2 2"/><path d="M2 17l2 2"/></svg>
+                </button>
+                <div class="camera-btn-capture-wrap">
+                    <button class="camera-btn-capture" id="btnCapture" type="button"></button>
+                </div>
+                <button class="camera-btn-aux" id="btnUndoPhoto" type="button" title="撤销上一张" style="display:none">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
+                </button>
+            </div>
         </div>
         <div class="camera-flash" id="cameraFlash"></div>
     </div>
@@ -385,6 +541,10 @@ let abortController = null;
 let suggestionsCache = null;
 let dropdownTimer = null;
 let currentCategory = 'all';
+let listScrollObserver = null;
+let myScrollObserver = null;
+let listSentinel = null;
+let mySentinel = null;
 
 let currentAiTaskId = null;
 let aiPollingInterval = null;
@@ -409,8 +569,8 @@ document.addEventListener('DOMContentLoaded', function() {
     document.getElementById('loadMore').addEventListener('click', loadMoreGoods);
 
     // 无限滚动：用 IntersectionObserver 监听底部 sentinel，提前 300px 触发加载
-    const listSentinel = document.getElementById('loadMore');
-    const listScrollObserver = new IntersectionObserver(function(entries) {
+    listSentinel = document.getElementById('loadMore');
+    listScrollObserver = new IntersectionObserver(function(entries) {
         if (entries[0].isIntersecting && hasMore && !loading) {
             listScrollObserver.unobserve(listSentinel);
             currentPage++;
@@ -418,8 +578,8 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     }, { rootMargin: '300px' });
 
-    const mySentinel = document.getElementById('myLoadMore');
-    const myScrollObserver = new IntersectionObserver(function(entries) {
+    mySentinel = document.getElementById('myLoadMore');
+    myScrollObserver = new IntersectionObserver(function(entries) {
         if (entries[0].isIntersecting && myHasMore && !myLoading) {
             myScrollObserver.unobserve(mySentinel);
             myPage++;
@@ -764,9 +924,15 @@ function renderGoods(items) {
     const grid = document.getElementById('goodsGrid');
     const frag = document.createDocumentFragment();
     const kw = searchKeyword;
-    items.forEach(item => {
+    const sizePool = ['card-tall', 'card-short', '', '', '', '']; // 1/6 tall, 1/6 short, 4/6 normal
+    items.forEach((item, idx) => {
         const card = document.createElement('div');
-        card.className = 'goods-card';
+        var sizeClass = '';
+        if (idx === 0 && items.length >= 4) sizeClass = 'card-hero'; // 首条偶做大卡
+        else if (idx === 5 || idx === 10) sizeClass = 'card-tall';  // 每5条一个高卡
+        else sizeClass = sizePool[idx % sizePool.length];
+        card.className = 'goods-card ' + sizeClass;
+        card.style.animationDelay = (idx % 8) * 0.05 + 's';
         card.addEventListener('click', () => { window.location.hash = `#detail/${item.goods_id}`; });
 
         const imgContent = item.first_image
@@ -930,19 +1096,23 @@ function showWantToast() {
 // ============================================================
 async function openCamera() {
     if (selectedFiles.length + cameraPhotos.length >= MAX_IMAGES) {
-        showToast(`最多 ${MAX_IMAGES} 张图片`, 'warning');
+        showToast('最多 ' + MAX_IMAGES + ' 张图片', 'warning');
         return;
     }
     try {
-        const stream = await navigator.mediaDevices.getUserMedia({
-            video: { facingMode: cameraFacing, width: { ideal: 1280 }, height: { ideal: 720 } },
+        var stream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: cameraFacing, width: { ideal: 1920 }, height: { ideal: 1080 } },
             audio: false
         });
         cameraStream = stream;
-        const video = document.getElementById('cameraVideo');
+        var video = document.getElementById('cameraVideo');
         video.srcObject = stream;
         document.getElementById('cameraOverlay').classList.add('active');
         updateCameraCount();
+        // 显示提示文字，延迟消失
+        var hint = document.getElementById('cameraHint');
+        hint.style.opacity = '1';
+        setTimeout(function() { hint.style.opacity = '0.4'; }, 3000);
     } catch (err) {
         console.warn('getUserMedia 失败，降级到文件选择:', err.message);
         document.getElementById('goodsCamera').click();
@@ -951,11 +1121,12 @@ async function openCamera() {
 
 function closeCamera() {
     if (cameraStream) {
-        cameraStream.getTracks().forEach(t => t.stop());
+        cameraStream.getTracks().forEach(function(t) { t.stop(); });
         cameraStream = null;
     }
     document.getElementById('cameraOverlay').classList.remove('active');
     document.getElementById('cameraVideo').srcObject = null;
+    document.getElementById('btnUndoPhoto').style.display = 'none';
     if (cameraPhotos.length > 0) {
         selectedFiles = selectedFiles.concat(cameraPhotos);
         cameraPhotos = [];
@@ -967,56 +1138,89 @@ function closeCamera() {
 function flipCamera() {
     cameraFacing = cameraFacing === 'environment' ? 'user' : 'environment';
     if (cameraStream) {
-        cameraStream.getTracks().forEach(t => t.stop());
+        cameraStream.getTracks().forEach(function(t) { t.stop(); });
     }
     navigator.mediaDevices.getUserMedia({
-        video: { facingMode: cameraFacing, width: { ideal: 1280 }, height: { ideal: 720 } },
+        video: { facingMode: cameraFacing, width: { ideal: 1920 }, height: { ideal: 1080 } },
         audio: false
-    }).then(stream => {
+    }).then(function(stream) {
         cameraStream = stream;
         document.getElementById('cameraVideo').srcObject = stream;
-    }).catch(() => {});
+    }).catch(function() {});
 }
 
 function capturePhoto() {
     if (cameraPhotos.length + selectedFiles.length >= MAX_IMAGES) {
-        showToast(`最多 ${MAX_IMAGES} 张图片`, 'warning');
+        showToast('最多 ' + MAX_IMAGES + ' 张图片', 'warning');
         return;
     }
-    const video = document.getElementById('cameraVideo');
-    const canvas = document.getElementById('cameraCanvas');
-    canvas.width = video.videoWidth || 1280;
-    canvas.height = video.videoHeight || 720;
-    const ctx = canvas.getContext('2d');
+    var video = document.getElementById('cameraVideo');
+    var canvas = document.getElementById('cameraCanvas');
+    canvas.width = video.videoWidth || 1920;
+    canvas.height = video.videoHeight || 1080;
+    var ctx = canvas.getContext('2d');
+    // 镜像翻转前置摄像头拍摄
+    if (cameraFacing === 'user') {
+        ctx.translate(canvas.width, 0);
+        ctx.scale(-1, 1);
+    }
     ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
 
-    const flash = document.getElementById('cameraFlash');
+    // 闪光动画
+    var flash = document.getElementById('cameraFlash');
     flash.style.opacity = '1';
-    setTimeout(() => { flash.style.opacity = '0'; }, 80);
+    setTimeout(function() { flash.style.opacity = '0'; }, 60);
 
-    canvas.toBlob(blob => {
-        const file = new File([blob], `camera_${Date.now()}.jpg`, { type: 'image/jpeg' });
+    // 快门音效（可选）
+    try {
+        var audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        var osc = audioCtx.createOscillator();
+        var gain = audioCtx.createGain();
+        osc.connect(gain); gain.connect(audioCtx.destination);
+        osc.frequency.value = 800;
+        gain.gain.setValueAtTime(0.05, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.08);
+        osc.start(audioCtx.currentTime);
+        osc.stop(audioCtx.currentTime + 0.08);
+    } catch(e) {}
+
+    canvas.toBlob(function(blob) {
+        var file = new File([blob], 'camera_' + Date.now() + '.jpg', { type: 'image/jpeg' });
         cameraPhotos.push(file);
         updateCameraCount();
         renderCameraMiniPreviews();
+        // 显示撤销按钮
+        document.getElementById('btnUndoPhoto').style.display = '';
         if (cameraPhotos.length + selectedFiles.length >= MAX_IMAGES) {
             closeCamera();
         }
-    }, 'image/jpeg', 0.9);
+    }, 'image/jpeg', 0.92);
+}
+
+function undoLastPhoto() {
+    if (cameraPhotos.length > 0) {
+        cameraPhotos.pop();
+        updateCameraCount();
+        renderCameraMiniPreviews();
+        if (cameraPhotos.length === 0) {
+            document.getElementById('btnUndoPhoto').style.display = 'none';
+        }
+    }
 }
 
 function updateCameraCount() {
-    const total = cameraPhotos.length + selectedFiles.length;
-    document.getElementById('cameraPhotoCount').textContent = `${total}/${MAX_IMAGES} 张`;
+    var total = cameraPhotos.length + selectedFiles.length;
+    var countEl = document.getElementById('cameraPhotoCount');
+    countEl.innerHTML = '已拍 <span class="count-num">' + total + '</span>/' + MAX_IMAGES + ' 张';
 }
 
 function renderCameraMiniPreviews() {
-    const container = document.getElementById('cameraMiniPreviews');
+    var container = document.getElementById('cameraMiniPreviews');
     container.innerHTML = '';
-    cameraPhotos.slice(-3).forEach(file => {
-        const reader = new FileReader();
+    cameraPhotos.slice(-3).forEach(function(file) {
+        var reader = new FileReader();
         reader.onload = function(e) {
-            const img = document.createElement('img');
+            var img = document.createElement('img');
             img.className = 'camera-mini-thumb';
             img.src = e.target.result;
             container.appendChild(img);
@@ -1052,6 +1256,9 @@ function bindPublishEvents() {
     el = document.getElementById('btnFlipCamera');
     if (el) el.addEventListener('click', flipCamera);
 
+    el = document.getElementById('btnUndoPhoto');
+    if (el) el.addEventListener('click', undoLastPhoto);
+
     el = document.getElementById('imagePreviewContainer');
     if (el) el.addEventListener('click', function(e) {
         if (e.target.classList.contains('image-pick-remove')) {
@@ -1072,9 +1279,40 @@ function bindPublishEvents() {
             var json = await resp.json();
             if (json.code !== 0) throw new Error(json.message);
             var ai = json.data;
-            if (ai.category) document.getElementById('goodsTitle').value = ai.category + (ai.brand_or_text ? ' ' + ai.brand_or_text : '');
-            if (ai.summary) document.getElementById('goodsDesc').value = ai.summary;
-            document.getElementById('aiResultHint').textContent = '✅ AI 识别完成，请核对并修改';
+            // 构建标题：品牌 + 型号 + 品类
+            var titleParts = [];
+            if (ai.brand && ai.brand !== '无品牌') titleParts.push(ai.brand);
+            if (ai.model) titleParts.push(ai.model);
+            if (ai.category) titleParts.push(ai.category);
+            if (titleParts.length > 0) {
+                document.getElementById('goodsTitle').value = titleParts.join(' ');
+            } else if (ai.category) {
+                document.getElementById('goodsTitle').value = ai.category;
+            }
+            // 构建结构化描述
+            var descParts = [];
+            if (ai.condition_grade && ai.condition_grade !== '无法判断') {
+                descParts.push('【成色】' + ai.condition_grade);
+            }
+            if (ai.condition_detail) {
+                descParts.push('【细节】' + ai.condition_detail);
+            }
+            if (ai.colors && ai.colors.length > 0) {
+                descParts.push('【颜色】' + ai.colors.join('、'));
+            }
+            if (ai.keywords && ai.keywords.length > 0) {
+                descParts.push('【标签】' + ai.keywords.join('、'));
+            }
+            if (ai.ai_summary) {
+                descParts.push('【简介】' + ai.ai_summary);
+            }
+            document.getElementById('goodsDesc').value = descParts.join('\n');
+            // 显示AI识别结果摘要
+            var hintHtml = 'AI识别：';
+            if (ai.category) hintHtml += '<strong>' + ai.category + '</strong>';
+            if (ai.brand) hintHtml += ' · ' + ai.brand;
+            if (ai.condition_grade) hintHtml += ' · ' + ai.condition_grade;
+            document.getElementById('aiResultHint').innerHTML = hintHtml + ' <span style=\"color:#10b981;\">请核对并修改</span>';
         } catch (err) {
             showToast('AI 识别失败: ' + err.message, 'error');
         } finally { this.disabled = false; this.textContent = 'AI 智能识别'; }

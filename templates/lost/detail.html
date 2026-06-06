@@ -166,7 +166,7 @@
                     联系发布者
                 </a>
                 <button class="btn-outline"
-                        onclick="if(typeof ChatWidget!=='undefined'){ChatWidget.openWithItem({{ item['lost_id'] if 'lost_id' in item else item['find_id'] }}, '{{ item.get('username', '对方') }}')}else{location.href='{{ url_for('chat.start_conversation', item_id=item['lost_id'] if 'lost_id' in item else item['find_id']) }}'}">
+                        onclick="location.href='{{ url_for('chat.start_conversation', item_id=item['lost_id'] if 'lost_id' in item else item['find_id']) }}'">
                     快速聊天
                 </button>
             </div>

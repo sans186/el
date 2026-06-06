@@ -1,6 +1,7 @@
 """LLM 视觉模型客户端 —— 支持 OpenAI 兼容的多模态 API"""
 import base64
 import os
+import time
 from io import BytesIO
 
 from dotenv import load_dotenv
@@ -23,6 +24,10 @@ DEFAULT_IMAGE_PROMPT = """请严格按以下 JSON 格式输出这张失物照片
 }
 如果某项信息无法从图片中识别，对应字段值填写 null。确保输出是合法的 JSON。"""
 
+# 图片预处理配置
+MAX_IMAGE_DIMENSION = 2048   # 最大边长（超过等比缩小）
+JPEG_QUALITY = 85             # JPEG 压缩质量
+
 
 class LLMClient:
     """OpenAI 兼容的多模态 LLM 客户端"""
@@ -35,7 +40,37 @@ class LLMClient:
             raise ValueError("GLM_API_KEY 未设置，请在 .env 文件中配置")
         self.client = OpenAI(api_key=self.api_key, base_url=self.base_url)
 
-    def image_resp(self, image_path, prompt=None, temperature=0.2, max_tokens=1000, timeout=60, **kwargs):
+    @staticmethod
+    def _preprocess_image(img_data, max_dimension=MAX_IMAGE_DIMENSION, quality=JPEG_QUALITY):
+        """预处理图片：过大时等比缩小，转换为 JPEG 以减小体积"""
+        try:
+            img = Image.open(BytesIO(img_data))
+            original_format = img.format
+            w, h = img.size
+            if w <= max_dimension and h <= max_dimension:
+                # 尺寸合适，仅统一转为 JPEG
+                if original_format and original_format.upper() in ('JPEG', 'JPG'):
+                    return img_data, 'image/jpeg'
+                buf = BytesIO()
+                if img.mode in ('RGBA', 'P'):
+                    img = img.convert('RGB')
+                img.save(buf, format='JPEG', quality=quality)
+                return buf.getvalue(), 'image/jpeg'
+
+            # 等比缩小
+            ratio = min(max_dimension / w, max_dimension / h)
+            new_w, new_h = int(w * ratio), int(h * ratio)
+            img = img.resize((new_w, new_h), Image.LANCZOS)
+            if img.mode in ('RGBA', 'P'):
+                img = img.convert('RGB')
+            buf = BytesIO()
+            img.save(buf, format='JPEG', quality=quality)
+            return buf.getvalue(), 'image/jpeg'
+        except (UnidentifiedImageError, OSError):
+            return img_data, 'image/jpeg'
+
+    def image_resp(self, image_path, prompt=None, temperature=0.2, max_tokens=1200,
+                   timeout=60, system_prompt=None, max_retries=2, **kwargs):
         """发送图片到视觉模型进行识别分析
 
         Args:
@@ -44,6 +79,8 @@ class LLMClient:
             temperature: 生成温度
             max_tokens: 最大输出 token 数
             timeout: 请求超时秒数
+            system_prompt: 系统级提示词
+            max_retries: 最大重试次数
             **kwargs: 透传给 OpenAI API 的额外参数
 
         Returns:
@@ -62,38 +99,43 @@ class LLMClient:
         with open(image_path, "rb") as img_file:
             img_data = img_file.read()
 
+        # 图片预处理：缩小大图、统一JPEG格式
+        img_data, mime = self._preprocess_image(img_data)
+
         img_base64 = base64.b64encode(img_data).decode("utf-8")
-
-        mime = "image/jpeg"
-        try:
-            with Image.open(BytesIO(img_data)) as img:
-                if img.format:
-                    mime = f"image/{img.format.lower()}"
-        except (UnidentifiedImageError, OSError):
-            pass
-
         image_url = f"data:{mime};base64,{img_base64}"
 
         user_prompt = prompt if prompt else DEFAULT_IMAGE_PROMPT
 
-        messages = [
-            {
-                "role": "user",
-                "content": [
-                    {"type": "text", "text": user_prompt},
-                    {"type": "image_url", "image_url": {"url": image_url}},
-                ],
-            }
-        ]
+        messages = []
+        if system_prompt:
+            messages.append({"role": "system", "content": system_prompt})
+        messages.append({
+            "role": "user",
+            "content": [
+                {"type": "text", "text": user_prompt},
+                {"type": "image_url", "image_url": {"url": image_url}},
+            ],
+        })
 
-        return self.client.chat.completions.create(
-            model=self.model,
-            messages=messages,
-            temperature=temperature,
-            max_tokens=max_tokens,
-            timeout=timeout,
-            **kwargs,
-        )
+        last_error = None
+        for attempt in range(max_retries + 1):
+            try:
+                return self.client.chat.completions.create(
+                    model=self.model,
+                    messages=messages,
+                    temperature=temperature,
+                    max_tokens=max_tokens,
+                    timeout=timeout,
+                    **kwargs,
+                )
+            except Exception as e:
+                last_error = e
+                if attempt < max_retries:
+                    wait = (attempt + 1) * 1.5
+                    print(f"[llm_client] 请求失败，{wait:.1f}s 后重试 ({attempt + 1}/{max_retries}): {e}")
+                    time.sleep(wait)
+        raise last_error
 
 
 # 全局视觉模型单例

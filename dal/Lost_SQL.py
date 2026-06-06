@@ -17,6 +17,18 @@ class Lost_SQL(MySQL):
                     (owner_uid, last_seen_time, location, description)
                 )
                 lost_id = cur.lastrowid
+                # API 网关模式下 lastrowid 可能为 0，回退到 SELECT 查询
+                if not lost_id:
+                    cur.execute(
+                        "SELECT lost_id FROM lost_item "
+                        "WHERE owner_uid = %s AND description = %s "
+                        "ORDER BY create_time DESC LIMIT 1",
+                        (owner_uid, description)
+                    )
+                    row = cur.fetchone()
+                    if row:
+                        lost_id = row[0] if not hasattr(row, 'keys') else row['lost_id']
+
                 self._change_user_stat(owner_uid, "lost_posted_count", 1, conn)
 
                 user_tool = User_tool(owner_uid)
@@ -41,15 +53,19 @@ class Lost_SQL(MySQL):
                 return cur.fetchall()
 
     def get_lost_library(self, status='searching', campus=None, limit=50, offset=0):
-        """获取失主失物库（所有 lost_item），可按状态/校区筛选"""
+        """获取失主失物库（所有 lost_item），可按状态/校区筛选。
+        status=None 表示不按状态筛选（全部状态）。"""
         with self.txn() as conn:
             with conn.cursor() as cur:
-                conditions = ["li.status = %s"]
-                params = [status]
+                conditions = []
+                params = []
+                if status is not None:
+                    conditions.append("li.status = %s")
+                    params.append(status)
                 if campus is not None:
                     conditions.append("u.campus = %s")
                     params.append(campus)
-                where = " AND ".join(conditions)
+                where = " AND ".join(conditions) if conditions else "1=1"
                 cur.execute(
                     f"SELECT li.lost_id, li.owner_uid, li.last_seen_time, li.last_seen_location, "
                     f"li.description, li.status, li.create_time, u.username, u.campus "
@@ -75,6 +91,33 @@ class Lost_SQL(MySQL):
                     (lost_id,),
                 )
                 return cur.fetchone()
+
+    def search_lost_items(self, keyword, status='searching', campus=None, limit=100, offset=0):
+        """按关键词搜索寻物启事（失物库），使用 LIKE 模糊匹配 location + description。
+        status=None 表示不按状态筛选（全部状态）。"""
+        like = f"%{keyword}%"
+        with self.txn() as conn:
+            with conn.cursor() as cur:
+                conditions = ["(li.last_seen_location LIKE %s OR li.description LIKE %s)"]
+                params = [like, like]
+                if status is not None:
+                    conditions.append("li.status = %s")
+                    params.append(status)
+                if campus is not None:
+                    conditions.append("u.campus = %s")
+                    params.append(campus)
+                where = " AND ".join(conditions)
+                cur.execute(
+                    f"SELECT li.lost_id, li.owner_uid, li.last_seen_time, li.last_seen_location, "
+                    f"li.description, li.status, li.create_time, u.username, u.campus "
+                    f"FROM lost_item li "
+                    f"JOIN user u ON li.owner_uid = u.uid "
+                    f"WHERE {where} "
+                    f"ORDER BY li.create_time DESC "
+                    f"LIMIT %s OFFSET %s",
+                    params + [limit, offset]
+                )
+                return cur.fetchall()
 
     def delete_lost_item(self, lost_id):
         """删除失物招领，同时减少 owner 的 lost_posted_count 并删除关联图片"""

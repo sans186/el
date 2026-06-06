@@ -13,7 +13,6 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='css/components/components.css') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/features/features.css') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/transitions/meteor-tear.css') }}">
-<link rel="stylesheet" href="{{ url_for('static', filename='css/chat-widget.css') }}">
 {% block extra_css %}{% endblock %}
 </head>
 <body data-default-route="{{ default_route|default('home') }}">
@@ -41,8 +40,17 @@
         <a class="brand" href="{{ url_for('index') }}" style="gap:6px">
           <div class="brand-mark small">404</div>
         </a>
-        <div class="topbar-avatar" id="topbarAvatar" title="点击查看个人中心">张</div>
-        <span class="topbar-username" id="topbarUsername">张同学</span>
+        <div class="topbar-avatar" id="topbarAvatar" title="点击查看个人中心">
+          {% if session.get('uid') %}
+          {% set topbar_avatar_url = url_for('static', filename='users/' ~ (session.get('uid')|string) ~ '/avatar.jpg') %}
+          <img src="{{ topbar_avatar_url }}" alt="" class="topbar-avatar-img"
+               onerror="this.style.display='none';this.parentElement.querySelector('.topbar-avatar-text').style.display='';">
+          <span class="topbar-avatar-text" style="display:none;">{{ session.get('email', '用')[0] }}</span>
+          {% else %}
+          <span class="topbar-avatar-text" style="display:block;">访</span>
+          {% endif %}
+        </div>
+        <span class="topbar-username" id="topbarUsername">{% if session.get('email') %}{{ session.get('email', '同学') }}{% else %}同学{% endif %}</span>
       </div>
       <div class="topbar-actions">
         {% if session.get('is_admin') %}
@@ -147,16 +155,9 @@
 <script src="{{ url_for('static', filename='js/auth/login.js') }}"></script>
 <script src="{{ url_for('static', filename='js/auth/register.js') }}"></script>
 <script src="{{ url_for('static', filename='js/auth/logout.js') }}"></script>
-<!-- 聊天 Widget（用户间即时通讯） -->
-<script src="{{ url_for('static', filename='js/chat-widget.js') }}"></script>
 {% if session.get('login') %}
 <script>
     var CURRENT_UID = {{ session.get('uid', 0) | tojson }};
-    document.addEventListener("DOMContentLoaded", function () {
-        if (typeof ChatWidget !== 'undefined') {
-            ChatWidget.init();
-        }
-    });
 </script>
 {% endif %}
 {% block extra_js %}{% endblock %}

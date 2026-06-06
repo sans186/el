@@ -8,6 +8,7 @@ remote_mysql.py — API 网关数据库访问层
       在迁移后将变为多条独立请求，任一步骤失败不会回滚已执行的步骤。
 """
 import os
+import re
 import requests
 from contextlib import contextmanager
 from .SQL_config import API_CONFIG, TABLES, UPGRADE_STATEMENTS
@@ -76,12 +77,18 @@ class Cursor:
         if is_query:
             result = self._api('/api/query', sql, args)
             raw_rows = result.get('data', [])
-            if raw_rows:
-                columns = list(raw_rows[0].keys())
-                self._data = [
-                    Row(columns, [row[col] for col in columns])
-                    for row in raw_rows
-                ]
+            # 防御：API 网关可能返回非列表数据（如 int），导致下标访问崩溃
+            if isinstance(raw_rows, list) and raw_rows:
+                try:
+                    columns = list(raw_rows[0].keys())
+                    self._data = [
+                        Row(columns, [row.get(col) for col in columns])
+                        for row in raw_rows
+                    ]
+                except (TypeError, AttributeError) as e:
+                    # 行数据格式异常时回退为空列表（例如 raw_rows[0] 不是 dict）
+                    print(f"[remote_mysql] 查询结果格式异常: {e}, data={str(raw_rows)[:200]}")
+                    self._data = []
             else:
                 self._data = []
             self.rowcount = result.get('row_count', len(self._data))
@@ -95,7 +102,12 @@ class Cursor:
             result = self._api('/api/execute', sql, args)
             self._data = []
             self.rowcount = result.get('row_count', 0)
-            self.lastrowid = result.get('lastrowid') or result.get('insert_id', 0)
+            # 使用 is not None 而非 or，避免 lastrowid=0 时被当作 falsy 跳过
+            lastrowid = result.get('lastrowid')
+            if lastrowid is not None and lastrowid > 0:
+                self.lastrowid = lastrowid
+            else:
+                self.lastrowid = result.get('insert_id', 0)
 
         return self.rowcount
 
@@ -155,6 +167,74 @@ class MySQL:
 
     # -------------------- 内部：HTTP 请求 --------------------
 
+    # 常见的非 MySQL 日期格式 → 正则 + 预编译
+    _RFC1123_RE = re.compile(
+        r'^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun),\s*\d{1,2}\s+'
+        r'(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+\d{4}\s+'
+        r'\d{2}:\d{2}:\d{2}\s+GMT$'
+    )
+    _ISO8601_RE = re.compile(
+        r'^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})?$'
+    )
+
+    @staticmethod
+    def _normalize_date_string(value):
+        """将非 MySQL 格式的日期字符串转换为 YYYY-MM-DD HH:MM:SS。
+
+        处理 API 网关可能返回的 RFC 1123 / ISO 8601 等格式，
+        确保作为 SQL 参数传回 MySQL 时不被拒绝。
+        """
+        from datetime import datetime
+        import re as _re
+
+        s = value.strip()
+        if not s:
+            return value
+
+        # 已经是 MySQL DATETIME 格式 (YYYY-MM-DD HH:MM:SS)
+        if _re.match(r'^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$', s):
+            return value
+
+        # RFC 1123: "Sat, 06 Jun 2026 17:01:00 GMT"
+        if MySQL._RFC1123_RE.match(s):
+            try:
+                dt = datetime.strptime(s, '%a, %d %b %Y %H:%M:%S GMT')
+                return dt.strftime('%Y-%m-%d %H:%M:%S')
+            except ValueError:
+                pass
+
+        # ISO 8601: "2026-06-06T17:01:00" / "2026-06-06T17:01:00.000Z"
+        if MySQL._ISO8601_RE.match(s):
+            try:
+                # 去掉时区后缀，只保留到秒
+                clean = _re.sub(r'[+-]\d{2}:\d{2}$', '', s)
+                clean = clean.replace('Z', '').replace('T', ' ')
+                # 截断到秒（去掉毫秒）
+                clean = _re.sub(r'\.\d+', '', clean)
+                return clean
+            except ValueError:
+                pass
+
+        # 其他尝试：dateutil.parser（如果可用）
+        try:
+            from dateutil.parser import parse as dateutil_parse
+            dt = dateutil_parse(s)
+            return dt.strftime('%Y-%m-%d %H:%M:%S')
+        except (ImportError, ValueError):
+            pass
+
+        return value
+
+    @staticmethod
+    def _serialize_param(value):
+        """将参数值转为 JSON 可序列化类型（datetime → str，并规范化日期字符串）。"""
+        from datetime import datetime, date
+        if isinstance(value, (datetime, date)):
+            return value.strftime('%Y-%m-%d %H:%M:%S')
+        if isinstance(value, str):
+            return MySQL._normalize_date_string(value)
+        return value
+
     def _api_call(self, endpoint, sql, args=None):
         """向 API 网关发送请求并返回解析后的 JSON 数据。"""
         url = f"{self._api_url}{endpoint}"
@@ -162,7 +242,12 @@ class MySQL:
             'Content-Type': 'application/json',
             'X-API-Key': self._api_key,
         }
-        body = {'sql': sql, 'params': args if args is not None else []}
+        # 序列化参数，确保 datetime 等对象转为字符串后再 JSON 序列化
+        if args is not None:
+            args = tuple(self._serialize_param(v) for v in args)
+        else:
+            args = []
+        body = {'sql': sql, 'params': args}
 
         # 注释掉所有调试打印
         # if os.environ.get('DEBUG_SQL', 'false').lower() == 'true':

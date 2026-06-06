@@ -14,17 +14,38 @@ var currentLostTab = (function() {
   return 'found';
 })();
 
+// ─── 分类图标映射（来自 HEAD）─────────────────────
 var categoryIconMap = {
   '证件': '🪪', '数码': '🎧', '书籍': '📚',
   '服饰': '👕', '生活用品': '🧴', '运动器材': '🏀',
   '其他': '📦'
 };
 
-// ─── 首页二手推荐无限滚动状态 ─────────────────
-var homeMarketPage = 1;
-var homeMarketHasMore = true;
-var homeMarketLoading = false;
-var homeMarketObserver = null;
+// ─── 时间格式化（中文可读格式，来自 bear）─────────
+function formatDisplayTime(timeStr) {
+  if (!timeStr) return '';
+  var t = Date.parse(timeStr);
+  if (!isNaN(t)) {
+    var d = new Date(t);
+    return d.getFullYear() + '年' + (d.getMonth() + 1) + '月' + d.getDate() + '日 ' +
+           String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+  }
+  var m = timeStr.match(/(\d{4})-(\d{1,2})-(\d{1,2})[\sT](\d{1,2}):(\d{2})/);
+  if (m) {
+    var d2 = new Date(parseInt(m[1]), parseInt(m[2]) - 1, parseInt(m[3]),
+                      parseInt(m[4]), parseInt(m[5]));
+    if (!isNaN(d2.getTime())) {
+      return d2.getFullYear() + '年' + (d2.getMonth() + 1) + '月' + d2.getDate() + '日 ' +
+             String(d2.getHours()).padStart(2, '0') + ':' + String(d2.getMinutes()).padStart(2, '0');
+    }
+  }
+  return timeStr;
+}
+
+// ─── ID 安全校验（来自 bear）──────────────────────────
+function safeId(id) {
+  return (typeof id === 'number' || (typeof id === 'string' && /^\d+$/.test(id))) ? id : '';
+}
 
 // ─── Render: Home ─────────────────────────────────
 function renderHome() {
@@ -42,12 +63,13 @@ function renderHome() {
 
   var homeFeedList = document.getElementById('homeFeedList');
   if (homeFeedList) {
-    homeFeedList.innerHTML = Store.lostItems.slice(0, 3).map(function(item) {
-      return '<div class="feed-card" onclick="Router.goTo(\'detail\',{id:' + item.id + '})">' +
+    homeFeedList.innerHTML = Store.lostItems.slice(0, 3).map(function(item, idx) {
+      var sid = safeId(item.id);
+      return '<div class="feed-card"' + (sid ? ' onclick="Router.goTo(\'detail\',{id:' + sid + '})"' : '') + ' style="animation-delay:' + (idx * 0.08) + 's">' +
         '<div class="feed-card-img">' + getItemImage(item) + '</div>' +
         '<div class="feed-card-body">' +
           '<div class="feed-card-title">' + item.title + '</div>' +
-          '<div class="feed-card-meta">📍 ' + item.place + ' · 🕐 ' + item.time + '</div>' +
+          '<div class="feed-card-meta">📍 ' + item.place + ' · 🕐 ' + formatDisplayTime(item.time) + '</div>' +
           '<div class="feed-card-footer">' + tagHTML(item.status) + '</div>' +
         '</div>' +
       '</div>';
@@ -56,103 +78,36 @@ function renderHome() {
 
   var homeMarketList = document.getElementById('homeMarketList');
   if (homeMarketList) {
-    homeMarketPage = 1;
-    homeMarketHasMore = true;
-    homeMarketLoading = false;
-
-    // 确保并清理 sentinel 元素
-    var sentinel = document.getElementById('homeMarketSentinel');
-    if (sentinel) sentinel.remove();
-
-    sentinel = document.createElement('div');
-    sentinel.id = 'homeMarketSentinel';
-    sentinel.style.cssText = 'text-align:center;padding:16px;color:#999;font-size:13px;display:none;';
-    sentinel.textContent = '加载更多...';
-    homeMarketList.parentNode.insertBefore(sentinel, homeMarketList.nextSibling);
-
-    // 设置无限滚动观察器
-    if (homeMarketObserver) homeMarketObserver.disconnect();
-    var scrollRoot = document.getElementById('mainContent') || null;
-    homeMarketObserver = new IntersectionObserver(function(entries) {
-      if (entries[0].isIntersecting && homeMarketHasMore && !homeMarketLoading) {
-        homeMarketObserver.unobserve(sentinel);
-        homeMarketPage++;
-        loadHomeMarketGoods(homeMarketList, sentinel, false);
+    homeMarketList.innerHTML = '<div class="feed-card" style="text-align:center;padding:20px;color:#999;">推荐加载中...</div>';
+    var url = '/goods/list?per_page=4&page=1';
+    fetch(url).then(function(resp) { return resp.json(); }).then(function(resp) {
+      if (resp.code === 0 && resp.data && resp.data.length > 0) {
+        homeMarketList.innerHTML = resp.data.map(function(item, idx) {
+          var imgHtml = item.first_image
+            ? '<img src="' + item.first_image + '" alt="' + item.title + '" loading="lazy" onerror="this.parentElement.innerHTML=\'<span style=font-size:32px>📦</span>\'">'
+            : '<span style="font-size:32px;">📦</span>';
+          var desc = item.description || '';
+          return '<div class="market-preview-card" style="animation-delay:' + (idx * 0.08) + 's" onclick="window.location.href=\'/goods/page?goods_id=' + item.goods_id + '\'">' +
+            '<div class="market-preview-img">' + imgHtml + '</div>' +
+            '<div class="market-preview-body">' +
+              '<div class="market-preview-title">' + item.title + '</div>' +
+              '<div class="market-preview-price">¥' + item.price + '</div>' +
+              '<div class="market-preview-meta">' + (desc || (item.seller_name || '')) + '</div>' +
+            '</div>' +
+          '</div>';
+        }).join('');
+      } else {
+        homeMarketList.innerHTML = '<div class="feed-card" style="text-align:center;padding:20px;color:#999;">暂无商品</div>';
       }
-    }, { root: scrollRoot, rootMargin: '300px' });
-
-    loadHomeMarketGoods(homeMarketList, sentinel, true);
+    }).catch(function(err) {
+      console.warn('加载二手推荐失败:', err);
+      homeMarketList.innerHTML = '';
+    });
   }
 
   if (typeof checkPendingMatches === 'function') {
     checkPendingMatches();
   }
-}
-
-// ─── 首页二手推荐加载 ───────────────────────────
-function loadHomeMarketGoods(listEl, sentinel, reset) {
-  if (reset) {
-    homeMarketHasMore = true;
-    listEl.innerHTML = '<div class="feed-card" style="text-align:center;padding:20px;color:#999;">推荐加载中...</div>';
-  } else {
-    if (homeMarketLoading || !homeMarketHasMore) return;
-  }
-
-  homeMarketLoading = true;
-
-  var url = '/goods/list?per_page=4&page=' + homeMarketPage;
-  fetch(url).then(function(resp) { return resp.json(); }).then(function(resp) {
-    if (resp.code === 0 && resp.data && resp.data.length > 0) {
-      var html = resp.data.map(function(item) {
-        var imgHtml = item.first_image
-          ? '<img src="' + item.first_image + '" alt="' + item.title + '" style="width:100%;height:100%;object-fit:cover;border-radius:10px;" onerror="this.parentElement.innerHTML=\'<span style=font-size:32px>📦</span>\'">'
-          : '<span style="font-size:32px;">📦</span>';
-        var desc = item.description || '';
-        var metaParts = [];
-        if (desc) metaParts.push(desc);
-        if (item.seller_name) metaParts.push(item.seller_name);
-        return '<div class="market-card" onclick="window.location.href=\'/goods/page?goods_id=' + item.goods_id + '\'">' +
-          '<div class="market-card-img">' + imgHtml + '</div>' +
-          '<div class="market-card-body">' +
-            '<div style="font-size:13px;font-weight:700;">' + item.title + '</div>' +
-            '<div class="market-price">¥' + item.price + '</div>' +
-            '<div class="market-meta">' + (metaParts.length ? metaParts.join(' · ') : '') + '</div>' +
-          '</div>' +
-        '</div>';
-      }).join('');
-
-      if (reset) {
-        listEl.innerHTML = html;
-      } else {
-        listEl.insertAdjacentHTML('beforeend', html);
-      }
-
-      homeMarketHasMore = resp.data.length >= 4;
-      sentinel.style.display = homeMarketHasMore ? '' : 'none';
-      if (homeMarketHasMore && homeMarketObserver) {
-        homeMarketObserver.observe(sentinel);
-      }
-    } else if (reset) {
-      listEl.innerHTML = '<div class="feed-card" style="text-align:center;padding:20px;color:#999;">暂无商品</div>';
-      sentinel.style.display = 'none';
-    }
-  }).catch(function(err) {
-    console.warn('加载二手推荐失败:', err);
-    if (reset) {
-      listEl.innerHTML = Store.secondhandItems.slice(0, 2).map(function(item) {
-        return '<div class="market-card" onclick="showToast(\'已联系 ' + (item.isTrusted ? '诚信用户' : '卖家') + '\')">' +
-          '<div class="market-card-img">' + getItemImage(item) + '</div>' +
-          '<div class="market-card-body">' +
-            '<div style="font-size:13px;font-weight:700;">' + item.title + '</div>' +
-            '<div class="market-price">¥' + item.price + '</div>' +
-            '<div class="market-meta">' + item.condition + ' ' + (item.isTrusted ? '<span class="tag tag-green" style="font-size:10px;">诚信</span>' : '') + '</div>' +
-          '</div>' +
-        '</div>';
-      }).join('');
-    }
-  }).finally(function() {
-    homeMarketLoading = false;
-  });
 }
 
 // ─── Render: Lost List ────────────────────────────
@@ -182,15 +137,16 @@ function renderLostList(filters) {
 
   var lostFeedList = document.getElementById('lostFeedList');
   if (lostFeedList) {
-    lostFeedList.innerHTML = items.map(function(item) {
+    lostFeedList.innerHTML = items.map(function(item, idx) {
+      var sid = safeId(item.id);
       var imgHtml = item.coverImage
-        ? '<img src="' + item.coverImage + '" alt="' + item.title + '" style="width:100%;height:100%;object-fit:cover;border-radius:10px;">'
+        ? '<img src="' + item.coverImage + '" alt="' + item.title + '" style="width:100%;height:100%;object-fit:cover;border-radius:10px;" loading="lazy">'
         : getItemImage(item);
-      return '<div class="feed-card" onclick="Router.goTo(\'detail\',{id:' + item.id + '})">' +
+      return '<div class="feed-card"' + (sid ? ' onclick="Router.goTo(\'detail\',{id:' + sid + '})"' : '') + ' style="animation-delay:' + (idx * 0.06) + 's">' +
         '<div class="feed-card-img">' + imgHtml + '</div>' +
         '<div class="feed-card-body">' +
           '<div class="feed-card-title">' + item.title + '</div>' +
-          '<div class="feed-card-meta">📍 ' + item.place + ' · 🕐 ' + item.time + '</div>' +
+          '<div class="feed-card-meta">📍 ' + item.place + ' · 🕐 ' + formatDisplayTime(item.time) + '</div>' +
           '<div class="feed-card-footer">' + tagHTML(item.status) + '</div>' +
         '</div>' +
       '</div>';
@@ -247,11 +203,13 @@ function renderMarket(filters) {
 
   var marketGrid = document.getElementById('marketGrid');
   if (marketGrid) {
-    marketGrid.innerHTML = items.map(function(item) {
-      return '<div class="market-card" onclick="showToast(\'已联系 ' + (item.isTrusted ? '诚信用户' : '卖家') + '\')">' +
+    var sizePool2 = ['card-tall', '', 'card-short', '', '', ''];
+    marketGrid.innerHTML = items.map(function(item, idx) {
+      var sizeClass = sizePool2[idx % sizePool2.length];
+      return '<div class="market-card ' + sizeClass + '" style="animation-delay:' + (idx * 0.05) + 's" onclick="showToast(\'已联系 ' + (item.isTrusted ? '诚信用户' : '卖家') + '\')">' +
         '<div class="market-card-img">' + getItemImage(item) + '</div>' +
         '<div class="market-card-body">' +
-          '<div style="font-size:13px;font-weight:700;">' + item.title + '</div>' +
+          '<div class="market-card-title">' + item.title + '</div>' +
           '<div class="market-price">¥' + item.price + '</div>' +
           '<div class="market-meta">' + item.condition + ' ' + (item.isTrusted ? '<span class="tag tag-green" style="font-size:10px;">诚信</span>' : '') + '</div>' +
         '</div>' +

@@ -141,7 +141,7 @@
 }
 .section-more:active { opacity: 0.6; }
 
-/* ---------- Feed List ---------- */
+/* ---------- Feed List（魔方错落风格）---------- */
 .feed-list { display: flex; flex-direction: column; gap: 10px; }
 .feed-card {
   background: var(--card); border: 2px solid var(--border-light);
@@ -149,19 +149,53 @@
   display: flex; gap: 14px; padding: 12px;
   transition: all var(--transition); cursor: pointer;
   box-shadow: 0 3px 0 rgba(240,228,224,0.4);
+  animation: cardSlideIn 0.4s ease both;
+  position: relative;
 }
+/* 错落有致的入场动画 */
+@keyframes cardSlideIn {
+  from { opacity: 0; transform: translateX(-12px); }
+  to   { opacity: 1; transform: translateX(0); }
+}
+/* 交替风格 */
+.feed-card:nth-child(odd) {
+  background: var(--card);
+}
+.feed-card:nth-child(even) {
+  background: linear-gradient(135deg, #FFFCFB, var(--card));
+}
+/* 左侧彩色装饰条 */
+.feed-card::before {
+  content: ''; position: absolute; left: 0; top: 14px; bottom: 14px;
+  width: 3px; border-radius: 0 3px 3px 0;
+  background: var(--border-light);
+  transition: all var(--transition);
+}
+.feed-card:nth-child(3n+1)::before { background: var(--primary); }
+.feed-card:nth-child(3n+2)::before { background: var(--cta); }
+.feed-card:nth-child(3n+3)::before { background: var(--amber); }
+
 .feed-card:active {
   border-color: var(--primary-400);
-  transform: translateY(1px);
+  transform: translateY(2px) scale(0.98);
   box-shadow: 0 1px 0 rgba(240,228,224,0.4);
+}
+.feed-card:hover {
+  border-color: var(--primary-200);
+  box-shadow: 0 4px 16px rgba(232,115,74,0.08);
 }
 .feed-card-img {
   width: 100px; height: 100px; border-radius: var(--radius-sm);
   background: linear-gradient(135deg, var(--primary-light), #FFF5F3);
   display: flex; align-items: center; justify-content: center;
   font-size: 36px; flex-shrink: 0; overflow: hidden;
-  position: relative;
+  position: relative; transition: transform 0.3s ease;
 }
+/* 不同位置卡片图片微调 */
+.feed-card:nth-child(3n+1) .feed-card-img { border-radius: var(--radius-sm); }
+.feed-card:nth-child(3n+2) .feed-card-img { border-radius: 50%; }
+.feed-card:nth-child(3n+3) .feed-card-img { border-radius: 6px; }
+.feed-card:hover .feed-card-img { transform: scale(1.04); }
 .feed-card-img img { width: 100%; height: 100%; object-fit: cover; }
 .feed-card-body { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 6px; min-width: 0; }
 .feed-card-title { font-size: 15px; font-weight: 700; letter-spacing: -0.1px; }

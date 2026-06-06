@@ -442,16 +442,14 @@
   <div class="profile-hero-card">
     <!-- ========== 展示模式 ========== -->
     <div id="profile-display">
+      {% set avatar_url = url_for('static', filename='users/' ~ (profile_user.uid|string) ~ '/avatar.jpg') %}
       {% if is_self %}
       <div class="avatar-edit-wrapper">
-        <div class="profile-avatar" style="overflow:hidden;">
-          {% set avatar_url = url_for('static', filename='users/' ~ (profile_user.uid|string) ~ '/avatar.jpg') %}
+        <div class="profile-avatar" style="overflow:hidden;position:relative;">
           <img src="{{ avatar_url }}" alt="" id="profileAvatarImg"
                style="width:100%;height:100%;border-radius:50%;object-fit:cover;"
-               onerror="this.style.display='none';this.nextElementSibling.style.display='';">
-          <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2">
-            <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>
-          </svg>
+               onerror="this.style.display='none';document.getElementById('profileAvatarFallback').style.display='flex';">
+          <span id="profileAvatarFallback" style="display:none;position:absolute;top:0;left:0;width:100%;height:100%;align-items:center;justify-content:center;font-size:34px;color:#fff;font-weight:700;">{{ profile_user.username[0] if profile_user.username else '用' }}</span>
         </div>
         <button class="btn-edit-avatar" id="btn-edit-profile" aria-label="编辑资料">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
@@ -467,24 +465,18 @@
         </svg>
         发消息
       </button>
-      <div class="profile-avatar" style="overflow:hidden;">
-        {% set avatar_url = url_for('static', filename='users/' ~ (profile_user.uid|string) ~ '/avatar.jpg') %}
+      <div class="profile-avatar" style="overflow:hidden;position:relative;">
         <img src="{{ avatar_url }}" alt="" id="profileAvatarImg"
              style="width:100%;height:100%;border-radius:50%;object-fit:cover;"
-             onerror="this.style.display='none';this.nextElementSibling.style.display='';">
-        <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2">
-          <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>
-        </svg>
+             onerror="this.style.display='none';document.getElementById('profileAvatarFallback').style.display='flex';">
+        <span id="profileAvatarFallback" style="display:none;position:absolute;top:0;left:0;width:100%;height:100%;align-items:center;justify-content:center;font-size:34px;color:#fff;font-weight:700;">{{ profile_user.username[0] if profile_user.username else '用' }}</span>
       </div>
       {% else %}
-      <div class="profile-avatar" style="overflow:hidden;">
-        {% set avatar_url = url_for('static', filename='users/' ~ (profile_user.uid|string) ~ '/avatar.jpg') %}
+      <div class="profile-avatar" style="overflow:hidden;position:relative;">
         <img src="{{ avatar_url }}" alt="" id="profileAvatarImg"
              style="width:100%;height:100%;border-radius:50%;object-fit:cover;"
-             onerror="this.style.display='none';this.nextElementSibling.style.display='';">
-        <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2">
-          <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>
-        </svg>
+             onerror="this.style.display='none';document.getElementById('profileAvatarFallback').style.display='flex';">
+        <span id="profileAvatarFallback" style="display:none;position:absolute;top:0;left:0;width:100%;height:100%;align-items:center;justify-content:center;font-size:34px;color:#fff;font-weight:700;">{{ profile_user.username[0] if profile_user.username else '用' }}</span>
       </div>
       {% endif %}
       <h2 class="profile-name" id="personalName">{{ profile_user.username or '未设置用户名' }}</h2>

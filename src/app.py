@@ -1,7 +1,7 @@
 import sys
 import os
 import logging
-from flask import Flask, render_template, get_flashed_messages, session, jsonify, redirect, url_for
+from flask import Flask, render_template, get_flashed_messages, request, session, jsonify, redirect, url_for
 from dotenv import load_dotenv
 
 # 添加项目根目录到 Python 路径
@@ -119,19 +119,30 @@ def register_blueprints(app):
 
 
 def register_error_handlers(app):
-    """注册错误处理器"""
+    """注册错误处理器 — API 路由返回 JSON，页面路由返回 HTML。"""
+
+    def _is_api_request():
+        """判断当前请求是否为 API 请求（根据路径前缀）。"""
+        path = request.path or ''
+        return path.startswith('/api/') or path.startswith('/lost/api/')
 
     @app.errorhandler(404)
     def page_not_found(e):
+        if _is_api_request():
+            return jsonify({'code': -1, 'message': '接口不存在'}), 404
         return render_template('errors/404.html'), 404
 
     @app.errorhandler(403)
     def forbidden(e):
+        if _is_api_request():
+            return jsonify({'code': -1, 'message': '没有权限'}), 403
         return render_template('errors/403.html'), 403
 
     @app.errorhandler(500)
     def internal_server_error(e):
         app.logger.error(f"Internal Server Error: {e}")
+        if _is_api_request():
+            return jsonify({'code': -1, 'message': '服务器内部错误'}), 500
         return render_template('errors/500.html'), 500
 
     @app.errorhandler(413)

@@ -71,10 +71,16 @@ const MAuth = {
     showToast('已安全退出');
   },
   loadSession() {
-    try {
-      var d = JSON.parse(localStorage.getItem('404hf_user'));
-      if (d && d.sid) { this.isLoggedIn = true; this.user = d; }
-    } catch(e) {}
+    // 优先检查服务端会话（由 base.html 设置的 CURRENT_UID）
+    if (typeof CURRENT_UID !== 'undefined' && CURRENT_UID) {
+      this.isLoggedIn = true;
+      this.user = { uid: CURRENT_UID };
+    } else {
+      try {
+        var d = JSON.parse(localStorage.getItem('404hf_user'));
+        if (d && d.sid) { this.isLoggedIn = true; this.user = d; }
+      } catch(e) {}
+    }
     updateTopbarForAuth();
   }
 };
@@ -91,8 +97,17 @@ function updateTopbarForAuth() {
   if (MAuth.isLoggedIn && MAuth.user) {
     brandDefault.style.display = 'none';
     topbarUser.classList.add('show');
-    if (topbarUsername) topbarUsername.textContent = MAuth.user.name || '同学';
-    if (topbarAvatar) topbarAvatar.textContent = (MAuth.user.name || '同')[0];
+    if (topbarUsername) {
+      topbarUsername.textContent = MAuth.user.name || MAuth.user.email || '同学';
+    }
+    // 更新头像文字回退（不破坏 img 结构）
+    if (topbarAvatar) {
+      var avatarText = topbarAvatar.querySelector('.topbar-avatar-text');
+      if (avatarText) {
+        var name = MAuth.user.name || MAuth.user.email || '';
+        avatarText.textContent = name ? name[0] : '用';
+      }
+    }
   } else {
     brandDefault.style.display = 'flex';
     topbarUser.classList.remove('show');

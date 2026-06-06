@@ -129,6 +129,13 @@ def send_email_code():
     if not email:
         return fail("邮箱不能为空", code=400)
 
+    if not is_valid_email(email):
+        return fail("邮箱格式错误", code=400)
+
+    # 先检查邮箱是否已被注册
+    if account_db.find_account("email", email):
+        return fail("该邮箱已被注册", code=409)
+
     is_limited, msg = EmailVerification.is_rate_limited(email)
     if is_limited:
         return fail(msg, code=429)
