@@ -101,7 +101,23 @@
 </div>
 
 <!-- ===== Toast ===== -->
-<div class="toast" id="toast"></div>
+<div class="toast" id="toast">
+  <span class="toast-icon" id="toastIcon"></span>
+  <span class="toast-msg" id="toastMsg"></span>
+</div>
+
+<!-- ===== Confirm Dialog ===== -->
+<div class="confirm-mask" id="confirmMask">
+  <div class="confirm-card">
+    <div class="confirm-icon" id="confirmIcon"></div>
+    <div class="confirm-title" id="confirmTitle">确认操作</div>
+    <div class="confirm-msg" id="confirmMsg"></div>
+    <div class="confirm-actions">
+      <button class="confirm-btn confirm-btn-cancel" id="confirmCancel">取消</button>
+      <button class="confirm-btn confirm-btn-ok" id="confirmOk">确认</button>
+    </div>
+  </div>
+</div>
 
 <!-- ===== Modal ===== -->
 <div class="modal-mask" id="modalMask">

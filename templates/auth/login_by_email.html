@@ -35,7 +35,7 @@
         function sendCode() {
             const email = document.getElementById('email').value;
             if (!email) {
-                alert('请先输入邮箱');
+                showToast('请先输入邮箱', 'warning');
                 return;
             }
 
@@ -52,7 +52,7 @@
             .then(response => response.json())
             .then(data => {
                 if (data.success) {
-                    alert('验证码已发送');
+                    showToast('验证码已发送', 'success');
                     // 倒计时
                     let timer = setInterval(() => {
                         if (countdown <= 0) {
@@ -66,12 +66,12 @@
                         }
                     }, 1000);
                 } else {
-                    alert(data.message);
+                    showToast(data.message, 'error');
                     btn.disabled = false;
                 }
             })
             .catch(error => {
-                alert('发送失败');
+                showToast('发送失败', 'error');
                 btn.disabled = false;
             });
         }

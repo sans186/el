@@ -62,7 +62,7 @@ const MAuth = {
     this.isLoggedIn = true; this.user = { sid, name };
     localStorage.setItem('404hf_user', JSON.stringify({sid:sid, name:name}));
     updateTopbarForAuth();
-    showToast('登录成功！欢迎，' + name);
+    showToast('登录成功！欢迎，' + name, 'success');
   },
   logout() {
     this.isLoggedIn = false; this.user = null;
@@ -200,14 +200,79 @@ function closeModal() {
   if (modalMask) modalMask.classList.remove('show');
 }
 
-function showToast(msg) {
-  const toast = document.getElementById('toast');
-  if (!toast) return;
-  toast.textContent = msg;
+var TOAST_ICONS = { info: '💬', success: '✅', error: '❌', warning: '⚠️' };
+
+function showToast(msg, type) {
+  type = type || 'info';
+  var toast = document.getElementById('toast');
+  var icon = document.getElementById('toastIcon');
+  var msgEl = document.getElementById('toastMsg');
+  if (!toast || !msgEl) return;
+  // 清除之前的类型
+  toast.classList.remove('toast--info', 'toast--success', 'toast--error', 'toast--warning');
+  toast.classList.add('toast--' + type);
+  if (icon) icon.textContent = TOAST_ICONS[type] || '';
+  msgEl.textContent = msg;
   toast.classList.add('show');
   clearTimeout(toast._tid);
-  toast._tid = setTimeout(() => toast.classList.remove('show'), 2000);
+  var duration = (type === 'error') ? 3500 : 2500;
+  toast._tid = setTimeout(function() { toast.classList.remove('show'); }, duration);
 }
+
+function showConfirm(msg, opts) {
+  opts = opts || {};
+  return new Promise(function(resolve) {
+    var mask = document.getElementById('confirmMask');
+    var iconEl = document.getElementById('confirmIcon');
+    var titleEl = document.getElementById('confirmTitle');
+    var msgEl = document.getElementById('confirmMsg');
+    var cancelBtn = document.getElementById('confirmCancel');
+    var okBtn = document.getElementById('confirmOk');
+
+    if (!mask) { resolve(confirm(msg)); return; }
+
+    // 清理旧事件（cloneNode 替换）
+    var newCancel = cancelBtn.cloneNode(true);
+    var newOk = okBtn.cloneNode(true);
+    cancelBtn.parentNode.replaceChild(newCancel, cancelBtn);
+    okBtn.parentNode.replaceChild(newOk, okBtn);
+
+    iconEl.textContent = opts.icon || '⚠️';
+    titleEl.textContent = opts.title || '确认操作';
+    msgEl.textContent = msg;
+
+    // 按钮样式
+    newOk.className = 'confirm-btn confirm-btn-ok';
+    var danger = opts.danger !== undefined ? opts.danger : true;
+    if (danger) {
+      newOk.classList.add('confirm-btn-ok--danger');
+    } else {
+      newOk.classList.add('confirm-btn-ok--primary');
+    }
+    newOk.textContent = opts.okText || '确认';
+    newCancel.textContent = opts.cancelText || '取消';
+
+    function cleanup() {
+      mask.classList.remove('open');
+      newCancel.removeEventListener('click', onCancel);
+      newOk.removeEventListener('click', onOk);
+      mask.removeEventListener('click', onMask);
+    }
+
+    function onCancel() { cleanup(); resolve(false); }
+    function onOk() { cleanup(); resolve(true); }
+    function onMask(e) { if (e.target === mask) { cleanup(); resolve(false); } }
+
+    newCancel.addEventListener('click', onCancel);
+    newOk.addEventListener('click', onOk);
+    mask.addEventListener('click', onMask);
+    mask.classList.add('open');
+  });
+}
+
+// 挂到全局方便所有页面使用
+window.showToast = showToast;
+window.showConfirm = showConfirm;
 
 // ─── Event Bindings ───────────────────────────────
 function bindEvents() {

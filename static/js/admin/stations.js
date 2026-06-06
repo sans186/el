@@ -35,7 +35,7 @@
   };
 
   window.removeManager = async function(stationId, uid) {
-    if (!confirm('确认移除该管理者？')) return;
+    if (!await showConfirm('确认移除该管理者？', {title: '移除管理者', icon: 'warning', danger: true})) return;
     try {
       var resp = await fetch('/admin/api/stations/' + stationId + '/managers', {
         method: 'POST', headers: {'Content-Type':'application/json'},

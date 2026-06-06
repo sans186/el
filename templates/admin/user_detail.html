@@ -91,7 +91,7 @@
   }
 
   async function revokeRole(role) {
-    if (!confirm('确认撤销 ' + role + ' 角色？')) return;
+    if (!await showConfirm('确认撤销 ' + role + ' 角色？', {title: '撤销角色', icon: 'warning', danger: true})) return;
     try {
       var resp = await fetch('/admin/api/users/' + USER_UID + '/roles', {
         method: 'POST', headers: {'Content-Type':'application/json'},

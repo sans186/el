@@ -58,6 +58,15 @@ TABLES = {
             status VARCHAR(50) NOT NULL DEFAULT 'on_sale' COMMENT '状态: on_sale(在售), sold(已售), off_shelf(下架)',
             likes_count INT NOT NULL DEFAULT 0 COMMENT '想要人数',
             create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '发布时间',
+            category VARCHAR(50) DEFAULT NULL COMMENT '商品分类',
+            brand VARCHAR(100) DEFAULT NULL COMMENT '品牌',
+            condition_grade VARCHAR(50) DEFAULT NULL COMMENT '成色',
+            colors VARCHAR(255) DEFAULT NULL COMMENT '颜色',
+            keywords VARCHAR(500) DEFAULT NULL COMMENT 'AI关键词',
+            ai_summary VARCHAR(255) DEFAULT NULL COMMENT 'AI摘要',
+            embedding JSON DEFAULT NULL COMMENT '文本向量',
+            first_image VARCHAR(500) DEFAULT NULL COMMENT '首图路径',
+            INDEX idx_goods_category (category),
             FOREIGN KEY (seller_uid) REFERENCES user(uid) ON DELETE CASCADE
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
     """,
@@ -242,6 +251,16 @@ TABLES = {
             updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
     """,
+    "search_history": """
+        CREATE TABLE IF NOT EXISTS search_history(
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            uid INT NOT NULL COMMENT '用户uid',
+            keyword VARCHAR(255) NOT NULL COMMENT '搜索关键词',
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '搜索时间',
+            INDEX idx_search_history_uid (uid),
+            INDEX idx_search_history_created (created_at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+    """,
 }
 
 # ============================================================
@@ -371,4 +390,14 @@ claim_request 认领请求表：失主对 found_item 发起的认领请求
 # 每条语句的异常会被捕获并忽略（列/表已存在，重复执行安全）
 # ============================================================
 
-UPGRADE_STATEMENTS = []
+UPGRADE_STATEMENTS = [
+    # --- v1.1 搜索历史表 ---
+    """CREATE TABLE IF NOT EXISTS search_history(
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        uid INT NOT NULL COMMENT '用户uid',
+        keyword VARCHAR(255) NOT NULL COMMENT '搜索关键词',
+        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '搜索时间',
+        INDEX idx_search_history_uid (uid),
+        INDEX idx_search_history_created (created_at)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
+]

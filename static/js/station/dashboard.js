@@ -31,7 +31,7 @@
   }
 
   window.handleReceive = async function(foundId, btn) {
-    if (!confirm('确认接收此物品？')) return;
+    if (!await showConfirm('确认接收此物品？', {title: '接收物品', icon: 'info', danger: false})) return;
     if (btn) { btn.disabled = true; btn.textContent = '处理中...'; }
     try {
       var data = await apiCall(API_BASE + '/items/' + foundId + '/receive', 'POST');

@@ -19,9 +19,9 @@ class Goods(MySQL):
     # ==================== 自动建表 / 升级 ====================
     def upgrade_db(self):
         """建表 + 创建必要的索引（幂等）"""
+        super().upgrade_db()
         with self.txn() as conn:
             with conn.cursor() as cur:
-                # 创建全文索引（如果不存在）
                 try:
                     cur.execute("""
                         CREATE FULLTEXT INDEX IF NOT EXISTS ft_goods_title_desc
@@ -90,7 +90,7 @@ class Goods(MySQL):
         return None
 
     _SELECT_COLS = (
-        "g.goods_id, g.seller_uid, u.username AS seller_name, u.campus, "
+        "g.goods_id, g.seller_uid, u.username AS seller_name, u.campus, u.credit_score, "
         "g.title, g.description, g.price, g.purchase_price, "
         "g.status, g.likes_count, g.create_time "
     )
@@ -108,47 +108,52 @@ class Goods(MySQL):
                 row = cur.fetchone()
                 return self._row_to_dict(row, cur)
 
-    def get_goods_list(self, status='on_sale', campus=None, limit=20, offset=0):
+    def get_goods_list(self, status='on_sale', campus=None, category=None, limit=20, offset=0):
         with self.txn() as conn:
             with conn.cursor() as cur:
+                conditions = ["g.status = %s"]
+                params = [status]
+
                 if campus is not None:
-                    cur.execute(
-                        f"SELECT {self._SELECT_COLS} "
-                        "FROM goods g "
-                        "JOIN user u ON g.seller_uid = u.uid "
-                        "WHERE g.status = %s AND u.campus = %s "
-                        "ORDER BY g.create_time DESC "
-                        "LIMIT %s OFFSET %s",
-                        (status, campus, limit, offset)
-                    )
-                else:
-                    cur.execute(
-                        f"SELECT {self._SELECT_COLS} "
-                        "FROM goods g "
-                        "JOIN user u ON g.seller_uid = u.uid "
-                        "WHERE g.status = %s "
-                        "ORDER BY g.create_time DESC "
-                        "LIMIT %s OFFSET %s",
-                        (status, limit, offset)
-                    )
+                    conditions.append("u.campus = %s")
+                    params.append(campus)
+                if category is not None:
+                    conditions.append("g.category = %s")
+                    params.append(category)
+
+                where_clause = " AND ".join(conditions)
+                cur.execute(
+                    f"SELECT {self._SELECT_COLS} "
+                    "FROM goods g "
+                    "JOIN user u ON g.seller_uid = u.uid "
+                    f"WHERE {where_clause} "
+                    "ORDER BY g.create_time DESC "
+                    "LIMIT %s OFFSET %s",
+                    (*params, limit, offset)
+                )
                 rows = cur.fetchall()
                 return [self._row_to_dict(row, cur) for row in rows]
 
-    def get_goods_count(self, status='on_sale', campus=None):
+    def get_goods_count(self, status='on_sale', campus=None, category=None):
         with self.txn() as conn:
             with conn.cursor() as cur:
+                conditions = ["g.status = %s"]
+                params = [status]
+
                 if campus is not None:
-                    cur.execute(
-                        "SELECT COUNT(*) FROM goods g "
-                        "JOIN user u ON g.seller_uid = u.uid "
-                        "WHERE g.status = %s AND u.campus = %s",
-                        (status, campus)
-                    )
-                else:
-                    cur.execute(
-                        "SELECT COUNT(*) FROM goods WHERE status = %s",
-                        (status,)
-                    )
+                    conditions.append("u.campus = %s")
+                    params.append(campus)
+                if category is not None:
+                    conditions.append("g.category = %s")
+                    params.append(category)
+
+                where_clause = " AND ".join(conditions)
+                cur.execute(
+                    "SELECT COUNT(*) FROM goods g "
+                    "JOIN user u ON g.seller_uid = u.uid "
+                    f"WHERE {where_clause}",
+                    params
+                )
                 row = cur.fetchone()
                 return row[0] if row else 0
 
@@ -292,7 +297,7 @@ class Goods(MySQL):
                         "SELECT g.goods_id, g.seller_uid, g.title, g.price, "
                         "g.likes_count, g.create_time, g.embedding, g.category, "
                         "g.brand, g.condition_grade, g.colors, g.keywords, g.ai_summary, "
-                        "u.username AS seller_name, u.campus "
+                        "u.username AS seller_name, u.campus, u.credit_score "
                         "FROM goods g JOIN user u ON g.seller_uid = u.uid "
                         "WHERE g.status = 'on_sale' AND g.seller_uid != %s",
                         (exclude_uid,)
@@ -302,7 +307,7 @@ class Goods(MySQL):
                         "SELECT g.goods_id, g.seller_uid, g.title, g.price, "
                         "g.likes_count, g.create_time, g.embedding, g.category, "
                         "g.brand, g.condition_grade, g.colors, g.keywords, g.ai_summary, "
-                        "u.username AS seller_name, u.campus "
+                        "u.username AS seller_name, u.campus, u.credit_score "
                         "FROM goods g JOIN user u ON g.seller_uid = u.uid "
                         "WHERE g.status = 'on_sale'"
                     )
@@ -504,7 +509,7 @@ class Goods(MySQL):
                         cur.execute("""
                             SELECT g.goods_id, g.seller_uid, g.title, g.description, g.price,
                                    g.purchase_price, g.status, g.likes_count, g.create_time,
-                                   g.embedding, u.username, u.campus,
+                                   g.embedding, u.username, u.campus, u.credit_score,
                                    MATCH(g.title, g.description) AGAINST(%s IN NATURAL LANGUAGE MODE) AS relevance,
                                    IF(g.title LIKE CONCAT('%%', %s, '%%'), 1, 0) AS title_match
                             FROM goods g
@@ -542,7 +547,7 @@ class Goods(MySQL):
                 cur.execute("""
                     SELECT g.goods_id, g.seller_uid, g.title, g.description, g.price,
                            g.purchase_price, g.status, g.likes_count, g.create_time,
-                           g.embedding, u.username, u.campus,
+                           g.embedding, u.username, u.campus, u.credit_score,
                            0 AS relevance,
                            IF(g.title LIKE %s, 1, 0) AS title_match
                     FROM goods g

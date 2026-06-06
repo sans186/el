@@ -227,6 +227,18 @@
             </div>
         </div>
         <div id="searchInfo" class="search-info"></div>
+        <!-- 分类筛选 -->
+        <div class="chip-scroll" id="goodsCategoryChips" style="margin-bottom:12px">
+            <button class="chip active" data-category="all">全部</button>
+            <button class="chip" data-category="电子产品">电子</button>
+            <button class="chip" data-category="图书教材">图书</button>
+            <button class="chip" data-category="生活用品">生活</button>
+            <button class="chip" data-category="服饰鞋包">服饰</button>
+            <button class="chip" data-category="运动户外">运动</button>
+            <button class="chip" data-category="数码配件">数码</button>
+            <button class="chip" data-category="家具家电">家电</button>
+            <button class="chip" data-category="其他">其他</button>
+        </div>
         <div id="goodsGrid" class="goods-grid"></div>
         <div id="loadMore" class="load-more" style="display:none">加载更多...</div>
         <div id="emptyState" class="empty-state" style="display:none">
@@ -331,6 +343,7 @@
             <button class="my-tab" data-status="off_shelf">已下架</button>
         </div>
         <div id="myGoodsList" class="my-goods-list"></div>
+        <div id="myLoadMore" class="load-more" style="display:none">加载更多...</div>
         <div id="myEmptyState" class="empty-state" style="display:none;">
             <div style="font-size:60px;margin-bottom:12px;">📦</div>
             <p id="myEmptyText">暂无商品</p>
@@ -371,6 +384,7 @@ let searchTimer = null;
 let abortController = null;
 let suggestionsCache = null;
 let dropdownTimer = null;
+let currentCategory = 'all';
 
 let currentAiTaskId = null;
 let aiPollingInterval = null;
@@ -387,12 +401,31 @@ const CAMPUS_MAP = { 0: '未设置', 1: '鼓楼', 2: '仙林', 3: '苏州', 4: '
 // ============================================================
 document.addEventListener('DOMContentLoaded', function() {
     try {
-    if (!CURRENT_UID) { (window.showToast || alert)('请先登录'); }
+    if (!CURRENT_UID) { showToast('请先登录', 'warning'); }
 
     window.addEventListener('hashchange', handleHash);
     handleHash();
 
     document.getElementById('loadMore').addEventListener('click', loadMoreGoods);
+
+    // 无限滚动：用 IntersectionObserver 监听底部 sentinel，提前 300px 触发加载
+    const listSentinel = document.getElementById('loadMore');
+    const listScrollObserver = new IntersectionObserver(function(entries) {
+        if (entries[0].isIntersecting && hasMore && !loading) {
+            listScrollObserver.unobserve(listSentinel);
+            currentPage++;
+            loadGoods(false);
+        }
+    }, { rootMargin: '300px' });
+
+    const mySentinel = document.getElementById('myLoadMore');
+    const myScrollObserver = new IntersectionObserver(function(entries) {
+        if (entries[0].isIntersecting && myHasMore && !myLoading) {
+            myScrollObserver.unobserve(mySentinel);
+            myPage++;
+            loadMyGoods(false);
+        }
+    }, { rootMargin: '300px' });
 
     const searchInput = document.getElementById('goodsSearch');
     searchInput.addEventListener('input', function() {
@@ -470,6 +503,18 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     });
 
+    // 分类筛选芯片
+    document.getElementById('goodsCategoryChips').addEventListener('click', function(e) {
+        var chip = e.target.closest('.chip');
+        if (!chip) return;
+        currentCategory = chip.dataset.category;
+        var chips = this.querySelectorAll('.chip');
+        for (var i = 0; i < chips.length; i++) {
+            chips[i].classList.toggle('active', chips[i] === chip);
+        }
+        loadGoods(true);
+    });
+
     document.getElementById('btnBackFromDetail').addEventListener('click', () => { window.location.hash = '#list'; });
     document.getElementById('btnBackFromPublish').addEventListener('click', () => { window.location.hash = '#list'; });
     document.getElementById('btnBackFromMy').addEventListener('click', () => { window.location.hash = '#list'; });
@@ -513,6 +558,11 @@ function handleHash() {
         document.getElementById('btnSearchClear').style.display = 'none';
         document.getElementById('searchInfo').style.display = 'none';
         searchKeyword = '';
+        currentCategory = 'all';
+        var catChips = document.querySelectorAll('#goodsCategoryChips .chip');
+        for (var c = 0; c < catChips.length; c++) {
+            catChips[c].classList.toggle('active', catChips[c].dataset.category === 'all');
+        }
         loadGoods(true);
         currentView = 'list';
     } else if (view === 'detail' && id) {
@@ -579,6 +629,9 @@ async function loadGoods(reset) {
             emptyHint = '换个关键词试试吧～';
         } else {
             url = `/goods/list?status=on_sale&page=${currentPage}&per_page=20`;
+            if (currentCategory !== 'all') {
+                url += `&category=${encodeURIComponent(currentCategory)}`;
+            }
             emptyMsg = '暂时没有在售商品';
             emptyHint = '去个人中心发布第一件宝贝吧～';
         }
@@ -590,6 +643,7 @@ async function loadGoods(reset) {
         renderGoods(items);
         hasMore = items.length >= 20;
         document.getElementById('loadMore').style.display = hasMore ? '' : 'none';
+        if (hasMore) listScrollObserver.observe(listSentinel);
 
         if (searchKeyword) {
             const total = json.total || items.length;
@@ -607,7 +661,7 @@ async function loadGoods(reset) {
     } catch (err) {
         if (err.name === 'AbortError') return;
         console.error(err);
-        (window.showToast || alert)('加载失败');
+        showToast('加载失败', 'error');
     } finally {
         if (abortController === thisController) {
             loading = false;
@@ -624,6 +678,12 @@ function performSearch(kw) {
     searchKeyword = kw;
     suggestionsCache = null;
     hideSuggestions();
+    // 搜索时重置分类筛选
+    currentCategory = 'all';
+    var chips = document.querySelectorAll('#goodsCategoryChips .chip');
+    for (var i = 0; i < chips.length; i++) {
+        chips[i].classList.toggle('active', chips[i].dataset.category === 'all');
+    }
     loadGoods(true);
 }
 
@@ -631,6 +691,11 @@ function clearSearch() {
     searchKeyword = '';
     document.getElementById('searchInfo').style.display = 'none';
     document.getElementById('searchInfo').textContent = '';
+    currentCategory = 'all';
+    var catChips = document.querySelectorAll('#goodsCategoryChips .chip');
+    for (var i = 0; i < catChips.length; i++) {
+        catChips[i].classList.toggle('active', catChips[i].dataset.category === 'all');
+    }
     loadGoods(true);
 }
 
@@ -842,7 +907,7 @@ function renderDetailInfo(g) {
                 this.disabled = true;
                 showWantToast();
             } catch (err) {
-                (window.showToast || alert)('操作失败: ' + err.message);
+                showToast('操作失败: ' + err.message, 'error');
                 this.disabled = false;
                 this.textContent = '🤍 想要';
             }
@@ -865,7 +930,7 @@ function showWantToast() {
 // ============================================================
 async function openCamera() {
     if (selectedFiles.length + cameraPhotos.length >= MAX_IMAGES) {
-        (window.showToast || alert)(`最多 ${MAX_IMAGES} 张图片`);
+        showToast(`最多 ${MAX_IMAGES} 张图片`, 'warning');
         return;
     }
     try {
@@ -915,7 +980,7 @@ function flipCamera() {
 
 function capturePhoto() {
     if (cameraPhotos.length + selectedFiles.length >= MAX_IMAGES) {
-        (window.showToast || alert)(`最多 ${MAX_IMAGES} 张图片`);
+        showToast(`最多 ${MAX_IMAGES} 张图片`, 'warning');
         return;
     }
     const video = document.getElementById('cameraVideo');
@@ -1011,7 +1076,7 @@ function bindPublishEvents() {
             if (ai.summary) document.getElementById('goodsDesc').value = ai.summary;
             document.getElementById('aiResultHint').textContent = '✅ AI 识别完成，请核对并修改';
         } catch (err) {
-            (window.showToast || alert)('AI 识别失败: ' + err.message);
+            showToast('AI 识别失败: ' + err.message, 'error');
         } finally { this.disabled = false; this.textContent = 'AI 智能识别'; }
     });
 
@@ -1024,7 +1089,7 @@ function bindPublishEvents() {
         var ppVal = document.getElementById('goodsPurchasePrice').value.trim();
         var purchasePrice = ppVal ? parseFloat(ppVal) : '';
 
-        if (!title || isNaN(price) || price < 0) { (window.showToast || alert)('请填写标题和有效价格'); return; }
+        if (!title || isNaN(price) || price < 0) { showToast('请填写标题和有效价格', 'warning'); return; }
 
         var fd = new FormData();
         fd.append('title', title);
@@ -1040,11 +1105,11 @@ function bindPublishEvents() {
             var resp = await fetch(url, { method: editingGoodsId ? 'PUT' : 'POST', body: fd });
             var json = await resp.json();
             if (json.code !== 0) throw new Error(json.message);
-            (window.showToast || alert)(editingGoodsId ? '编辑成功' : '发布成功');
+            showToast(editingGoodsId ? '编辑成功' : '发布成功', 'success');
             editingGoodsId = null; resetPublishForm();
             window.location.hash = '#list'; loadGoods(true);
         } catch (err) {
-            (window.showToast || alert)((editingGoodsId ? '编辑' : '发布') + '失败: ' + err.message);
+            showToast((editingGoodsId ? '编辑' : '发布') + '失败: ' + err.message, 'error');
         } finally { btn.disabled = false; btn.textContent = editingGoodsId ? '保存' : '发布'; }
     });
 }
@@ -1052,7 +1117,7 @@ function bindPublishEvents() {
 function handleFileSelect(fileList) {
     const files = Array.from(fileList);
     const available = MAX_IMAGES - selectedFiles.length;
-    if (files.length > available) { (window.showToast || alert)(`最多还能添加 ${available} 张`); return; }
+    if (files.length > available) { showToast(`最多还能添加 ${available} 张`, 'warning'); return; }
     selectedFiles = selectedFiles.concat(files);
     if (selectedFiles.length > MAX_IMAGES) selectedFiles = selectedFiles.slice(0, MAX_IMAGES);
     renderImagePreviews(selectedFiles);
@@ -1105,7 +1170,7 @@ async function loadEditData(goodsId) {
         renderImagePreviews([]);
         document.getElementById('btnAiAnalyze').style.display = 'none';
     } catch (err) {
-        (window.showToast || alert)('加载失败: ' + err.message);
+        showToast('加载失败: ' + err.message, 'error');
         window.location.hash = '#list';
     }
 }
@@ -1159,8 +1224,9 @@ async function loadMyGoods(reset) {
         const items = json.data || [];
         renderMyGoods(items, reset);
         myHasMore = items.length >= 30;
+        document.getElementById('myLoadMore').style.display = myHasMore ? '' : 'none';
         document.getElementById('myEmptyState').style.display = (myPage === 1 && items.length === 0) ? '' : 'none';
-        if (!reset) myPage++;
+        if (myHasMore) myScrollObserver.observe(mySentinel);
     } catch (err) {
         console.error(err);
         document.getElementById('myGoodsList').innerHTML = `<div class="empty-state"><p>加载失败</p></div>`;
@@ -1221,31 +1287,33 @@ function renderMyGoods(items, reset) {
             if (action === 'edit') {
                 window.location.hash = `#edit/${id}`;
             } else if (action === 'off_shelf') {
-                if (!confirm('确定下架该商品？')) return;
+                var confirmed = await showConfirm('确定下架该商品？', {title: '下架确认', icon: '📦'});
+                if (!confirmed) return;
                 try {
                     const resp = await fetch(`/goods/${id}/off_shelf`, { method: 'POST' });
                     const json = await resp.json();
                     if (json.code !== 0) throw new Error(json.message);
-                    (window.showToast || alert)('下架成功');
+                    showToast('下架成功', 'success');
                     loadMyGoods(true);
-                } catch (err) { (window.showToast || alert)('失败: ' + err.message); }
+                } catch (err) { showToast('失败: ' + err.message, 'error'); }
             } else if (action === 'relist') {
                 try {
                     const resp = await fetch(`/goods/${id}/relist`, { method: 'POST' });
                     const json = await resp.json();
                     if (json.code !== 0) throw new Error(json.message);
-                    (window.showToast || alert)('上架成功');
+                    showToast('上架成功', 'success');
                     loadMyGoods(true);
-                } catch (err) { (window.showToast || alert)('失败: ' + err.message); }
+                } catch (err) { showToast('失败: ' + err.message, 'error'); }
             } else if (action === 'delete') {
-                if (!confirm('确定永久删除该商品？此操作不可恢复！')) return;
+                var confirmedDel = await showConfirm('确定永久删除该商品？此操作不可恢复！', {title: '删除确认', icon: '🗑️'});
+                if (!confirmedDel) return;
                 try {
                     const resp = await fetch(`/goods/${id}/delete`, { method: 'POST' });
                     const json = await resp.json();
                     if (json.code !== 0) throw new Error(json.message);
-                    (window.showToast || alert)('删除成功');
+                    showToast('删除成功', 'success');
                     loadMyGoods(true);
-                } catch (err) { (window.showToast || alert)('失败: ' + err.message); }
+                } catch (err) { showToast('失败: ' + err.message, 'error'); }
             }
         });
     });

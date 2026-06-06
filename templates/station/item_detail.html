@@ -151,7 +151,7 @@
   }
 
   async function handleReceive(foundId) {
-    if (!confirm('确认接收此物品？')) return;
+    if (!await showConfirm('确认接收此物品？', {title: '接收物品', icon: 'info', danger: false})) return;
     try {
       var data = await apiCall(API_BASE + '/items/' + foundId + '/receive', 'POST');
       if (data.code === 0) { showToast('已确认接收'); setTimeout(function() { location.reload(); }, 800); }
@@ -174,7 +174,7 @@
   }
 
   async function handleRelease(foundId) {
-    if (!confirm('确认此物品已被失主领取？')) return;
+    if (!await showConfirm('确认此物品已被失主领取？', {title: '确认领取', icon: 'info', danger: false})) return;
     try {
       var data = await apiCall(API_BASE + '/items/' + foundId + '/release', 'POST');
       if (data.code === 0) { showToast('已确认领取'); setTimeout(function() { location.reload(); }, 800); }

@@ -39,11 +39,7 @@
 
     /** 使用 Toast 系统显示提示 */
     function showNotification(message, category) {
-        if (typeof showToast === 'function') {
-            showToast(message, category || 'info');
-        } else {
-            alert(message);
-        }
+        showToast(message, category || 'info');
     }
 
     // ---- 地图初始化 ----

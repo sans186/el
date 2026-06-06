@@ -183,7 +183,8 @@ def list_goods():
     uid = get_uid()
     page, per_page = get_pagination()
     campus = request.args.get("campus", type=int)
-    result = service.list_goods(uid, page, per_page, campus)
+    category = request.args.get("category", type=str)
+    result = service.list_goods(uid, page, per_page, campus, category)
     return success(data=result['data'], message="查询成功", total=result['total'])
 
 

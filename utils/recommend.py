@@ -20,6 +20,7 @@ def _load_recommend_config():
             'campus_weight': ConfigLoader.get_float('recommend_campus_weight', 0.4),
             'want_weight': ConfigLoader.get_float('recommend_want_weight', 0.15),
             'time_decay': ConfigLoader.get_float('recommend_time_decay', 0.08),
+            'credit_weight': ConfigLoader.get_float('recommend_credit_weight', 0.08),
             'cold_start': ConfigLoader.get_str('recommend_cold_start', 'recency'),
             'use_collaborative': True,
             'collaborative_weight': 0.3,
@@ -31,6 +32,7 @@ def _load_recommend_config():
         return {
             'home_top_n': 4, 'home_min_similarity': 0.7, 'market_page_size': 20,
             'campus_weight': 0.4, 'want_weight': 0.15, 'time_decay': 0.08,
+            'credit_weight': 0.08,
             'cold_start': 'recency', 'use_collaborative': True,
             'collaborative_weight': 0.3, 'content_weight': 0.7,
             'hybrid_personal_ratio': 0.7, 'hybrid_hot_ratio': 0.3,
@@ -46,6 +48,7 @@ class RecommendEngine:
     CAMPUS_WEIGHT = _cfg['campus_weight']
     WANT_WEIGHT = _cfg['want_weight']
     TIME_DECAY = _cfg['time_decay']
+    CREDIT_WEIGHT = _cfg['credit_weight']
     USE_COLLABORATIVE = _cfg['use_collaborative']
     COLLABORATIVE_WEIGHT = _cfg['collaborative_weight']
     CONTENT_WEIGHT = _cfg['content_weight']
@@ -172,6 +175,8 @@ class RecommendEngine:
         all_goods = self._get_all_on_sale(uid)
         _normalize_campus(all_goods)
 
+        max_credit = max((g.get('credit_score', 100) for g in all_goods), default=100) or 100
+
         scored = []
         for g in all_goods:
             emb = g.get('embedding')
@@ -179,13 +184,15 @@ class RecommendEngine:
                 continue
             sim = self.cosine_similarity(user_vec, emb)
             if sim >= min_similarity:
-                scored.append((sim, g))
+                credit_norm = g.get('credit_score', 100) / max_credit
+                total = sim + self.CREDIT_WEIGHT * credit_norm
+                scored.append((total, sim, g))
 
         scored.sort(key=lambda x: x[0], reverse=True)
         result = []
-        for sim, g in scored[:top_n]:
+        for total, sim, g in scored[:top_n]:
             g['similarity'] = round(sim, 4)
-            g['score'] = round(sim, 4)   # 首页简化分数
+            g['score'] = round(total, 4)
             result.append(g)
         return result
 
@@ -212,6 +219,7 @@ class RecommendEngine:
 
         # 归一化准备
         max_wants = max((g.get('likes_count', 0) for g in all_goods), default=1) or 1
+        max_credit = max((g.get('credit_score', 100) for g in all_goods), default=100) or 100
         now = datetime.now()
         user_campus = self._get_user_campus(uid)
 
@@ -257,7 +265,11 @@ class RecommendEngine:
                 days = 30
             time_score = math.exp(-time_decay * days)
 
-            total = total_sim + campus_weight * campus_bonus + want_weight * want_score + time_decay * time_score
+            # 信用分加成
+            credit_norm = g.get('credit_score', 100) / max_credit
+
+            total = (total_sim + campus_weight * campus_bonus + want_weight * want_score
+                     + time_decay * time_score + self.CREDIT_WEIGHT * credit_norm)
             scored.append((total, total_sim, g))
 
         scored.sort(key=lambda x: x[0], reverse=True)
@@ -275,6 +287,7 @@ class RecommendEngine:
     # ---------- 冷启动带分数 ----------
     def _cold_start_market_with_score(self, all_goods, uid, page, per_page):
         """冷启动时按发布时间+校区排序，并添加伪分数"""
+        max_credit = max((g.get('credit_score', 100) for g in all_goods), default=100) or 100
         user_campus = self._get_user_campus(uid)
         if user_campus is None:
             all_goods.sort(key=lambda g: str(g.get('create_time', '')), reverse=True)
@@ -288,13 +301,15 @@ class RecommendEngine:
         offset = (page - 1) * per_page
         page_items = all_goods[offset:offset + per_page]
 
-        # 计算伪分数（基于排名）
+        # 计算伪分数（基于排名 + 信用分加成）
         result = []
         total = len(page_items)
         for idx, g in enumerate(page_items):
             pseudo_score = 1.0 - (idx / total) * 0.5 if total > 0 else 0.5
+            credit_norm = g.get('credit_score', 100) / max_credit
+            final_score = pseudo_score + self.CREDIT_WEIGHT * credit_norm
             g['similarity'] = 0.0
-            g['score'] = round(pseudo_score, 4)
+            g['score'] = round(final_score, 4)
             result.append(g)
         return result
 
@@ -306,21 +321,21 @@ class RecommendEngine:
         user_campus = self._get_user_campus(uid)
 
         if strategy == 'popular':
-            all_goods.sort(key=lambda g: g.get('likes_count', 0), reverse=True)
+            all_goods.sort(key=lambda g: (g.get('likes_count', 0), g.get('credit_score', 100)), reverse=True)
             return all_goods[:top_n]
         elif strategy == 'random':
             random.shuffle(all_goods)
             return all_goods[:top_n]
 
-        # recency
+        # recency — 时效性优先，同时间按信用分排序
         if user_campus is None:
-            all_goods.sort(key=lambda g: str(g.get('create_time', '')), reverse=True)
+            all_goods.sort(key=lambda g: (str(g.get('create_time', '')), g.get('credit_score', 100)), reverse=True)
             return all_goods[:top_n]
 
         same_campus = [g for g in all_goods if g.get('campus') == user_campus]
         diff_campus = [g for g in all_goods if g.get('campus') != user_campus]
-        same_campus.sort(key=lambda g: str(g.get('create_time', '')), reverse=True)
-        diff_campus.sort(key=lambda g: str(g.get('create_time', '')), reverse=True)
+        same_campus.sort(key=lambda g: (str(g.get('create_time', '')), g.get('credit_score', 100)), reverse=True)
+        diff_campus.sort(key=lambda g: (str(g.get('create_time', '')), g.get('credit_score', 100)), reverse=True)
         return (same_campus + diff_campus)[:top_n]
 
     # ---------- 辅助 ----------

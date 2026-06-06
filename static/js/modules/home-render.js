@@ -14,17 +14,24 @@ var currentLostTab = (function() {
   return 'found';
 })();
 
+var categoryIconMap = {
+  '证件': '🪪', '数码': '🎧', '书籍': '📚',
+  '服饰': '👕', '生活用品': '🧴', '运动器材': '🏀',
+  '其他': '📦'
+};
+
+// ─── 首页二手推荐无限滚动状态 ─────────────────
+var homeMarketPage = 1;
+var homeMarketHasMore = true;
+var homeMarketLoading = false;
+var homeMarketObserver = null;
+
 // ─── Render: Home ─────────────────────────────────
 function renderHome() {
   try {
     var stored = localStorage.getItem('newLostItem');
     if (stored) {
       var newItem = JSON.parse(stored);
-      var categoryIconMap = {
-        '证件': '🪪', '数码': '🎧', '书籍': '📚',
-        '服饰': '👕', '生活用品': '🧴', '运动器材': '🏀',
-        '其他': '📦'
-      };
       newItem.icon = categoryIconMap[newItem.category] || '📦';
       Store.lostItems.unshift(newItem);
       localStorage.removeItem('newLostItem');
@@ -49,21 +56,103 @@ function renderHome() {
 
   var homeMarketList = document.getElementById('homeMarketList');
   if (homeMarketList) {
-    homeMarketList.innerHTML = Store.secondhandItems.slice(0, 2).map(function(item) {
-      return '<div class="market-card" onclick="showToast(\'已联系 ' + (item.isTrusted ? '诚信用户' : '卖家') + '\')">' +
-        '<div class="market-card-img">' + getItemImage(item) + '</div>' +
-        '<div class="market-card-body">' +
-          '<div style="font-size:13px;font-weight:700;">' + item.title + '</div>' +
-          '<div class="market-price">¥' + item.price + '</div>' +
-          '<div class="market-meta">' + item.condition + ' ' + (item.isTrusted ? '<span class="tag tag-green" style="font-size:10px;">诚信</span>' : '') + '</div>' +
-        '</div>' +
-      '</div>';
-    }).join('');
+    homeMarketPage = 1;
+    homeMarketHasMore = true;
+    homeMarketLoading = false;
+
+    // 确保并清理 sentinel 元素
+    var sentinel = document.getElementById('homeMarketSentinel');
+    if (sentinel) sentinel.remove();
+
+    sentinel = document.createElement('div');
+    sentinel.id = 'homeMarketSentinel';
+    sentinel.style.cssText = 'text-align:center;padding:16px;color:#999;font-size:13px;display:none;';
+    sentinel.textContent = '加载更多...';
+    homeMarketList.parentNode.insertBefore(sentinel, homeMarketList.nextSibling);
+
+    // 设置无限滚动观察器
+    if (homeMarketObserver) homeMarketObserver.disconnect();
+    var scrollRoot = document.getElementById('mainContent') || null;
+    homeMarketObserver = new IntersectionObserver(function(entries) {
+      if (entries[0].isIntersecting && homeMarketHasMore && !homeMarketLoading) {
+        homeMarketObserver.unobserve(sentinel);
+        homeMarketPage++;
+        loadHomeMarketGoods(homeMarketList, sentinel, false);
+      }
+    }, { root: scrollRoot, rootMargin: '300px' });
+
+    loadHomeMarketGoods(homeMarketList, sentinel, true);
   }
 
   if (typeof checkPendingMatches === 'function') {
     checkPendingMatches();
   }
+}
+
+// ─── 首页二手推荐加载 ───────────────────────────
+function loadHomeMarketGoods(listEl, sentinel, reset) {
+  if (reset) {
+    homeMarketHasMore = true;
+    listEl.innerHTML = '<div class="feed-card" style="text-align:center;padding:20px;color:#999;">推荐加载中...</div>';
+  } else {
+    if (homeMarketLoading || !homeMarketHasMore) return;
+  }
+
+  homeMarketLoading = true;
+
+  var url = '/goods/list?per_page=4&page=' + homeMarketPage;
+  fetch(url).then(function(resp) { return resp.json(); }).then(function(resp) {
+    if (resp.code === 0 && resp.data && resp.data.length > 0) {
+      var html = resp.data.map(function(item) {
+        var imgHtml = item.first_image
+          ? '<img src="' + item.first_image + '" alt="' + item.title + '" style="width:100%;height:100%;object-fit:cover;border-radius:10px;" onerror="this.parentElement.innerHTML=\'<span style=font-size:32px>📦</span>\'">'
+          : '<span style="font-size:32px;">📦</span>';
+        var desc = item.description || '';
+        var metaParts = [];
+        if (desc) metaParts.push(desc);
+        if (item.seller_name) metaParts.push(item.seller_name);
+        return '<div class="market-card" onclick="window.location.href=\'/goods/page?goods_id=' + item.goods_id + '\'">' +
+          '<div class="market-card-img">' + imgHtml + '</div>' +
+          '<div class="market-card-body">' +
+            '<div style="font-size:13px;font-weight:700;">' + item.title + '</div>' +
+            '<div class="market-price">¥' + item.price + '</div>' +
+            '<div class="market-meta">' + (metaParts.length ? metaParts.join(' · ') : '') + '</div>' +
+          '</div>' +
+        '</div>';
+      }).join('');
+
+      if (reset) {
+        listEl.innerHTML = html;
+      } else {
+        listEl.insertAdjacentHTML('beforeend', html);
+      }
+
+      homeMarketHasMore = resp.data.length >= 4;
+      sentinel.style.display = homeMarketHasMore ? '' : 'none';
+      if (homeMarketHasMore && homeMarketObserver) {
+        homeMarketObserver.observe(sentinel);
+      }
+    } else if (reset) {
+      listEl.innerHTML = '<div class="feed-card" style="text-align:center;padding:20px;color:#999;">暂无商品</div>';
+      sentinel.style.display = 'none';
+    }
+  }).catch(function(err) {
+    console.warn('加载二手推荐失败:', err);
+    if (reset) {
+      listEl.innerHTML = Store.secondhandItems.slice(0, 2).map(function(item) {
+        return '<div class="market-card" onclick="showToast(\'已联系 ' + (item.isTrusted ? '诚信用户' : '卖家') + '\')">' +
+          '<div class="market-card-img">' + getItemImage(item) + '</div>' +
+          '<div class="market-card-body">' +
+            '<div style="font-size:13px;font-weight:700;">' + item.title + '</div>' +
+            '<div class="market-price">¥' + item.price + '</div>' +
+            '<div class="market-meta">' + item.condition + ' ' + (item.isTrusted ? '<span class="tag tag-green" style="font-size:10px;">诚信</span>' : '') + '</div>' +
+          '</div>' +
+        '</div>';
+      }).join('');
+    }
+  }).finally(function() {
+    homeMarketLoading = false;
+  });
 }
 
 // ─── Render: Lost List ────────────────────────────

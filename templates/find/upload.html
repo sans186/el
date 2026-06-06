@@ -211,7 +211,7 @@
     document.getElementById('uploadForm').addEventListener('submit', function(e) {
         if (actStation.checked && (!latField.value || !lngField.value)) {
             e.preventDefault();
-            alert('请先允许浏览器获取您的位置，或手动在表单中填写坐标后再选择"送去附近招领点"。');
+            showToast('请先允许浏览器获取您的位置，或手动在表单中填写坐标后再选择"送去附近招领点"。', 'warning');
         }
     });
 

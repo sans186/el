@@ -854,9 +854,9 @@
       });
     }
     if (logoutBtn) {
-      logoutBtn.addEventListener('click', function() {
+      logoutBtn.addEventListener('click', async function() {
         closePanel();
-        if (confirm('确定要退出登录吗？')) {
+        if (await showConfirm('确定要退出登录吗？', {title: '退出登录', icon: 'logout', danger: false, okText: '退出'})) {
           if (typeof MAuth !== 'undefined' && MAuth.logout) {
             MAuth.logout();
           }

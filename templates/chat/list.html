@@ -346,9 +346,9 @@
     });
 
     // 删除
-    $delBtn.addEventListener('click', function() {
+    $delBtn.addEventListener('click', async function() {
         if (!actionConvId) return;
-        if (!confirm('确定删除该聊天？')) return;
+        if (!await showConfirm('确定删除该聊天？', {title: '删除聊天', icon: 'trash', danger: true})) return;
         fetch('/chat/' + actionConvId, { method: 'DELETE' })
             .then(function(r) { return r.json(); })
             .then(function(data) {

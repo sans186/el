@@ -196,9 +196,9 @@ var ChatWidget = (function () {
                 .catch(function () {});
         });
 
-        $actionDelBtn.addEventListener('click', function () {
+        $actionDelBtn.addEventListener('click', async function () {
             if (!actionConvId) return;
-            if (!confirm('确定删除该聊天？')) return;
+            if (!await showConfirm('确定删除该聊天？', {title: '删除聊天', icon: 'trash', danger: true})) return;
             fetch('/chat/' + actionConvId, { method: 'DELETE' })
                 .then(function (r) { return r.json(); })
                 .then(function (data) {
@@ -676,7 +676,7 @@ var ChatWidget = (function () {
             toast = _sel('chatWidgetToast');
         }
         if (!toast) {
-            (window.showToast || alert)(msg);
+            showToast(msg, 'error');
             return;
         }
         toast.textContent = msg;

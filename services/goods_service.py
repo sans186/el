@@ -301,12 +301,12 @@ class GoodsService:
     # ==================== 列表查询 ====================
 
     def list_goods(self, uid: int, page: int = 1, per_page: int = 20,
-                   campus: Optional[int] = None) -> dict:
+                   campus: Optional[int] = None, category: Optional[str] = None) -> dict:
         offset = (page - 1) * per_page
         goods_list = self.goods_db.get_goods_list(
-            status='on_sale', campus=campus, limit=per_page, offset=offset
+            status='on_sale', campus=campus, category=category, limit=per_page, offset=offset
         )
-        total = self.goods_db.get_goods_count('on_sale', campus)
+        total = self.goods_db.get_goods_count('on_sale', campus, category)
         goods_list = self._format_goods_list(goods_list, uid)
         return {"data": goods_list, "total": total}
 
@@ -412,6 +412,7 @@ class GoodsService:
                     current_app.logger.warning(f"协同相似度查询失败，降级处理: {e}")
 
         max_wants = max((g.get('likes_count', 0) for g in candidates), default=1) or 1
+        max_credit = max((g.get('credit_score', 100) for g in candidates), default=100) or 100
         now = datetime.now()
 
         # 4. 计算分数
@@ -443,7 +444,10 @@ class GoodsService:
 
             campus_weight = RECOMMEND_CONFIG.get('campus_weight', 0.4)
             want_weight = RECOMMEND_CONFIG.get('want_weight', 0.15)
-            rec_score = total_sim + campus_weight * campus_bonus + want_weight * want_score + time_decay * time_score
+            credit_weight = RECOMMEND_CONFIG.get('credit_weight', 0.08)
+            credit_norm = g.get('credit_score', 100) / max_credit
+            rec_score = (total_sim + campus_weight * campus_bonus + want_weight * want_score
+                         + time_decay * time_score + credit_weight * credit_norm)
 
             keyword_bonus = 0.3 if g.get('title_match') else 0.0
             final_score = rec_score + keyword_bonus

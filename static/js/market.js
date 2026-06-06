@@ -25,7 +25,7 @@ const CAMPUS_MAP = { 0: '未设置', 1: '鼓楼', 2: '仙林', 3: '苏州', 4: '
 // 初始化
 // ============================================================
 document.addEventListener('DOMContentLoaded', () => {
-    if (!CURRENT_UID) { (window.showToast || alert)('请先登录'); }
+    if (!CURRENT_UID) { showToast('请先登录', 'warning'); }
 
     window.addEventListener('hashchange', handleHash);
     handleHash();
@@ -119,7 +119,7 @@ async function loadGoods(reset) {
         document.getElementById('emptyState').style.display = (currentPage === 1 && items.length === 0) ? '' : 'none';
     } catch (err) {
         console.error(err);
-        (window.showToast || alert)('加载失败');
+        showToast('加载失败', 'error');
     } finally { loading = false; }
 }
 
@@ -256,7 +256,7 @@ function renderDetailInfo(g) {
                 this.disabled = true;
                 showWantToast();
             } catch (err) {
-                (window.showToast || alert)('操作失败: ' + err.message);
+                showToast('操作失败: ' + err.message, 'error');
                 this.disabled = false;
                 this.textContent = '🤍 想要';
             }
@@ -283,7 +283,7 @@ let cameraPhotos = [];
 
 async function openCamera() {
     if (selectedFiles.length + cameraPhotos.length >= MAX_IMAGES) {
-        (window.showToast || alert)(`最多 ${MAX_IMAGES} 张图片`);
+        showToast(`最多 ${MAX_IMAGES} 张图片`, 'warning');
         return;
     }
     try {
@@ -335,7 +335,7 @@ function flipCamera() {
 
 function capturePhoto() {
     if (cameraPhotos.length + selectedFiles.length >= MAX_IMAGES) {
-        (window.showToast || alert)(`最多 ${MAX_IMAGES} 张图片`);
+        showToast(`最多 ${MAX_IMAGES} 张图片`, 'warning');
         return;
     }
     const video = document.getElementById('cameraVideo');
@@ -420,7 +420,7 @@ function bindPublishEvents() {
             if (ai.summary) document.getElementById('goodsDesc').value = ai.summary;
             document.getElementById('aiResultHint').textContent = '✅ AI 识别完成，请核对并修改';
         } catch (err) {
-            (window.showToast || alert)('AI 识别失败: ' + err.message);
+            showToast('AI 识别失败: ' + err.message, 'error');
         } finally { this.disabled = false; this.textContent = 'AI 智能识别'; }
     });
 
@@ -433,7 +433,7 @@ function bindPublishEvents() {
         const ppVal = document.getElementById('goodsPurchasePrice').value.trim();
         const purchasePrice = ppVal ? parseFloat(ppVal) : '';
 
-        if (!title || isNaN(price) || price < 0) { (window.showToast || alert)('请填写标题和有效价格'); return; }
+        if (!title || isNaN(price) || price < 0) { showToast('请填写标题和有效价格', 'warning'); return; }
 
         const fd = new FormData();
         fd.append('title', title);
@@ -449,11 +449,11 @@ function bindPublishEvents() {
             const resp = await fetch(url, { method: editingGoodsId ? 'PUT' : 'POST', body: fd });
             const json = await resp.json();
             if (json.code !== 0) throw new Error(json.message);
-            (window.showToast || alert)(editingGoodsId ? '编辑成功' : '发布成功');
+            showToast(editingGoodsId ? '编辑成功' : '发布成功', 'success');
             editingGoodsId = null; resetPublishForm();
             window.location.hash = '#list'; loadGoods(true);
         } catch (err) {
-            (window.showToast || alert)((editingGoodsId ? '编辑' : '发布') + '失败: ' + err.message);
+            showToast((editingGoodsId ? '编辑' : '发布') + '失败: ' + err.message, 'error');
         } finally { btn.disabled = false; btn.textContent = editingGoodsId ? '保存' : '发布'; }
     });
 }
@@ -462,7 +462,7 @@ function handleFileSelect(fileList) {
     const files = Array.from(fileList);
     const currentCount = selectedFiles.length;
     const available = MAX_IMAGES - currentCount;
-    if (files.length > available) { (window.showToast || alert)(`最多还能添加 ${available} 张`); return; }
+    if (files.length > available) { showToast(`最多还能添加 ${available} 张`, 'warning'); return; }
     selectedFiles = selectedFiles.concat(files);
     if (selectedFiles.length > MAX_IMAGES) selectedFiles = selectedFiles.slice(0, MAX_IMAGES);
     renderImagePreviews(selectedFiles);
@@ -516,7 +516,7 @@ async function loadEditData(goodsId) {
         renderImagePreviews([]);
         document.getElementById('btnAiAnalyze').style.display = 'none';
     } catch (err) {
-        (window.showToast || alert)('加载失败: ' + err.message);
+        showToast('加载失败: ' + err.message, 'error');
         window.location.hash = '#list';
     }
 }
@@ -635,31 +635,33 @@ function renderMyGoods(items, reset) {
             if (action === 'edit') {
                 window.location.hash = `#edit/${id}`;
             } else if (action === 'off_shelf') {
-                if (!confirm('确定下架该商品？')) return;
+                var confirmed1 = await showConfirm('确定下架该商品？', {title: '下架确认', icon: '📦'});
+                if (!confirmed1) return;
                 try {
                     const resp = await fetch(`/goods/${id}/off_shelf`, { method: 'POST' });
                     const json = await resp.json();
                     if (json.code !== 0) throw new Error(json.message);
-                    (window.showToast || alert)('下架成功');
+                    showToast('下架成功', 'success');
                     loadMyGoods(true);
-                } catch (err) { (window.showToast || alert)('失败: ' + err.message); }
+                } catch (err) { showToast('失败: ' + err.message, 'error'); }
             } else if (action === 'relist') {
                 try {
                     const resp = await fetch(`/goods/${id}/relist`, { method: 'POST' });
                     const json = await resp.json();
                     if (json.code !== 0) throw new Error(json.message);
-                    (window.showToast || alert)('上架成功');
+                    showToast('上架成功', 'success');
                     loadMyGoods(true);
-                } catch (err) { (window.showToast || alert)('失败: ' + err.message); }
+                } catch (err) { showToast('失败: ' + err.message, 'error'); }
             } else if (action === 'delete') {
-                if (!confirm('确定永久删除该商品？此操作不可恢复！')) return;
+                var confirmed2 = await showConfirm('确定永久删除该商品？此操作不可恢复！', {title: '删除确认', icon: '🗑️'});
+                if (!confirmed2) return;
                 try {
                     const resp = await fetch(`/goods/${id}/delete`, { method: 'POST' });
                     const json = await resp.json();
                     if (json.code !== 0) throw new Error(json.message);
-                    (window.showToast || alert)('删除成功');
+                    showToast('删除成功', 'success');
                     loadMyGoods(true);
-                } catch (err) { (window.showToast || alert)('失败: ' + err.message); }
+                } catch (err) { showToast('失败: ' + err.message, 'error'); }
             }
         });
     });

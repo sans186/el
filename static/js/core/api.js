@@ -69,3 +69,9 @@ function apiMatchDecision(action, sourceType, sourceId, matchId) {
 function apiPendingMatches() {
   return fetch('/api/home/pending-matches').then(function(resp) { return resp.json(); });
 }
+
+// ─── 首页二手推荐 ──────────────────────────────
+function apiHomeGoodsRecommend(topN) {
+  var url = '/goods/list?per_page=' + (topN || 4);
+  return fetch(url).then(function(resp) { return resp.json(); });
+}
