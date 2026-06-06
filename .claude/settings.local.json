@@ -55,7 +55,8 @@
       "Bash(grep -c \"API_KEY\\\\|PASSWORD\\\\|SECRET\" .env)",
       "Bash(echo \"exit: $?\")",
       "Bash(pip show *)",
-      "Bash(pip3 show *)"
+      "Bash(pip3 show *)",
+      "Bash(/c/Users/xumen/AppData/Local/Microsoft/WindowsApps/python.exe *)"
     ]
   }
 }
