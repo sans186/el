@@ -307,6 +307,19 @@ class Both_find_and_lost(MySQL):
                 )
                 return cur.fetchall()
 
+    def has_claim_for_lost(self, lost_id):
+        """检查某个 lost_item 是否已有认领请求（无论状态）。
+
+        用于 get_unmatched_lost 判断：有认领请求 = 已被匹配，不再出现在未匹配列表。
+        """
+        with self.txn() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT 1 FROM claim_request WHERE lost_id = %s LIMIT 1",
+                    (lost_id,)
+                )
+                return cur.fetchone() is not None
+
     def get_pending_claims_for_finder(self, finder_uid):
         """获取发现者发布的物品中待处理的认领请求"""
         with self.txn() as conn:
@@ -720,3 +733,133 @@ class Both_find_and_lost(MySQL):
                 self._change_user_stat(finder_uid, "handover_success_count", 1, conn)
                 self._change_user_stat(finder_uid, "credit_score", 30, conn)
                 print(f"失物 {found_id} 已标记为认领（直接认领），归还人 uid={finder_uid}")
+
+    # ==================== 认领/取消认领（user_claim_found / user_claim_lost） ====================
+
+    def claim_item(self, item_type, item_id, claimant_uid):
+        """认领物品（招领：'这是我的失物' / 寻物：'我找到了'）。
+
+        Args:
+            item_type: 'found' 或 'lost'
+            item_id: found_id 或 lost_id
+            claimant_uid: 认领人 UID
+
+        Returns:
+            True 表示新认领成功，False 表示已认领过（重复操作）
+        """
+        table = 'user_claim_found' if item_type == 'found' else 'user_claim_lost'
+        id_col = 'found_id' if item_type == 'found' else 'lost_id'
+        uid_col = 'claimant_uid' if item_type == 'found' else 'finder_uid'
+
+        with self.txn() as conn:
+            with conn.cursor() as cur:
+                # 检查是否已有活跃认领
+                cur.execute(
+                    f"SELECT id FROM {table} WHERE {id_col} = %s AND status = 'active'",
+                    (item_id,)
+                )
+                existing = cur.fetchone()
+                if existing:
+                    return False  # 已被认领
+
+                # 取消该用户之前的取消记录（如有），然后插入新记录
+                cur.execute(
+                    f"SELECT id FROM {table} WHERE {id_col} = %s AND {uid_col} = %s AND status = 'cancelled'",
+                    (item_id, claimant_uid)
+                )
+                if cur.fetchone():
+                    cur.execute(
+                        f"UPDATE {table} SET status = 'active', updated_at = NOW() "
+                        f"WHERE {id_col} = %s AND {uid_col} = %s",
+                        (item_id, claimant_uid)
+                    )
+                else:
+                    cur.execute(
+                        f"INSERT INTO {table} ({id_col}, {uid_col}, status) VALUES (%s, %s, 'active')",
+                        (item_id, claimant_uid)
+                    )
+
+                # 同步更新主表状态
+                if item_type == 'found':
+                    cur.execute(
+                        "UPDATE found_item SET status = 'claimed' WHERE found_id = %s AND status = 'pending'",
+                        (item_id,)
+                    )
+                else:
+                    cur.execute(
+                        "UPDATE lost_item SET status = 'found' WHERE lost_id = %s AND status = 'searching'",
+                        (item_id,)
+                    )
+
+                print(f"[claim] {item_type}={item_id} claimed by uid={claimant_uid}")
+                return True
+
+    def unclaim_item(self, item_type, item_id, claimant_uid):
+        """取消认领。
+
+        Returns:
+            True 表示取消成功，False 表示没有可取消的认领
+        """
+        table = 'user_claim_found' if item_type == 'found' else 'user_claim_lost'
+        id_col = 'found_id' if item_type == 'found' else 'lost_id'
+        uid_col = 'claimant_uid' if item_type == 'found' else 'finder_uid'
+
+        with self.txn() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    f"UPDATE {table} SET status = 'cancelled', updated_at = NOW() "
+                    f"WHERE {id_col} = %s AND {uid_col} = %s AND status = 'active'",
+                    (item_id, claimant_uid)
+                )
+                if cur.rowcount == 0:
+                    return False
+
+                # 恢复主表状态（如果没有其他活跃认领）
+                cur.execute(
+                    f"SELECT COUNT(*) FROM {table} WHERE {id_col} = %s AND status = 'active'",
+                    (item_id,)
+                )
+                if cur.fetchone()[0] == 0:
+                    if item_type == 'found':
+                        cur.execute(
+                            "UPDATE found_item SET status = 'pending' WHERE found_id = %s",
+                            (item_id,)
+                        )
+                    else:
+                        cur.execute(
+                            "UPDATE lost_item SET status = 'searching' WHERE lost_id = %s",
+                            (item_id,)
+                        )
+
+                print(f"[unclaim] {item_type}={item_id} unclaimed by uid={claimant_uid}")
+                return True
+
+    def check_claimed_by_user(self, item_type, item_id, uid):
+        """检查当前用户是否已认领该物品。"""
+        if not uid:
+            return False
+        table = 'user_claim_found' if item_type == 'found' else 'user_claim_lost'
+        id_col = 'found_id' if item_type == 'found' else 'lost_id'
+        uid_col = 'claimant_uid' if item_type == 'found' else 'finder_uid'
+
+        with self.txn() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    f"SELECT id FROM {table} WHERE {id_col} = %s AND {uid_col} = %s AND status = 'active'",
+                    (item_id, uid)
+                )
+                return cur.fetchone() is not None
+
+    def is_item_claimed(self, item_type, item_id):
+        """检查物品是否已被任何人认领（全局）。"""
+        table = 'user_claim_found' if item_type == 'found' else 'user_claim_lost'
+        id_col = 'found_id' if item_type == 'found' else 'lost_id'
+
+        with self.txn() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    f"SELECT COUNT(*) FROM {table} WHERE {id_col} = %s AND status = 'active'",
+                    (item_id,)
+                )
+                row = cur.fetchone()
+                return (row[0] if row else 0) > 0

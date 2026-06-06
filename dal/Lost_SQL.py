@@ -11,9 +11,19 @@ class Lost_SQL(MySQL):
         """发布寻物启事，同时增加 owner 的 lost_posted_count"""
         with self.txn() as conn:
             with conn.cursor() as cur:
+                # 防御：确保 user 记录存在（与 Find_SQL.report_found_item 对齐）
+                cur.execute("SELECT uid FROM user WHERE uid = %s", (owner_uid,))
+                if not cur.fetchone():
+                    # 懒初始化：account 存在但 user 记录缺失时自动补建
+                    cur.execute(
+                        "INSERT INTO user(uid, username, age, gender, campus) "
+                        "VALUES (%s, %s, %s, %s, %s)",
+                        (owner_uid, "用户名", 0, "未设置", 0)
+                    )
+                    print(f"[Lost_SQL] 懒初始化用户 {owner_uid} 的 user 记录")
                 cur.execute(
-                    "INSERT INTO lost_item (owner_uid, last_seen_time, last_seen_location, description) "
-                    "VALUES (%s, %s, %s, %s)",
+                    "INSERT INTO lost_item (owner_uid, last_seen_time, last_seen_location, description, status) "
+                    "VALUES (%s, %s, %s, %s, 'searching')",
                     (owner_uid, last_seen_time, location, description)
                 )
                 lost_id = cur.lastrowid

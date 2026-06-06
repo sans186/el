@@ -77,6 +77,40 @@ def api_unmatched():
         return jsonify({"success": False, "message": str(e)}), 500
 
 
+# ==================== 红点通知 API ====================
+
+@match_bp.route("/api/has-new-matches")
+@required_login_api
+def api_has_new_matches():
+    """
+    检查是否有新的匹配候选（用于铃铛红点）。
+    GET /match/api/has-new-matches
+    返回：{ "success": true, "has_new": true|false }
+    """
+    uid = session.get("uid")
+    try:
+        has_new = service.has_new_matches(uid)
+        return jsonify({"success": True, "has_new": has_new})
+    except Exception as e:
+        return jsonify({"success": False, "message": str(e)}), 500
+
+
+@match_bp.route("/api/mark-as-read", methods=["POST"])
+@required_login_api
+def api_mark_as_read():
+    """
+    标记用户已查看匹配页面（更新 last_match_view_time）。
+    POST /match/api/mark-as-read
+    返回：{ "success": true, "message": "已标记为已读" }
+    """
+    uid = session.get("uid")
+    try:
+        service.mark_as_read(uid)
+        return jsonify({"success": True, "message": "已标记为已读"})
+    except Exception as e:
+        return jsonify({"success": False, "message": str(e)}), 500
+
+
 # ==================== 用户信息 API ====================
 
 @match_bp.route("/api/me")

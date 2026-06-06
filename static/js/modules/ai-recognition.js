@@ -68,6 +68,51 @@ function showAIResult(data) {
     pubBtn.textContent = '发 布';
     pubBtn.disabled = false;
   }
+
+  // AI 识别成功后，添加"导航去附近的寄存点"按钮
+  addNavigationButton();
+}
+
+// ─── 添加"导航去附近的寄存点"按钮 ──────────────────
+function addNavigationButton() {
+  // 去重：避免多次识别重复添加按钮
+  if (document.getElementById('navToStationBtn')) return;
+
+  var pubActions = document.getElementById('pubActions');
+  var pubBtn = document.getElementById('pubBtn');
+  if (!pubActions || !pubBtn) return;
+
+  var navBtn = document.createElement('button');
+  navBtn.id = 'navToStationBtn';
+  navBtn.textContent = '🗺️ 导航去附近的寄存点';
+  navBtn.className = 'btn-nav-station';
+  navBtn.setAttribute('type', 'button');
+  navBtn.style.cssText =
+    'display:block;width:100%;padding:14px 10px;margin-bottom:10px;' +
+    'background:linear-gradient(135deg,#4A90D9,#357ABD);' +
+    'color:#fff;border:none;border-radius:12px;font-size:16px;font-weight:600;' +
+    'cursor:pointer;transition:opacity 0.2s;box-shadow:0 2px 8px rgba(74,144,217,0.3);';
+
+  navBtn.addEventListener('mouseenter', function() {
+    this.style.opacity = '0.9';
+  });
+  navBtn.addEventListener('mouseleave', function() {
+    this.style.opacity = '1';
+  });
+  navBtn.addEventListener('click', function() {
+    window.location.href = '/find/navigate';
+  });
+
+  // 在"发布"按钮之前插入
+  pubActions.insertBefore(navBtn, pubBtn);
+}
+
+// ─── 移除"导航去附近的寄存点"按钮（供外部调用）──────
+function removeNavigationButton() {
+  var navBtn = document.getElementById('navToStationBtn');
+  if (navBtn) {
+    navBtn.parentNode.removeChild(navBtn);
+  }
 }
 
 // ─── 创建或更新发布表单 ──────────────────────────
