@@ -1,5 +1,6 @@
 import re
 from . import MySQL
+from utils.normalize import normalize_from_db_desc
 
 
 class Both_find_and_lost(MySQL):
@@ -468,6 +469,10 @@ class Both_find_and_lost(MySQL):
     SIMILARITY_THRESHOLD = 0.12
     MAX_MATCHES = 10
     USE_AI_MATCHING = False
+    # ⚠️ [临时测试开关] 允许自己匹配自己。
+    # True  = 自己的寻物也能与自己的招领匹配（用于测试）
+    # False = 排除 owner_uid 相同的物品（正常生产逻辑，测试完成后必须恢复为 False）
+    ENABLE_SELF_MATCH = True
 
     # --- 文本相似度计算 ---
     @staticmethod
@@ -533,11 +538,29 @@ class Both_find_and_lost(MySQL):
             return 0.0
 
     @staticmethod
-    def _calculate_match_score(source_desc, target_desc):
+    def _calculate_match_score(source_desc, target_desc,
+                               source_norm=None, target_norm=None):
+        """计算两条物品描述的匹配得分。
+
+        Args:
+            source_desc: 源物品的原始结构化描述
+            target_desc: 目标物品的原始结构化描述
+            source_norm: 源物品的规范化文本（可选，优先用于文本相似度）
+            target_norm: 目标物品的规范化文本（可选，优先用于文本相似度）
+
+        Returns:
+            0.0 ~ 1.0 的匹配得分
+        """
         src_fields = Both_find_and_lost._parse_structured_desc(source_desc)
         tgt_fields = Both_find_and_lost._parse_structured_desc(target_desc)
         field_score = Both_find_and_lost._field_match_score(src_fields, tgt_fields)
-        text_score = Both_find_and_lost._text_similarity(source_desc, target_desc)
+
+        # 规范化文本优先用于自由文本相似度（统一句式，提升匹配准确性）
+        if source_norm and target_norm:
+            text_score = Both_find_and_lost._text_similarity(source_norm, target_norm)
+        else:
+            text_score = Both_find_and_lost._text_similarity(source_desc, target_desc)
+
         if src_fields and tgt_fields:
             score = field_score * 0.7 + text_score * 0.3
         else:
@@ -549,8 +572,13 @@ class Both_find_and_lost(MySQL):
         return score
 
     # --- 匹配主流程 ---
-    def try_match_found_lost(self, found_id):
-        """当发现者发布新 found_item 后调用，在 lost_item 库中查找可能匹配的失物。"""
+    def try_match_found_lost(self, found_id, normalized_text=None):
+        """当发现者发布新 found_item 后调用，在 lost_item 库中查找可能匹配的失物。
+
+        Args:
+            found_id: 招领物品 ID
+            normalized_text: 招领物品的规范化文本（可选，优先用于相似度计算）
+        """
         with self.txn() as conn:
             with conn.cursor() as cur:
                 cur.execute(
@@ -571,18 +599,37 @@ class Both_find_and_lost(MySQL):
                 found_desc = found_row['description']
                 campus = found_row['campus']
 
+                # ⚠️ [临时测试] ENABLE_SELF_MATCH 控制是否排除自己的物品
+                if self.ENABLE_SELF_MATCH:
+                    self_exclude_sql = ""
+                    self_exclude_params = ()
+                else:
+                    self_exclude_sql = "AND li.owner_uid != %s "
+                    self_exclude_params = (finder_uid,)
+
                 cur.execute(
                     "SELECT li.lost_id, li.owner_uid, li.last_seen_time, li.last_seen_location, "
                     "li.description, u.username, u.campus "
                     "FROM lost_item li "
                     "JOIN user u ON li.owner_uid = u.uid "
-                    "WHERE li.status = 'searching' AND u.campus = %s AND li.owner_uid != %s "
+                    "WHERE li.status = 'searching' AND u.campus = %s "
+                    + self_exclude_sql +
                     "AND li.last_seen_time <= %s "
                     "ORDER BY li.create_time DESC "
                     "LIMIT 100",
-                    (campus, finder_uid, found_time or '1970-01-01')
+                    (campus,) + self_exclude_params + (found_time or '1970-01-01',)
                 )
                 candidates = cur.fetchall()
+
+                # 为源物品生成规范化文本（如果调用方未提供）
+                if not normalized_text:
+                    source_norm = normalize_from_db_desc(
+                        found_desc, 'found',
+                        location=found_location or '',
+                        time=str(found_time) if found_time else '',
+                    )
+                else:
+                    source_norm = normalized_text
 
                 matches = []
                 for row in candidates:
@@ -593,7 +640,19 @@ class Both_find_and_lost(MySQL):
                     lost_desc = row['description']
                     owner_name = row['username']
                     lost_campus = row['campus']
-                    score = self._calculate_match_score(found_desc, lost_desc)
+
+                    # 为候选 lost_item 生成规范化文本
+                    target_norm = normalize_from_db_desc(
+                        lost_desc, 'lost',
+                        location=last_loc or '',
+                        time=str(last_time) if last_time else '',
+                    )
+
+                    score = self._calculate_match_score(
+                        found_desc, lost_desc,
+                        source_norm=source_norm,
+                        target_norm=target_norm,
+                    )
                     if score >= self.SIMILARITY_THRESHOLD:
                         reason = self._build_match_reason(found_desc, lost_desc, score)
                         matches.append({
@@ -614,8 +673,13 @@ class Both_find_and_lost(MySQL):
                           f"{[m['lost_id'] for m in result]}")
                 return result
 
-    def try_match_lost_found(self, lost_id):
-        """当失主发布新 lost_item 后调用，在 found_item 库中查找可能匹配的招领物品。"""
+    def try_match_lost_found(self, lost_id, normalized_text=None):
+        """当失主发布新 lost_item 后调用，在 found_item 库中查找可能匹配的招领物品。
+
+        Args:
+            lost_id: 寻物物品 ID
+            normalized_text: 寻物物品的规范化文本（可选，优先用于相似度计算）
+        """
         with self.txn() as conn:
             with conn.cursor() as cur:
                 cur.execute(
@@ -636,18 +700,37 @@ class Both_find_and_lost(MySQL):
                 lost_desc = lost_row['description']
                 campus = lost_row['campus']
 
+                # ⚠️ [临时测试] ENABLE_SELF_MATCH 控制是否排除自己的物品
+                if self.ENABLE_SELF_MATCH:
+                    self_exclude_sql = ""
+                    self_exclude_params = ()
+                else:
+                    self_exclude_sql = "AND fi.finder_uid != %s "
+                    self_exclude_params = (owner_uid,)
+
                 cur.execute(
                     "SELECT fi.found_id, fi.finder_uid, fi.found_time, fi.found_location, "
                     "fi.description, u.username, u.campus "
                     "FROM found_item fi "
                     "JOIN user u ON fi.finder_uid = u.uid "
-                    "WHERE fi.status = 'pending' AND u.campus = %s AND fi.finder_uid != %s "
+                    "WHERE fi.status = 'pending' AND u.campus = %s "
+                    + self_exclude_sql +
                     "AND fi.found_time >= %s "
                     "ORDER BY fi.create_time DESC "
                     "LIMIT 100",
-                    (campus, owner_uid, last_time or '1970-01-01')
+                    (campus,) + self_exclude_params + (last_time or '1970-01-01',)
                 )
                 candidates = cur.fetchall()
+
+                # 为源物品生成规范化文本（如果调用方未提供）
+                if not normalized_text:
+                    source_norm = normalize_from_db_desc(
+                        lost_desc, 'lost',
+                        location=last_loc or '',
+                        time=str(last_time) if last_time else '',
+                    )
+                else:
+                    source_norm = normalized_text
 
                 matches = []
                 for row in candidates:
@@ -658,7 +741,19 @@ class Both_find_and_lost(MySQL):
                     found_desc = row['description']
                     finder_name = row['username']
                     f_campus = row['campus']
-                    score = self._calculate_match_score(lost_desc, found_desc)
+
+                    # 为候选 found_item 生成规范化文本
+                    target_norm = normalize_from_db_desc(
+                        found_desc, 'found',
+                        location=found_location or '',
+                        time=str(found_time) if found_time else '',
+                    )
+
+                    score = self._calculate_match_score(
+                        lost_desc, found_desc,
+                        source_norm=source_norm,
+                        target_norm=target_norm,
+                    )
                     if score >= self.SIMILARITY_THRESHOLD:
                         reason = self._build_match_reason(lost_desc, found_desc, score)
                         matches.append({

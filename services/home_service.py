@@ -14,6 +14,7 @@ from utils.ai_tool import AITool
 from utils.user_tool import User_tool
 from utils.file_utils import GoodsFileTool
 from utils.recommend import RecommendEngine, RECOMMEND_CONFIG
+from utils.normalize import normalize_found_item, normalize_lost_item
 
 
 def _parse_datetime(value):
@@ -123,8 +124,14 @@ class HomeService:
                 saved_paths.append(img_path)
             result = AITool.analyze_images_structured(saved_paths)
             if not result:
-                raise RuntimeError("AI 分析失败，请重试")
+                raise RuntimeError("AI 分析失败：模型未能返回有效结果，请重试")
             return result
+        except RuntimeError:
+            # RuntimeError 已包含明确的错误信息，直接向上抛出
+            raise
+        except Exception as e:
+            # 其他意外错误（如文件保存失败），包装后抛出
+            raise RuntimeError(f"图片处理失败: {e}")
         finally:
             if temp_dir:
                 shutil.rmtree(temp_dir, ignore_errors=True)
@@ -172,7 +179,18 @@ class HomeService:
         # 先插入数据库，让 AUTO_INCREMENT 生成唯一 ID，避免 per-user 计数器导致主键重复
         found_id = self.find_db.report_found_item(uid, found_time, location, description)
         user_tool.insert_find_images(found_id, valid_images)
-        matches = self.cross_db.try_match_found_lost(found_id)
+
+        # 生成规范化文本用于匹配（统一句式，提升 AI 匹配准确性）
+        normalized_text = normalize_found_item(
+            title=category if category else '',
+            category=category if category else '',
+            description=(unique_details or note or ''),
+            color=colors if colors else '',
+            brand=brand_or_text if brand_or_text and brand_or_text != 'null' else '',
+            location=location if location else '',
+            found_time=found_time if found_time else '',
+        )
+        matches = self.cross_db.try_match_found_lost(found_id, normalized_text=normalized_text)
         return {'found_id': found_id, 'matches': matches}
 
     # ---------- 发布寻物启事 ----------
@@ -213,7 +231,18 @@ class HomeService:
         lost_time = _parse_datetime(lost_time)
 
         lost_id = self.lost_db.report_lost_item(uid, lost_time, lost_place, description, valid_images)
-        matches = self.cross_db.try_match_lost_found(lost_id)
+
+        # 生成规范化文本用于匹配（统一句式，提升 AI 匹配准确性）
+        normalized_text = normalize_lost_item(
+            title=item_name if item_name else '',
+            category=item_category if item_category else '',
+            description=item_desc if item_desc else '',
+            color='',
+            brand='',
+            location=lost_place if lost_place else '',
+            lost_time=lost_time if lost_time else '',
+        )
+        matches = self.cross_db.try_match_lost_found(lost_id, normalized_text=normalized_text)
         return {'lost_id': lost_id, 'matches': matches}
 
     # ---------- 匹配决策 ----------

@@ -9,12 +9,31 @@ function apiAnalyzeImage(photos) {
   var formData = new FormData();
   for (var i = 0; i < photos.length; i++) {
     var blob = base64ToBlob(photos[i].data);
+    // 跳过空 Blob（大小为 0 的无效数据）
+    if (!blob || blob.size === 0) {
+      console.warn('apiAnalyzeImage: 跳过空图片 photo_' + photos[i].id);
+      continue;
+    }
     formData.append('images', blob, 'photo_' + photos[i].id + '.jpg');
   }
   return fetch('/api/home/analyze-image', {
     method: 'POST',
     body: formData
-  }).then(function(resp) { return resp.json(); });
+  }).then(function(resp) {
+    // 先检查 HTTP 状态码，非 2xx 响应尝试提取错误详情
+    if (!resp.ok) {
+      return resp.json().then(function(errData) {
+        throw new Error(errData.detail || ('服务器错误 (HTTP ' + resp.status + ')'));
+      }).catch(function(parseErr) {
+        // 如果响应体不是 JSON，抛出通用网络错误
+        if (parseErr instanceof SyntaxError) {
+          throw new Error('服务器错误 (HTTP ' + resp.status + ')，请检查网络连接');
+        }
+        throw parseErr;  // 已经是 Error 对象，继续抛出
+      });
+    }
+    return resp.json();
+  });
 }
 
 // ─── 发布招领物品 ──────────────────────────────

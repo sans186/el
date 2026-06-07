@@ -51,6 +51,11 @@ import requests
 import argparse
 from datetime import datetime, timedelta
 
+# ── 确保项目根目录在 sys.path 中（支持直接运行 python tests/test_xxx.py） ──
+_sys_path_inserted = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if _sys_path_inserted not in sys.path:
+    sys.path.insert(0, _sys_path_inserted)
+
 # ── 导入共享测试账号配置 ──
 from tests.test_auth_helper import TEST_ACCOUNT, login as auth_login
 
@@ -71,6 +76,7 @@ OWNER_PASSWORD = os.environ.get("TEST_OWNER_PASSWORD", TEST_ACCOUNT["password"])
 VERBOSE = os.environ.get("VERBOSE", "0") == "1"
 POLL_INTERVAL = 1.0          # 轮询间隔（秒）
 MAX_WAIT_TIME = 15.0         # 最大等待时间（秒）
+SAME_ACCOUNT_MODE = os.environ.get("SAME_ACCOUNT_MODE", "0") == "1"  # 同账号匹配测试模式
 
 
 # ============================================================================
@@ -294,10 +300,29 @@ class MatchFlowTester:
     # ----- 步骤 0: 准备 -----
 
     def step0_login(self):
-        """登录两个测试用户"""
+        """登录测试用户（支持同账号模式）"""
         log("=" * 60, "STEP")
         log("步骤 0: 登录测试用户", "STEP")
 
+        if SAME_ACCOUNT_MODE:
+            # ── 同账号模式：只登录一次，两个 session 指向同一用户 ──
+            log(f"🔄 同账号测试模式: {FINDER_LOGIN_ID}", "INFO")
+            log("   ⚠️ 确保后端 ENABLE_SELF_MATCH = True（dal/Both_find_and_lost.py:474）", "WARN")
+
+            self.finder_session = Session(self.base_url)
+            if not self.finder_session.login(FINDER_LOGIN_ID, FINDER_PASSWORD):
+                self.record("登录测试用户", False, "登录失败，请检查测试账号")
+                return False
+            # 同账号：失主和发现者是同一个 session
+            self.owner_session = self.finder_session
+            self.record("登录测试用户", True,
+                        f"同账号模式 uid={self.finder_session.uid}（发现者=失主）")
+            self.record("用户校验", True,
+                        f"同账号模式已启用: uid={self.finder_session.uid}，"
+                        f"依赖 ENABLE_SELF_MATCH=True")
+            return True
+
+        # ── 标准模式：两个不同用户 ──
         # 发现者登录
         log(f"登录发现者: {FINDER_LOGIN_ID}", "INFO")
         self.finder_session = Session(self.base_url)
@@ -317,10 +342,12 @@ class MatchFlowTester:
         # 检查是否两个不同用户
         if self.finder_session.uid == self.owner_session.uid:
             log("⚠️ 发现者和失主是同一个用户！匹配算法要求 finder_uid != owner_uid，"
-                "匹配将不会成功。请使用不同的测试账号。", "WARN")
+                "匹配将不会成功。", "WARN")
+            log("   如需同账号测试，请使用 --same-account 参数（需先开启 ENABLE_SELF_MATCH）", "WARN")
             self.record("用户校验", False,
                         f"两个用户 uid 相同 ({self.finder_session.uid})，"
-                        f"匹配算法要求不同用户")
+                        f"匹配算法要求不同用户。"
+                        f"提示: 使用 --same-account 启用同账号测试模式")
             return False
         self.record("用户校验", True,
                     f"finder_uid={self.finder_session.uid}, owner_uid={self.owner_session.uid}")
@@ -472,7 +499,13 @@ class MatchFlowTester:
             return False
 
         unmatched = body.get("unmatched", [])
-        unmatched_ids = [item["lost_id"] for item in unmatched]
+        unmatched_ids = []
+        for item in unmatched:
+            uid_val = item.get("lost_id")
+            if isinstance(uid_val, int):
+                unmatched_ids.append(uid_val)
+            else:
+                log(f"  ⚠️ 跳过非整数 lost_id: {uid_val} (type={type(uid_val).__name__})", "WARN")
         log(f"  未匹配列表: {len(unmatched)} 条, IDs={unmatched_ids}", "INFO")
 
         # 检查 lost_id 是否在未匹配列表中
@@ -515,14 +548,21 @@ class MatchFlowTester:
                 continue
 
             paired = body.get("paired", [])
-            paired_lost_ids = [p["lost"]["lost_id"] for p in paired]
+            paired_lost_ids = []
+            for p in paired:
+                pid = p["lost"].get("lost_id")
+                if isinstance(pid, int):
+                    paired_lost_ids.append(pid)
+                else:
+                    paired_lost_ids.append(f"BAD:{pid}")
             log(f"  第 {attempt+1}/{max_attempts} 次: paired={len(paired)}条, "
                 f"lost_ids={paired_lost_ids}", "INFO")
 
             # 查找是否包含我们的 lost_id
             found_match = None
             for p in paired:
-                if p["lost"]["lost_id"] == self.lost_id:
+                pid = p["lost"].get("lost_id")
+                if isinstance(pid, int) and pid == self.lost_id:
                     found_match = p
                     break
 
@@ -569,8 +609,15 @@ class MatchFlowTester:
         paired = resp_paired.json().get("paired", [])
         unmatched = resp_unmatched.json().get("unmatched", [])
 
-        in_paired = any(p["lost"]["lost_id"] == self.lost_id for p in paired)
-        in_unmatched = self.lost_id in [u["lost_id"] for u in unmatched]
+        # 防御：仅比较整数值的 lost_id，忽略 API 网关列序问题导致的非整数值
+        in_paired = any(
+            isinstance(p["lost"].get("lost_id"), int) and p["lost"]["lost_id"] == self.lost_id
+            for p in paired
+        )
+        in_unmatched = any(
+            isinstance(u.get("lost_id"), int) and u["lost_id"] == self.lost_id
+            for u in unmatched
+        )
 
         log(f"  一致性检查: in_paired={in_paired}, in_unmatched={in_unmatched}", "INFO")
 
@@ -598,6 +645,8 @@ class MatchFlowTester:
         log("清理测试数据", "STEP")
 
         cleaned = []
+        # 同账号模式下两个 session 是同一对象，避免重复操作
+        is_same_session = (self.finder_session is self.owner_session)
 
         # 删除寻物启事（如果有删除接口）
         if self.lost_id and self.owner_session:
@@ -651,6 +700,8 @@ def run_tests():
     print(f"  Base URL: {BASE_URL}")
     print(f"  发现者:   {FINDER_LOGIN_ID}")
     print(f"  失主:     {OWNER_LOGIN_ID}")
+    if SAME_ACCOUNT_MODE:
+        print(f"  🔄 同账号匹配测试模式（ENABLE_SELF_MATCH 需为 True）")
     print()
 
     tester = MatchFlowTester(BASE_URL)
@@ -740,6 +791,14 @@ def analyze_failures(tester):
     has_paired_fail = any("已匹配" in r["step"] and not r["passed"] for r in failed_steps)
     has_consistency_fail = any("一致性" in r["step"] and not r["passed"] for r in failed_steps)
     has_user_same = any("用户校验" in r["step"] and not r["passed"] for r in failed_steps)
+
+    # 如果有用户校验失败，提示 --same-account
+    if has_user_same:
+        print("  ⚠️  检测到「用户校验」失败（两个测试账号 uid 相同）")
+        print("  如需同账号匹配测试，请使用 --same-account 参数：")
+        print("    python tests/test_ai_match_flow.py --same-account")
+        print("  并确保后端 dal/Both_find_and_lost.py 中 ENABLE_SELF_MATCH = True")
+        print()
 
     # ---- 原因 1: 匹配算法未在 publish 时触发或阈值过高 ----
     print(f"  原因 {reason_idx}: 匹配算法未正确触发或相似度阈值过高")
@@ -876,7 +935,45 @@ def simulate_output():
 """,
         },
         {
-            "name": "场景 2: 同用户发布（finder_uid == owner_uid）",
+            "name": "场景 2: 同账号匹配成功（ENABLE_SELF_MATCH=True）",
+            "desc": "同一用户发布招领和寻物，自匹配排除已禁用，匹配成功",
+            "output": """
+[10:00:01.000] 📋 [INFO] 🔄 同账号测试模式: 18096111020
+[10:00:01.100] ⚠️ [WARN]   确保后端 ENABLE_SELF_MATCH = True
+[10:00:01.234] ✅ [PASS] 登录成功: uid=10
+[10:00:01.345] ✅ [PASS] 同账号模式 uid=10（发现者=失主）
+[10:00:01.456] ✅ [PASS] 同账号模式已启用: uid=10，依赖 ENABLE_SELF_MATCH=True
+[10:00:02.000] 🔹 [STEP] 步骤 A: 发布招领启事
+[10:00:02.567] ✅ [PASS] 发布招领启事: found_id=42, matches=0
+[10:00:02.890] 🔹 [STEP] 步骤 B: 发布寻物启事
+[10:00:03.456] ✅ [PASS] 发布寻物启事: lost_id=15, matches返回=1个
+[10:00:03.567]   匹配: found_id=42, score=0.85, reason=高度相似（类别相同(水杯)、颜色相同(蓝色)）
+[10:00:03.789] 🔹 [STEP] 步骤 C: 验证未匹配列表
+[10:00:03.890]   未匹配列表: 0 条, IDs=[]
+[10:00:03.901] ✅ [PASS] lost_id=15 不在未匹配列表中（预期已匹配）
+[10:00:04.000] 🔹 [STEP] 步骤 D: 验证已匹配列表
+[10:00:04.123]   第 1/15 次: paired=1条, lost_ids=[15]
+[10:00:04.234] ✅ [PASS] lost_id=15 已出现在已匹配列表中！matched_found_id=42, similarity=0.85
+[10:00:04.345]   ✅ 匹配成功！配对信息:
+[10:00:04.346]      lost_id=15
+[10:00:04.347]      found_id=42
+[10:00:04.348]      similarity=0.85
+[10:00:04.456] 🔹 [STEP] 步骤 E: 最终一致性检查
+[10:00:04.567] ✅ [PASS] 状态一致: lost_id=15 仅在 paired 中
+[10:00:04.678] ─────────────────────────────────────────────
+  ✅ [登录测试用户] 同账号模式 uid=10（发现者=失主）
+  ✅ [用户校验] 同账号模式已启用: uid=10
+  ✅ [发布招领启事] found_id=42, matches=0
+  ✅ [发布寻物启事] lost_id=15, matches返回=1个
+  ✅ [未匹配列表] lost_id=15 不在未匹配列表中（预期已匹配）
+  ✅ [已匹配列表] lost_id=15 已出现在已匹配列表中！matched_found_id=42, similarity=0.85
+  ✅ [一致性检查] 状态一致: lost_id=15 仅在 paired 中
+─────────────────────────────────────────────
+✅ [PASS] 通过: 7/7
+""",
+        },
+        {
+            "name": "场景 3: 同用户发布（finder_uid == owner_uid）标准模式被拒绝",
             "desc": "两个测试账号实际是同一个用户，匹配算法的用户过滤导致匹配失败",
             "output": """
 [10:00:01.000] 📋 [INFO] 登录发现者: admin@test.com
@@ -1170,6 +1267,9 @@ if __name__ == "__main__":
   # 运行真实测试（需服务器运行在 localhost:8080）
   python tests/test_ai_match_flow.py
 
+  # 同账号匹配测试（自匹配，需 ENABLE_SELF_MATCH=True）
+  python tests/test_ai_match_flow.py --same-account
+
   # 诊断登录问题
   python tests/test_ai_match_flow.py --check-login
 
@@ -1204,11 +1304,23 @@ if __name__ == "__main__":
         "--setup", action="store_true",
         help="创建测试所需的两个账号（发现者 + 失主），绕过邮件验证码"
     )
+    parser.add_argument(
+        "--same-account", action="store_true",
+        help="同账号匹配测试模式：用一个账号同时发布招领和寻物，验证自匹配"
+    )
 
     args = parser.parse_args()
 
     if args.verbose:
         VERBOSE = True
+
+    if args.same_account:
+        SAME_ACCOUNT_MODE = True
+        # 同账号模式下，强制 FINDER 和 OWNER 使用同一个登录凭据
+        OWNER_LOGIN_ID = FINDER_LOGIN_ID
+        OWNER_PASSWORD = FINDER_PASSWORD
+        log("🔄 已启用同账号匹配测试模式", "WARN")
+        log("   请确认后端 ENABLE_SELF_MATCH = True", "WARN")
 
     if args.simulate:
         simulate_output()

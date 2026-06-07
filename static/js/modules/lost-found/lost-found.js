@@ -239,8 +239,8 @@ function renderCards(items) {
     var imgHtml;
     if (item.image) {
       imgHtml = '<img src="' + item.image + '" alt="' + title + '"'
-        + ' style="width:100%;height:100%;object-fit:cover;border-radius:10px;"'
-        + ' onerror="this.style.display=\'none\';this.nextElementSibling.style.display=\'flex\';"'
+        + ' loading="lazy"'
+        + ' onerror="var emoji=this.nextElementSibling;if(emoji){emoji.style.display=\'flex\'};this.remove();"'
         + '>';
       imgHtml += '<span class="card-emoji" style="display:none;">' + icon + '</span>';
     } else {

@@ -1,6 +1,7 @@
 from datetime import datetime
 from dal.Lost_SQL import Lost_SQL
 from dal.Both_find_and_lost import Both_find_and_lost
+from utils.normalize import normalize_lost_item
 
 
 class LostService:
@@ -27,7 +28,15 @@ class LostService:
             lost_id = self.lost_db.report_lost_item(
                 uid, last_seen_dt, last_seen_location, description, images
             )
-            matches = self.cross_db.try_match_lost_found(lost_id)
+            # 生成规范化文本用于匹配（统一句式，提升 AI 匹配准确性）
+            normalized_text = normalize_lost_item(
+                title='',
+                category='',
+                description=description if description else '',
+                location=last_seen_location if last_seen_location else '',
+                lost_time=last_seen_time if last_seen_time else '',
+            )
+            matches = self.cross_db.try_match_lost_found(lost_id, normalized_text=normalized_text)
             return {'success': True, 'lost_id': lost_id, 'matches': matches, 'error': None}
         except Exception as e:
             return {'success': False, 'error': str(e)}

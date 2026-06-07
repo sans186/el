@@ -53,8 +53,15 @@ def analyze_image():
     try:
         result = service.analyze_image(request.files.getlist('images'))
         return jsonify({"success": True, "result": result})
-    except Exception as e:
+    except ValueError as e:
+        # 客户端错误：参数不合法（如图片数量不对）
         return jsonify({"success": False, "detail": str(e)}), 400
+    except RuntimeError as e:
+        # 服务端错误：AI 调用失败（如 API 密钥无效、网络不通、模型返回异常）
+        return jsonify({"success": False, "detail": str(e)}), 502
+    except Exception as e:
+        # 其他未预期的错误
+        return jsonify({"success": False, "detail": f"服务器内部错误: {e}"}), 500
 
 
 # ---------- 发布拾物 ----------

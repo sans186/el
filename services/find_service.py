@@ -8,6 +8,7 @@ from dal.Find_SQL import Find_SQL
 from dal.Both_find_and_lost import Both_find_and_lost
 from utils.ai_tool import AITool
 from utils.file_utils import FindFileTool
+from utils.normalize import normalize_found_item
 
 
 class FindService:
@@ -62,7 +63,15 @@ class FindService:
             for f in os.listdir(temp_dir):
                 shutil.move(os.path.join(temp_dir, f), str(final_dir / f))
 
-            matches = self.cross_db.try_match_found_lost(found_id)
+            # 生成规范化文本用于匹配（统一句式，提升 AI 匹配准确性）
+            normalized_text = normalize_found_item(
+                title='',
+                category='',
+                description=description if description else '',
+                location=location if location else '',
+                found_time=found_time if found_time else '',
+            )
+            matches = self.cross_db.try_match_found_lost(found_id, normalized_text=normalized_text)
             return {
                 'success': True,
                 'found_id': found_id,

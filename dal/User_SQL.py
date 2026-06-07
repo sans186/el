@@ -77,27 +77,42 @@ class User_SQL(MySQL):
     # -------------------- 匹配通知时间 --------------------
 
     def get_last_match_view_time(self, uid):
-        """获取用户最后一次查看匹配页面的时间。"""
-        with self.txn() as conn:
-            with conn.cursor() as cur:
-                cur.execute(
-                    "SELECT last_match_view_time FROM user WHERE uid = %s",
-                    (uid,)
-                )
-                row = cur.fetchone()
-                if row:
-                    return row[0] if not hasattr(row, 'keys') else row['last_match_view_time']
-                return None
+        """获取用户最后一次查看匹配页面的时间。
+
+        如果 last_match_view_time 字段不存在（尚未执行 DDL），
+        安全降级返回 None，让所有匹配都视为"新匹配"。
+        """
+        try:
+            with self.txn() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        "SELECT last_match_view_time FROM user WHERE uid = %s",
+                        (uid,)
+                    )
+                    row = cur.fetchone()
+                    if row:
+                        return row[0] if not hasattr(row, 'keys') else row['last_match_view_time']
+                    return None
+        except Exception as e:
+            print(f"[User_SQL] get_last_match_view_time 失败（可能字段未创建）: {e}")
+            return None
 
     def update_last_match_view_time(self, uid):
-        """更新用户最后一次查看匹配页面的时间为 NOW()。"""
-        with self.txn() as conn:
-            with conn.cursor() as cur:
-                cur.execute(
-                    "UPDATE user SET last_match_view_time = NOW() WHERE uid = %s",
-                    (uid,)
-                )
-                print(f"用户 {uid} 的 last_match_view_time 已更新")
+        """更新用户最后一次查看匹配页面的时间为 NOW()。
+
+        如果 last_match_view_time 字段不存在（尚未执行 DDL），
+        安全跳过并打印提示。
+        """
+        try:
+            with self.txn() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        "UPDATE user SET last_match_view_time = NOW() WHERE uid = %s",
+                        (uid,)
+                    )
+                    print(f"用户 {uid} 的 last_match_view_time 已更新")
+        except Exception as e:
+            print(f"[User_SQL] update_last_match_view_time 失败（可能字段未创建）: {e}")
 
     def has_new_found_items_since(self, uid, since_time):
         """检查自 since_time 以来同校区是否有其他用户发布的新 found_item（潜在匹配源）。"""

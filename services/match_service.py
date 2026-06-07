@@ -78,7 +78,13 @@ class MatchService:
         # 通过 get_found_item_time 逐条查询
 
         for row in lost_items:
-            lost_id, last_time, last_loc, desc, status, create_time = row
+            # 使用键名访问而非位置解包：API 网关可能按字母序重排列
+            lost_id = row['lost_id']
+            last_time = row['last_seen_time']
+            last_loc = row['last_seen_location']
+            desc = row['description']
+            status = row['status']
+            create_time = row['create_time']
             matches = self.cross_db.try_match_lost_found(lost_id)
             if matches:
                 for m in matches:
@@ -128,14 +134,31 @@ class MatchService:
         每条记录包含 is_new_match 字段：
           - lost_item 的 create_time > 用户 last_match_view_time → True
           - 用户从未查看过匹配页面（last_match_view_time IS NULL）→ True
+
+        status 过滤规则（宽松）：
+          - 接受：'searching'、None、空字符串（视作"寻找中"）
+          - 排除：'found'（已找回）、'deleted'（已删除）、'claimed'（已认领）
         """
         last_view = self.user_db.get_last_match_view_time(uid)
         lost_items = self.lost_db.get_user_lost_items(uid)
         unmatched = []
+
+        # 终止状态：这些状态的物品不应出现在未匹配列表中
+        EXCLUDED_STATUSES = {'found', 'deleted', 'claimed', 'cancelled'}
+
         for row in lost_items:
-            lost_id, last_time, last_loc, desc, status, create_time = row
-            if status != "searching":
+            # 使用键名访问而非位置解包：API 网关可能按字母序重排列
+            lost_id = row['lost_id']
+            last_time = row['last_seen_time']
+            last_loc = row['last_seen_location']
+            desc = row['description']
+            status = row['status']
+            create_time = row['create_time']
+
+            # 宽松检查：仅排除明确的终止状态，searching/None/空字符串 均视为有效
+            if status and str(status).strip().lower() in EXCLUDED_STATUSES:
                 continue
+
             if self.cross_db.has_claim_for_lost(lost_id):
                 continue
             matches = self.cross_db.try_match_lost_found(lost_id)
