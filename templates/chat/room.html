@@ -277,10 +277,10 @@
 
     var convId = {{ conversation_id }};
     var myUid = {{ current_uid }};
-    var myName = '{{ other_name }}';
     var lastMsgId = {% if messages %}{{ messages[-1].id }}{% else %}0{% endif %};
     var POLL_INTERVAL = 2000;  /* 2 秒轮询，接近实时体验 */
     var pollTimer = null;
+    var pendingOptimisticContent = null;  // 乐观发送中内容，用于轮询去重
 
     var $messages = document.getElementById('chatRoomMessages');
     var $input = document.getElementById('chatRoomInput');
@@ -314,6 +314,7 @@
         .then(function(data) {
             if (data.error) {
                 showToast(data.error, 'error');
+                pendingOptimisticContent = null;
                 return;
             }
             $input.value = '';
@@ -324,6 +325,7 @@
             var timeStr = now.getFullYear() + '-' +
                 pad(now.getMonth() + 1) + '-' + pad(now.getDate()) + ' ' +
                 pad(now.getHours()) + ':' + pad(now.getMinutes()) + ':' + pad(now.getSeconds());
+            pendingOptimisticContent = content;
             appendMessage({
                 id: Date.now(),
                 sender_uid: myUid,
@@ -331,9 +333,15 @@
                 content: content,
                 created_at: timeStr
             }, true);
+            // 用服务端返回的真实 message_id 更新 lastMsgId，防止轮询重复拉取
+            if (data.message_id) {
+                lastMsgId = data.message_id;
+            }
+            setTimeout(function() { pendingOptimisticContent = null; }, 3000);
             $input.focus();
         })
         .catch(function() {
+            pendingOptimisticContent = null;
             showToast('发送失败，请重试', 'error');
         })
         .finally(function() {
@@ -364,7 +372,8 @@
         $messages.appendChild(row);
         scrollBottom(!isOptimistic);
 
-        if (m.id > lastMsgId) lastMsgId = m.id;
+        // 只有服务端消息才更新 lastMsgId，避免乐观消息的 Date.now() ID 污染轮询判断
+        if (!isOptimistic && m.id > lastMsgId) lastMsgId = m.id;
     }
 
     // 轮询新消息
@@ -373,7 +382,12 @@
             .then(function(r) { return r.json(); })
             .then(function(msgs) {
                 if (!msgs || !msgs.length) return;
-                var newMsgs = msgs.filter(function(m) { return m.id > lastMsgId; });
+                var newMsgs = msgs.filter(function(m) {
+                    if (m.id <= lastMsgId) return false;
+                    // 去重：跳过与乐观发送内容相同且发送者是自己的消息
+                    if (pendingOptimisticContent && m.sender_uid === myUid && m.content === pendingOptimisticContent) return false;
+                    return true;
+                });
                 if (newMsgs.length > 0) {
                     newMsgs.forEach(function(m) {
                         appendMessage(m, false);

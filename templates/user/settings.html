@@ -177,8 +177,8 @@
     <div class="preview-info">
       <div class="preview-name">{{ user.username or '未设置用户名' }}</div>
       <div class="preview-detail">
-        {% if user.gender and user.gender != '未设置' %}{{ user.gender }} · {% endif %}
-        {% if user.campus and user.campus != '0' %}{{ user.campus }}{% else %}未设置校区{% endif %}
+        {% if user.gender and user.gender in ('男', '女', '其他') %}{{ user.gender }} · {% endif %}
+        {% if user.campus and user.campus in ('仙林', '鼓楼', '浦口', '苏州') %}{{ user.campus }}{% else %}未设置校区{% endif %}
       </div>
     </div>
   </div>

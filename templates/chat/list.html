@@ -37,6 +37,49 @@
         align-items: center;
     }
 
+    /* 聊天类型切换标签 */
+    .chat-type-tabs {
+        display: flex;
+        gap: 0;
+        padding: 0 16px;
+        background: #fff;
+        border-bottom: 1px solid #f0f0f0;
+        flex-shrink: 0;
+    }
+    .chat-type-tab {
+        flex: 1;
+        padding: 10px 0;
+        border: none;
+        background: none;
+        font-size: 14px;
+        font-weight: 600;
+        color: #999;
+        cursor: pointer;
+        position: relative;
+        transition: color 0.2s;
+        text-align: center;
+    }
+    .chat-type-tab.active {
+        color: #E8734A;
+    }
+    .chat-type-tab.active::after {
+        content: '';
+        position: absolute;
+        bottom: 0;
+        left: 50%;
+        transform: translateX(-50%);
+        width: 28px;
+        height: 3px;
+        border-radius: 2px;
+        background: #E8734A;
+    }
+    .chat-type-tab .tab-count {
+        font-size: 11px;
+        font-weight: 400;
+        margin-left: 2px;
+        opacity: 0.6;
+    }
+
     /* 联系人卡片 */
     .chat-contacts {
         flex: 1;
@@ -241,6 +284,15 @@
         <div style="width:22px"></div><!-- 占位保持标题居中 -->
     </div>
 
+    <div class="chat-type-tabs">
+        <button class="chat-type-tab{% if current_type == 'lost_found' %} active{% endif %}" data-type="lost_found">
+            失物招领
+        </button>
+        <button class="chat-type-tab{% if current_type == 'goods' %} active{% endif %}" data-type="goods">
+            二手市场
+        </button>
+    </div>
+
     {% if conversations %}
     <div class="chat-contacts" id="chatContacts">
         {% for c in conversations %}
@@ -291,10 +343,23 @@
 <script>
 (function() {
     'use strict';
-    var POLL = 3000;
-    var timer = null;
+
+    // ── 标签切换（始终可用，不受列表是否为空影响）──
+    var currentType = '{{ current_type }}' || 'lost_found';
+    document.querySelectorAll('.chat-type-tab').forEach(function(tab) {
+        tab.addEventListener('click', function() {
+            var type = this.dataset.type;
+            if (type === currentType) return;
+            window.location.href = '/chat/list?type=' + type;
+        });
+    });
+
     var $contacts = document.getElementById('chatContacts');
     if (!$contacts) return;
+
+    // ── 以下仅在存在会话列表时初始化 ──
+    var POLL = 3000;
+    var timer = null;
 
     // ── 长按操作 ──
     var longPressTimer = null;
@@ -400,6 +465,7 @@
             }
             if (longPressFired && longPressTarget === this) {
                 triggerActionSheet(this);
+                longPressFired = false;
             }
             longPressTarget = null;
         });
@@ -433,6 +499,7 @@
             }
             if (longPressFired && longPressTarget === this) {
                 triggerActionSheet(this);
+                longPressFired = false;
                 longPressTarget = null;
             }
         });
@@ -462,7 +529,7 @@
 
     // ── 轮询刷新 ──
     timer = setInterval(function() {
-        fetch('/chat/api/conversations')
+        fetch('/chat/api/conversations?type=' + currentType)
             .then(function(r) { return r.json(); })
             .then(function(data) {
                 if (!data || !data.length) return;

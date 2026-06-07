@@ -939,7 +939,7 @@ function renderGoods(items) {
             ? `<img src="${escHtml(item.first_image)}" alt="" loading="lazy" onerror="this.style.display='none';this.parentElement.innerHTML='<div class=\\'goods-card-img-placeholder\\'>📦</div>'">`
             : '<div class="goods-card-img-placeholder">📦</div>';
 
-        const timeStr = item.create_time ? item.create_time.slice(0, 10) : '';
+        const timeStr = item.create_time ? formatDisplayTime(item.create_time).replace(/\s\d{2}:\d{2}$/, '') : '';
         const likesHtml = (item.likes_count && item.likes_count > 0)
             ? `<span class="goods-card-likes">❤️ ${item.likes_count}</span>` : '';
 
@@ -1050,7 +1050,7 @@ function renderDetailInfo(g) {
             <div class="detail-meta">
                 <div class="detail-meta-row"><span class="detail-meta-label">卖家</span><span class="detail-meta-value">${escHtml(g.seller_name || '匿名')}</span></div>
                 <div class="detail-meta-row"><span class="detail-meta-label">校区</span><span class="detail-meta-value">${CAMPUS_MAP[g.campus] || '未知'}</span></div>
-                <div class="detail-meta-row"><span class="detail-meta-label">发布时间</span><span class="detail-meta-value">${g.create_time ? g.create_time.slice(0, 16) : '未知'}</span></div>
+                <div class="detail-meta-row"><span class="detail-meta-label">发布时间</span><span class="detail-meta-value">${g.create_time ? formatDisplayTime(g.create_time) : '未知'}</span></div>
             </div>
         </div>
         <div class="detail-actions">

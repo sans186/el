@@ -482,16 +482,16 @@
       <h2 class="profile-name" id="personalName">{{ profile_user.username or '未设置用户名' }}</h2>
       <p class="profile-subtitle">
         <span id="personalAgeGender">
-          {% if is_self and profile_user.age %}{{ profile_user.age }}岁{% endif %}
-          {% if profile_user.gender and profile_user.gender != '未设置' %}
-            {% if is_self and profile_user.age %} · {% endif %}{{ profile_user.gender }}
+          {% if profile_user.age is not none and profile_user.age > 0 %}{{ profile_user.age }}岁{% endif %}
+          {% if profile_user.gender and profile_user.gender in ('男', '女', '其他') %}
+            {% if profile_user.age is not none and profile_user.age > 0 %} · {% endif %}{{ profile_user.gender }}
           {% endif %}
         </span>
-        <span id="personalCampus">{% if profile_user.campus and profile_user.campus != '0' %} · {{ profile_user.campus }}{% endif %}</span>
+        <span id="personalCampus">{% if profile_user.campus and profile_user.campus in ('仙林', '鼓楼', '浦口', '苏州') %} · {{ profile_user.campus }}{% endif %}</span>
       </p>
       <span class="profile-badge">诚信之星</span>
       <div class="profile-score">
-        <span class="score-num">{{ profile_user.credit_score or 0 }}</span>
+        <span class="score-num" id="profileCreditScore">{{ profile_user.credit_score or 0 }}</span>
         <span class="score-unit">积分</span>
       </div>
     </div>
@@ -690,6 +690,7 @@
 <script>
   var _isSelf = {{ 'true' if is_self else 'false' }};
   var _profileUid = {{ profile_user.uid }};
+  window.profileUserId = {{ profile_user.uid }};
 
   function showToast(msg) {
     // 本页使用独立的 #globalToast，去掉对 window.showToast 的自调用检查
@@ -801,9 +802,10 @@
               document.getElementById('personalName').textContent = reqData.username || '未设置用户名';
               var ageGender = '';
               if (reqData.age) ageGender += reqData.age + '岁';
-              if (reqData.gender) ageGender += (ageGender ? ' · ' : '') + reqData.gender;
+              if (reqData.gender && reqData.gender !== '保密') ageGender += (ageGender ? ' · ' : '') + reqData.gender;
               document.getElementById('personalAgeGender').textContent = ageGender;
-              document.getElementById('personalCampus').textContent = reqData.campus ? ' · ' + reqData.campus : '';
+              var validCampuses = ['仙林', '鼓楼', '浦口', '苏州'];
+              document.getElementById('personalCampus').textContent = validCampuses.indexOf(reqData.campus) >= 0 ? ' · ' + reqData.campus : '';
               editDiv.style.display = 'none';
               displayDiv.style.display = 'block';
             } else {
@@ -852,7 +854,7 @@
           if (typeof MAuth !== 'undefined' && MAuth.logout) {
             MAuth.logout();
           }
-          localStorage.removeItem('404hf_user');
+          localStorage.removeItem('a404hf_user');
           window.location.href = "{{ url_for('auth.logout') }}";
         }
       });
