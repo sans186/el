@@ -20,7 +20,7 @@ def _load_recommend_config():
             'campus_weight': ConfigLoader.get_float('recommend_campus_weight', 0.4),
             'want_weight': ConfigLoader.get_float('recommend_want_weight', 0.15),
             'time_decay': ConfigLoader.get_float('recommend_time_decay', 0.08),
-            'credit_weight': ConfigLoader.get_float('recommend_credit_weight', 0.08),
+            'credit_weight': ConfigLoader.get_float('recommend_credit_weight', 0.12),
             'cold_start': ConfigLoader.get_str('recommend_cold_start', 'recency'),
             'use_collaborative': True,
             'collaborative_weight': 0.3,
@@ -32,7 +32,7 @@ def _load_recommend_config():
         return {
             'home_top_n': 4, 'home_min_similarity': 0.7, 'market_page_size': 20,
             'campus_weight': 0.4, 'want_weight': 0.15, 'time_decay': 0.08,
-            'credit_weight': 0.08,
+            'credit_weight': 0.12,
             'cold_start': 'recency', 'use_collaborative': True,
             'collaborative_weight': 0.3, 'content_weight': 0.7,
             'hybrid_personal_ratio': 0.7, 'hybrid_hot_ratio': 0.3,

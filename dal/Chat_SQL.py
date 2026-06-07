@@ -70,32 +70,52 @@ class Chat_SQL(MySQL):
                 )
                 return conv_id
 
-    def get_user_conversations(self, uid: int):
+    def get_user_conversations(self, uid: int, source_type: str = None):
         """获取用户参与的所有会话列表（含最新消息预览和对方用户名）。
 
         使用 LEFT JOIN LATERAL (MySQL 8.0.14+) 替代相关子查询，
         避免每行执行两次独立子查询。
         过滤已删除会话，置顶会话优先排列。
+
+        source_type 可选值：
+          - 'lost_found': 仅失物招领相关会话
+          - 'goods': 仅二手市场相关会话
+          - None: 所有会话
         """
+        type_filter = ""
+        if source_type == "lost_found":
+            type_filter = "AND (li.lost_id IS NOT NULL OR fi.found_id IS NOT NULL OR c.item_id IS NULL)"
+        elif source_type == "goods":
+            type_filter = "AND g.goods_id IS NOT NULL"
+
+        sql = (
+            "SELECT c.id, c.item_id, c.created_at, c.is_pinned, "
+            "       lm.content AS last_msg, lm.created_at AS last_msg_time, "
+            "       other_u.uid AS other_uid, other_u.username AS other_name, "
+            "       CASE "
+            "         WHEN g.goods_id IS NOT NULL THEN 'goods' "
+            "         WHEN li.lost_id IS NOT NULL OR fi.found_id IS NOT NULL THEN 'lost_found' "
+            "         ELSE 'direct' "
+            "       END AS source_type "
+            "FROM conversations c "
+            "JOIN conversation_participants p ON c.id = p.conversation_id "
+            "JOIN conversation_participants other_p ON c.id = other_p.conversation_id AND other_p.uid != %s "
+            "JOIN user other_u ON other_p.uid = other_u.uid "
+            "LEFT JOIN lost_item li ON c.item_id = li.lost_id "
+            "LEFT JOIN found_item fi ON c.item_id = fi.found_id "
+            "LEFT JOIN goods g ON c.item_id = g.goods_id "
+            "LEFT JOIN LATERAL ("
+            "    SELECT content, created_at FROM messages m "
+            "    WHERE m.conversation_id = c.id "
+            "    ORDER BY m.created_at DESC LIMIT 1"
+            ") lm ON TRUE "
+            "WHERE p.uid = %s AND c.is_deleted = 0 "
+            + type_filter +
+            " ORDER BY c.is_pinned DESC, lm.created_at DESC"
+        )
         with self.txn() as conn:
             with conn.cursor() as cur:
-                cur.execute(
-                    "SELECT c.id, c.item_id, c.created_at, c.is_pinned, "
-                    "       lm.content AS last_msg, lm.created_at AS last_msg_time, "
-                    "       other_u.uid AS other_uid, other_u.username AS other_name "
-                    "FROM conversations c "
-                    "JOIN conversation_participants p ON c.id = p.conversation_id "
-                    "JOIN conversation_participants other_p ON c.id = other_p.conversation_id AND other_p.uid != %s "
-                    "JOIN user other_u ON other_p.uid = other_u.uid "
-                    "LEFT JOIN LATERAL ("
-                    "    SELECT content, created_at FROM messages m "
-                    "    WHERE m.conversation_id = c.id "
-                    "    ORDER BY m.created_at DESC LIMIT 1"
-                    ") lm ON TRUE "
-                    "WHERE p.uid = %s AND c.is_deleted = 0 "
-                    "ORDER BY c.is_pinned DESC, lm.created_at DESC",
-                    (uid, uid),
-                )
+                cur.execute(sql, (uid, uid))
                 return cur.fetchall()
 
     def get_conversation_other_participant(self, conv_id: int, current_uid: int):
@@ -159,9 +179,17 @@ class Chat_SQL(MySQL):
     # ------------------------------------------------------------------
 
     def send_message(self, conversation_id: int, sender_uid: int, content: str) -> int:
-        """发送一条消息，返回 message_id。"""
+        """发送一条消息，返回 message_id。需验证 sender_uid 是会话参与者。"""
         with self.txn() as conn:
             with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT 1 FROM conversation_participants "
+                    "WHERE conversation_id = %s AND uid = %s",
+                    (conversation_id, sender_uid),
+                )
+                if not cur.fetchone():
+                    raise PermissionError("不是会话参与者，无法发送消息")
+
                 cur.execute(
                     "INSERT INTO messages (conversation_id, sender_uid, content) VALUES (%s, %s, %s)",
                     (conversation_id, sender_uid, content),
@@ -169,10 +197,18 @@ class Chat_SQL(MySQL):
                 cur.execute("SELECT MAX(id) FROM messages")
                 return cur.fetchone()[0]
 
-    def get_messages(self, conversation_id: int, limit: int = 50):
-        """获取某个会话的消息列表（含发送者用户名），按时间升序。"""
+    def get_messages(self, conversation_id: int, uid: int, limit: int = 50):
+        """获取某个会话的消息列表（含发送者用户名），按时间升序。需验证 uid 是会话参与者。"""
         with self.txn() as conn:
             with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT 1 FROM conversation_participants "
+                    "WHERE conversation_id = %s AND uid = %s",
+                    (conversation_id, uid),
+                )
+                if not cur.fetchone():
+                    raise PermissionError("不是会话参与者，无法查看消息")
+
                 cur.execute(
                     "SELECT m.id, m.conversation_id, m.sender_uid, u.username, "
                     "       m.content, m.is_read, m.created_at "

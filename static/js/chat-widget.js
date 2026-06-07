@@ -27,12 +27,15 @@ var ChatWidget = (function () {
     var lastMsgId = 0;            // 上次拉取的最后一条消息 ID
     var pollTimer = null;
     var unreadTotal = 0;          // 总未读数（来自所有会话）
+    var currentWidgetType = 'lost_found';  // 当前聊天类型筛选: 'lost_found' | 'goods'
+    var pendingOptimisticContent = null;  // 乐观发送中内容，用于轮询去重
 
     // ─── DOM 缓存 ───
     var $panel, $entry, $badge, $messages, $contacts, $input, $sendBtn;
     var $headerTitle, $headerBack, $itemBar, $itemLink;
     var $inputArea, $listActions;
     var $actionOverlay, $actionSheet, $actionTitle, $actionPinBtn, $actionPinText, $actionDelBtn, $actionCancelBtn;
+    var $typeTabs;
     var longPressTimer = null;
     var longPressFired = false;
     var longPressTarget = null;
@@ -62,6 +65,7 @@ var ChatWidget = (function () {
         $actionPinText = _sel('chatWidgetActionPinText');
         $actionDelBtn = _sel('chatWidgetActionDelete');
         $actionCancelBtn = _sel('chatWidgetActionCancel');
+        $typeTabs = _sel('chatWidgetTypeTabs');
     }
 
     // ─── 初始化 ───
@@ -87,6 +91,10 @@ var ChatWidget = (function () {
             '  </div>' +
             '  <div id="chatWidgetItemBar" class="chat-item-bar">' +
             '    <span>📌 关联：</span><a id="chatWidgetItemLink" href="#" target="_blank"></a>' +
+            '  </div>' +
+            '  <div id="chatWidgetTypeTabs" class="chat-widget-type-tabs">' +
+            '    <button class="chat-widget-type-tab active" data-type="lost_found">失物招领</button>' +
+            '    <button class="chat-widget-type-tab" data-type="goods">二手市场</button>' +
             '  </div>' +
             '  <div id="chatWidgetMessages" class="chat-messages"></div>' +
             '  <div id="chatWidgetContacts" class="chat-contact-list show"></div>' +
@@ -163,6 +171,21 @@ var ChatWidget = (function () {
             this.style.height = 'auto';
             this.style.height = Math.min(this.scrollHeight, 80) + 'px';
         });
+
+        // 类型切换标签
+        if ($typeTabs) {
+            $typeTabs.querySelectorAll('.chat-widget-type-tab').forEach(function(tab) {
+                tab.addEventListener('click', function() {
+                    var type = this.dataset.type;
+                    if (type === currentWidgetType) return;
+                    currentWidgetType = type;
+                    $typeTabs.querySelectorAll('.chat-widget-type-tab').forEach(function(t) {
+                        t.classList.toggle('active', t.dataset.type === type);
+                    });
+                    renderContactList();
+                });
+            });
+        }
 
         // ESC 关闭面板
         document.addEventListener('keydown', function (e) {
@@ -262,6 +285,7 @@ var ChatWidget = (function () {
         $headerTitle.textContent = '消息';
         $headerBack.classList.remove('show');
         $itemBar.classList.remove('show');
+        if ($typeTabs) $typeTabs.classList.add('show');
         stopPolling();
         renderContactList();
         syncPinStates();
@@ -276,6 +300,7 @@ var ChatWidget = (function () {
         $sendBtn.disabled = false;
         $headerBack.classList.add('show');
         $headerTitle.textContent = activeOtherName || '聊天';
+        if ($typeTabs) $typeTabs.classList.remove('show');
         setTimeout(function () { $input.focus(); }, 100);
     }
 
@@ -315,6 +340,10 @@ var ChatWidget = (function () {
                             all[c.id].is_pinned = serverPinned;
                             changed = true;
                         }
+                        if (c.source_type && all[c.id].source_type !== c.source_type) {
+                            all[c.id].source_type = c.source_type;
+                            changed = true;
+                        }
                     }
                 });
                 if (changed) {
@@ -327,7 +356,12 @@ var ChatWidget = (function () {
 
     function renderContactList() {
         var all = getStoredConversations();
-        var ids = Object.keys(all);
+        var ids = Object.keys(all).filter(function(id) {
+            var st = all[id].source_type || 'direct';
+            if (currentWidgetType === 'lost_found') return st === 'lost_found' || st === 'direct';
+            if (currentWidgetType === 'goods') return st === 'goods';
+            return true;
+        });
         if (ids.length === 0) {
             $contacts.innerHTML =
                 '<div class="chat-empty">' +
@@ -403,6 +437,7 @@ var ChatWidget = (function () {
                 }
                 if (longPressFired && longPressTarget === this) {
                     _triggerWidgetAction(this);
+                    longPressFired = false;
                 }
                 longPressTarget = null;
             });
@@ -435,6 +470,7 @@ var ChatWidget = (function () {
                 }
                 if (longPressFired && longPressTarget === this) {
                     _triggerWidgetAction(this);
+                    longPressFired = false;
                     longPressTarget = null;
                 }
             });
@@ -563,11 +599,14 @@ var ChatWidget = (function () {
         return div;
     }
 
-    function appendMessages(newMsgs) {
+    function appendMessages(newMsgs, isOptimistic) {
         newMsgs.forEach(function (m) {
-            if (m.id > lastMsgId) {
+            if (isOptimistic || m.id > lastMsgId) {
                 $messages.appendChild(_createBubble(m));
-                lastMsgId = m.id;
+                // 只有服务端消息才更新 lastMsgId，避免乐观消息的 Date.now() ID 污染轮询判断
+                if (!isOptimistic) {
+                    lastMsgId = m.id;
+                }
                 // 更新本地存储
                 var stored = getStoredConversations();
                 if (stored[activeConvId]) {
@@ -595,6 +634,7 @@ var ChatWidget = (function () {
             .then(function (data) {
                 if (data.error) {
                     _showPanelToast(data.error);
+                    pendingOptimisticContent = null;
                     return;
                 }
                 $input.value = '';
@@ -607,12 +647,18 @@ var ChatWidget = (function () {
                     String(now.getHours()).padStart(2, '0') + ':' +
                     String(now.getMinutes()).padStart(2, '0') + ':' +
                     String(now.getSeconds()).padStart(2, '0');
+                pendingOptimisticContent = content;
                 appendMessages([{
                     id: Date.now(),
                     sender_uid: _myUid(),
                     content: content,
                     created_at: timeStr
-                }]);
+                }], true);
+                // 用服务端返回的真实 message_id 更新 lastMsgId，防止轮询重复拉取
+                if (data.message_id) {
+                    lastMsgId = data.message_id;
+                }
+                setTimeout(function() { pendingOptimisticContent = null; }, 3000);
                 // 更新存储
                 saveConversation(activeConvId, {
                     other_name: activeOtherName,
@@ -622,6 +668,7 @@ var ChatWidget = (function () {
                 $input.focus();
             })
             .catch(function () {
+                pendingOptimisticContent = null;
                 _showPanelToast('发送失败，请重试');
             })
             .finally(function () {
@@ -639,7 +686,13 @@ var ChatWidget = (function () {
                 .then(function (r) { return r.json(); })
                 .then(function (msgs) {
                     if (!msgs || !msgs.length) return;
-                    var newMsgs = msgs.filter(function (m) { return m.id > lastMsgId; });
+                    var myUid = _myUid();
+                    var newMsgs = msgs.filter(function (m) {
+                        if (m.id <= lastMsgId) return false;
+                        // 去重：跳过与乐观发送内容相同且发送者是自己的消息
+                        if (pendingOptimisticContent && m.sender_uid === myUid && m.content === pendingOptimisticContent) return false;
+                        return true;
+                    });
                     if (newMsgs.length > 0) {
                         appendMessages(newMsgs);
                     }
@@ -693,10 +746,11 @@ var ChatWidget = (function () {
 
         /**
          * 通过物品 ID 发起聊天（创建/获取会话并打开）
-         * @param {number} itemId   - lost_id 或 found_id 或 goods_id
-         * @param {string} otherName - 对方用户名（用于显示）
+         * @param {number} itemId     - lost_id 或 found_id 或 goods_id
+         * @param {string} otherName  - 对方用户名（用于显示）
+         * @param {string} sourceType - 'lost_found' | 'goods'（用于分类筛选）
          */
-        openWithItem: function (itemId, otherName) {
+        openWithItem: function (itemId, otherName, sourceType) {
             if (!itemId) return;
             if (!$panel) init();
 
@@ -708,6 +762,7 @@ var ChatWidget = (function () {
                         saveConversation(convId, {
                             other_name: otherName || '对方',
                             item_id: itemId,
+                            source_type: sourceType || 'direct',
                             last_time: new Date().toISOString().replace('T', ' ').substring(0, 19)
                         });
                         openConversation(convId, otherName, itemId);

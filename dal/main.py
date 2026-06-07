@@ -277,9 +277,55 @@ class MySQL:
                     (delta, uid)
                 )
 
+    def _insert_credit_log(self, uid, points, action, title, related_id=None, conn=None):
+        """插入积分变动日志，conn 由外部事务传入时不提交。"""
+        if conn is None:
+            with self.txn() as new_conn:
+                return self._insert_credit_log(uid, points, action, title, related_id, new_conn)
+
+        with conn.cursor() as cur:
+            cur.execute(
+                "INSERT INTO credit_log (uid, points, action, title, related_id) "
+                "VALUES (%s, %s, %s, %s, %s)",
+                (uid, points, action, title, related_id)
+            )
+
     def _increment_user_stat(self, uid, field, conn=None):
         """+1 快捷方法，保留向后兼容。"""
         self._change_user_stat(uid, field, 1, conn)
+
+    def get_credit_log(self, uid, limit=30, offset=0):
+        """获取用户积分变动记录"""
+        with self.txn() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT id, uid, points, action, title, related_id, created_at "
+                    "FROM credit_log WHERE uid = %s "
+                    "ORDER BY created_at DESC LIMIT %s OFFSET %s",
+                    (uid, limit, offset)
+                )
+                rows = cur.fetchall()
+                result = []
+                for row in rows:
+                    result.append({
+                        'id': row[0] if not hasattr(row, 'keys') else row['id'],
+                        'uid': row[1] if not hasattr(row, 'keys') else row['uid'],
+                        'points': row[2] if not hasattr(row, 'keys') else row['points'],
+                        'action': row[3] if not hasattr(row, 'keys') else row['action'],
+                        'title': row[4] if not hasattr(row, 'keys') else row['title'],
+                        'related_id': row[5] if not hasattr(row, 'keys') else row['related_id'],
+                        'created_at': str(row[6]) if not hasattr(row, 'keys') else str(row['created_at']),
+                    })
+                return result
+
+    def get_total_platform_points(self):
+        """获取全平台用户积分总和（用于首页统计展示）"""
+        with self.txn() as conn:
+            with conn.cursor() as cur:
+                cur.execute("SELECT SUM(credit_score) FROM user")
+                row = cur.fetchone()
+                total = row[0] if row else 0
+                return total or 0
 
     # -------------------- 连接池管理 --------------------
     @staticmethod

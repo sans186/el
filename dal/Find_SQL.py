@@ -69,7 +69,10 @@ class Find_SQL(MySQL):
                             found_id = row[0] if not hasattr(row, 'keys') else row['found_id']
 
                 self._change_user_stat(finder_uid, "found_reported_count", 1, conn)
-                print(f"失物招领 {found_id} 已登记")
+                self._change_user_stat(finder_uid, "credit_score", 10, conn)
+                self._insert_credit_log(finder_uid, 10, "publish_found",
+                                        "发布发现的失物", found_id, conn)
+                print(f"失物招领 {found_id} 已登记，积分+10")
                 return found_id
 
     def delete_found_item(self, found_id):
@@ -266,3 +269,15 @@ class Find_SQL(MySQL):
     @staticmethod
     def is_expired(create_time, days=7):
         return datetime.now() - create_time > timedelta(days=days)
+
+    def count_today_found_items(self, uid):
+        """统计用户今日发布的 found_item 数量（用于每日限制检查）。"""
+        with self.txn() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT COUNT(*) FROM found_item "
+                    "WHERE finder_uid = %s AND DATE(create_time) = CURDATE()",
+                    (uid,)
+                )
+                row = cur.fetchone()
+                return row[0] if row else 0

@@ -322,16 +322,18 @@ class Station_SQL(MySQL):
                 conn.close()
 
     def receive_item(self, found_id, station_id, operator_uid):
-        """确认接收物品: pending_review → available"""
+        """确认接收物品: pending_review → available，同时奖励发现者 +20 积分"""
         with self.txn() as conn:
             with conn.cursor() as cur:
                 cur.execute(
-                    "SELECT station_id, station_status FROM found_item "
+                    "SELECT station_id, station_status, finder_uid FROM found_item "
                     "WHERE found_id = %s FOR UPDATE", (found_id,))
                 row = cur.fetchone()
                 if not row:
                     raise ValueError("物品不存在")
-                item_station_id, current_status = row
+                item_station_id = row['station_id'] if hasattr(row, 'keys') else row[0]
+                current_status = row['station_status'] if hasattr(row, 'keys') else row[1]
+                finder_uid = row['finder_uid'] if hasattr(row, 'keys') else row[2]
                 if item_station_id != station_id:
                     raise ValueError("物品不属于此站点")
                 if current_status != 'pending_review':
@@ -342,6 +344,13 @@ class Station_SQL(MySQL):
                     "station_received_at = NOW(), station_confirmed_by = %s "
                     "WHERE found_id = %s",
                     (operator_uid, found_id))
+
+                # 奖励发现者 +20 积分（线下站点管理员确认入库）
+                if finder_uid:
+                    self._change_user_stat(finder_uid, "credit_score", 20, conn)
+                    self._insert_credit_log(finder_uid, 20, "station_confirm",
+                                            "物品送达线下站点并确认入库", found_id, conn)
+                    print(f"站点确认入库 found_id={found_id}，发现者 uid={finder_uid} 积分+20")
 
                 # 记录日志
                 cur.execute(

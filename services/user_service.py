@@ -44,32 +44,60 @@ class UserService:
 
     def update_profile(self, uid, data):
         allowed = ['username', 'age', 'gender', 'campus', 'phone_number']
+        errors = []
         for field in allowed:
-            if field in data:
-                value = data[field]
-                if field == 'username':
-                    if not value or not value.strip():
-                        raise ValueError('用户名不能为空')
-                    value = value.strip()
-                elif field == 'age':
-                    if not value or str(value).strip() == '':
-                        continue  # 允许年龄为空，跳过更新
-                    value = int(value)
-                    if value <= 0 or value > 150:
-                        raise ValueError('年龄不合法')
-                elif field == 'gender':
-                    if value not in ('男', '女', '其他', '保密'):
-                        raise ValueError('性别不合法')
-                elif field == 'campus':
-                    if value and value not in ('仙林', '鼓楼', '浦口', '苏州'):
-                        raise ValueError('校区不合法')
-                elif field == 'phone_number':
-                    if value and not re.match(r"^1[3-9]\d{9}$", value):
-                        raise ValueError('手机号格式错误')
-                    if value:
-                        self.account_db.update_phone(uid, value)
+            if field not in data:
+                continue
+            value = data[field]
+            if field == 'username':
+                if not value or not value.strip():
+                    errors.append('用户名不能为空')
                     continue
+                value = value.strip()
+            elif field == 'age':
+                if value is None or (isinstance(value, str) and value.strip() == ''):
+                    continue  # 允许年龄为空
+                try:
+                    value = int(value)
+                except (ValueError, TypeError):
+                    errors.append('年龄格式不合法')
+                    continue
+                if value <= 0 or value > 150:
+                    errors.append('年龄不合法(1-150)')
+                    continue
+            elif field == 'gender':
+                if value is None or (isinstance(value, str) and value.strip() == ''):
+                    continue  # 允许性别为空
+                if value not in ('男', '女', '其他', '保密'):
+                    errors.append('性别不合法')
+                    continue
+            elif field == 'campus':
+                if value is None or (isinstance(value, str) and value.strip() == ''):
+                    continue  # 允许校区为空
+                value = value.strip()
+                if value not in ('仙林', '鼓楼', '浦口', '苏州'):
+                    errors.append('校区不合法')
+                    continue
+            elif field == 'phone_number':
+                if isinstance(value, str):
+                    value = value.strip()
+                if not value:
+                    continue  # 手机号为空则跳过
+                if not re.match(r"^1[3-9]\d{9}$", str(value)):
+                    errors.append('手机号格式错误')
+                    continue
+                try:
+                    self.account_db.update_phone(uid, str(value))
+                except Exception as e:
+                    errors.append(f'手机号保存失败: {e}')
+                continue
+            try:
                 self.user_db.update_user_info(uid, field, value)
+            except Exception as e:
+                errors.append(f'{field}保存失败: {e}')
+
+        if errors:
+            raise ValueError('; '.join(errors))
 
     def update_avatar(self, uid, file):
         """保存用户头像到 static/users/{uid}/avatar.jpg"""

@@ -178,6 +178,32 @@ def feedback_detail(feedback_id):
     return jsonify({"success": True, "feedback": fb})
 
 
+# ---------- 平台统计 ----------
+@home_bp.route("/platform-stats")
+def platform_stats():
+    """全平台统计数据（用于首页 hero 展示）"""
+    from dal.main import MySQL
+    from dal.Find_SQL import Find_SQL
+    from dal.Lost_SQL import Lost_SQL
+    db = MySQL()
+    find_db = Find_SQL()
+    lost_db = Lost_SQL()
+    try:
+        total_points = db.get_total_platform_points()
+        claimed_items = find_db.get_found_library(status='claimed')
+        searching_items = lost_db.get_lost_library(status='searching')
+        return jsonify({
+            "code": 0,
+            "data": {
+                "total_points": total_points,
+                "claimed_count": len(claimed_items),
+                "searching_count": len(searching_items),
+            }
+        })
+    except Exception as e:
+        return jsonify({"code": -1, "message": str(e)}), 500
+
+
 # ---------- 二手推荐 ----------
 @home_bp.route("/goods-recommend")
 @login_required_api

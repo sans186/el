@@ -147,6 +147,45 @@
 .chat-item-bar.show { display: flex; align-items: center; gap: 6px; }
 .chat-item-bar a { color: #E8734A; text-decoration: none; font-weight: 600; }
 
+/* ---------- 类型切换标签 ---------- */
+.chat-widget-type-tabs {
+    display: none;
+    gap: 0;
+    padding: 0;
+    background: #fff;
+    border-bottom: 1px solid #f0f0f0;
+    flex-shrink: 0;
+}
+.chat-widget-type-tabs.show { display: flex; }
+
+.chat-widget-type-tab {
+    flex: 1;
+    padding: 9px 0;
+    border: none;
+    background: none;
+    font-size: 13px;
+    font-weight: 600;
+    color: #999;
+    cursor: pointer;
+    position: relative;
+    transition: color 0.2s;
+    text-align: center;
+}
+.chat-widget-type-tab.active {
+    color: #E8734A;
+}
+.chat-widget-type-tab.active::after {
+    content: '';
+    position: absolute;
+    bottom: 0;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 24px;
+    height: 3px;
+    border-radius: 2px;
+    background: #E8734A;
+}
+
 /* ---------- 联系人列表 ---------- */
 .chat-contact-list {
     flex: 1;

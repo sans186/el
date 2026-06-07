@@ -226,6 +226,8 @@ class Both_find_and_lost(MySQL):
                 # 4. 增加 finder 统计
                 self._change_user_stat(finder_uid, "handover_success_count", 1, conn)
                 self._change_user_stat(finder_uid, "credit_score", credit_bonus, conn)
+                self._insert_credit_log(finder_uid, credit_bonus, "claim_confirm",
+                                        "成功归还物品，认领已确认", found_id, conn)
                 # 5. 如果关联了 lost_item，同步更新并维护计数
                 if lost_id:
                     cur.execute(

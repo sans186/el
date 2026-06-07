@@ -43,7 +43,7 @@ TABLES = {
             handover_success_count INT NOT NULL DEFAULT 0 COMMENT '成功移交失物总数',
             goods_on_sale_count INT NOT NULL DEFAULT 0 COMMENT '在卖商品数',
             goods_sold_count INT NOT NULL DEFAULT 0 COMMENT '已卖商品数',
-            credit_score INT NOT NULL DEFAULT 100 COMMENT '信用值',
+            credit_score INT NOT NULL DEFAULT 500 COMMENT '信用值',
             FOREIGN KEY (uid) REFERENCES account(uid) ON DELETE CASCADE
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
     """,
@@ -253,6 +253,20 @@ TABLES = {
             updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
     """,
+    "credit_log": """
+        CREATE TABLE IF NOT EXISTS credit_log(
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            uid INT NOT NULL COMMENT '用户uid',
+            points INT NOT NULL COMMENT '积分变动（正值增加，负值减少）',
+            action VARCHAR(50) NOT NULL COMMENT '动作类型: publish_found, station_confirm, claim_confirm',
+            title VARCHAR(255) NOT NULL COMMENT '变动标题',
+            related_id INT DEFAULT NULL COMMENT '关联ID（found_id等）',
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (uid) REFERENCES user(uid) ON DELETE CASCADE,
+            INDEX idx_credit_uid (uid),
+            INDEX idx_credit_created (created_at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+    """,
     "search_history": """
         CREATE TABLE IF NOT EXISTS search_history(
             id INT AUTO_INCREMENT PRIMARY KEY,
@@ -289,7 +303,7 @@ user 表：用户个人资料与行为统计
 - handover_success_count  : 成功移交失物总数（捡到物品成功归还次数）
 - goods_on_sale_count     : 在卖商品数（当前仍为 on_sale 状态的商品数）
 - goods_sold_count        : 已卖商品数（历史售出的商品数）
-- credit_score            : 信用值，默认 100，根据行为增减
+- credit_score            : 信用值，默认 500，根据行为增减
 """
 
 """
@@ -402,5 +416,19 @@ UPGRADE_STATEMENTS = [
         created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '搜索时间',
         INDEX idx_search_history_uid (uid),
         INDEX idx_search_history_created (created_at)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
+
+    # --- v2.0 积分日志表 ---
+    """CREATE TABLE IF NOT EXISTS credit_log(
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        uid INT NOT NULL COMMENT '用户uid',
+        points INT NOT NULL COMMENT '积分变动（正值增加，负值减少）',
+        action VARCHAR(50) NOT NULL COMMENT '动作类型: publish_found, station_confirm, claim_confirm',
+        title VARCHAR(255) NOT NULL COMMENT '变动标题',
+        related_id INT DEFAULT NULL COMMENT '关联ID（found_id等）',
+        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (uid) REFERENCES user(uid) ON DELETE CASCADE,
+        INDEX idx_credit_uid (uid),
+        INDEX idx_credit_created (created_at)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
 ]

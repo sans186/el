@@ -16,12 +16,20 @@ chat_bp = Blueprint("chat", __name__)
 @required_login
 @chat_bp.route("/list")
 def list_conversations():
-    """聊天列表页面"""
+    """聊天列表页面
+
+    Query params:
+        type: 可选 'lost_found' | 'goods'，不传默认 'lost_found'
+    """
     uid = session.get("uid")
-    conversations = chat_db.get_user_conversations(uid)
+    source_type = request.args.get("type") or "lost_found"
+    if source_type not in ("lost_found", "goods"):
+        source_type = "lost_found"
+    conversations = chat_db.get_user_conversations(uid, source_type=source_type)
     return render_template("chat/list.html",
                            conversations=conversations,
                            current_uid=uid,
+                           current_type=source_type,
                            active_tab="lost",
                            default_route="home")
 
@@ -33,9 +41,16 @@ def list_conversations():
 @required_login
 @chat_bp.route("/api/conversations")
 def api_conversations():
-    """获取当前用户的会话列表 JSON"""
+    """获取当前用户的会话列表 JSON
+
+    Query params:
+        type: 可选 'lost_found' | 'goods'，不传则返回全部
+    """
     uid = session.get("uid")
-    conversations = chat_db.get_user_conversations(uid)
+    source_type = request.args.get("type") or None
+    if source_type not in (None, "lost_found", "goods"):
+        source_type = None
+    conversations = chat_db.get_user_conversations(uid, source_type=source_type)
     result = []
     for c in conversations:
         result.append({
@@ -47,6 +62,7 @@ def api_conversations():
             "other_uid": c["other_uid"],
             "other_name": c["other_name"] or "对方",
             "is_pinned": bool(c.get("is_pinned", 0)),
+            "source_type": c.get("source_type", "direct"),
         })
     return jsonify(result)
 
@@ -206,7 +222,11 @@ def start_conversation_with_user():
 def room(conversation_id):
     """聊天页面"""
     uid = session.get("uid")
-    messages = chat_db.get_messages(conversation_id)
+    try:
+        messages = chat_db.get_messages(conversation_id, uid)
+    except PermissionError:
+        flash("无权访问此会话", "error")
+        return redirect(url_for("chat.list_conversations"))
 
     # 从 participants 表获取对方用户信息
     other = chat_db.get_conversation_other_participant(conversation_id, uid)
@@ -236,6 +256,11 @@ def room(conversation_id):
 def conversation_info(conversation_id):
     """获取会话信息 JSON（对方用户名等）"""
     uid = session.get("uid")
+    try:
+        # 先验证当前用户是会话参与者
+        chat_db.get_messages(conversation_id, uid, limit=0)
+    except PermissionError:
+        return jsonify({"error": "无权访问此会话"}), 403
     other = chat_db.get_conversation_other_participant(conversation_id, uid)
     if other:
         return jsonify({
@@ -268,7 +293,12 @@ def send_message(conversation_id):
         return redirect(url_for("chat.room", conversation_id=conversation_id))
 
     try:
-        chat_db.send_message(conversation_id, uid, content)
+        msg_id = chat_db.send_message(conversation_id, uid, content)
+    except PermissionError as e:
+        if request.is_json:
+            return jsonify({"error": str(e)}), 403
+        flash(str(e), "error")
+        return redirect(url_for("chat.room", conversation_id=conversation_id))
     except Exception as e:
         traceback.print_exc()
         if request.is_json:
@@ -277,7 +307,7 @@ def send_message(conversation_id):
         return redirect(url_for("chat.room", conversation_id=conversation_id))
 
     if request.is_json:
-        return jsonify({"success": True})
+        return jsonify({"success": True, "message_id": msg_id})
 
     return redirect(url_for("chat.room", conversation_id=conversation_id))
 
@@ -286,7 +316,14 @@ def send_message(conversation_id):
 @chat_bp.route("/<int:conversation_id>/messages")
 def get_messages(conversation_id):
     """获取消息列表 JSON（供轮询/刷新使用）。"""
-    messages = chat_db.get_messages(conversation_id)
+    uid = session.get("uid")
+    try:
+        messages = chat_db.get_messages(conversation_id, uid)
+    except PermissionError:
+        return jsonify({"error": "无权查看此会话"}), 403
+    except Exception as e:
+        traceback.print_exc()
+        return jsonify({"error": str(e)}), 500
     result = []
     for m in messages:
         result.append({

@@ -49,6 +49,23 @@ function safeId(id) {
 
 // ─── Render: Home ─────────────────────────────────
 function renderHome() {
+  // 从后端获取全平台统计数据
+  fetch('/home/platform-stats', { credentials: 'same-origin' })
+    .then(function(resp) { return resp.json(); })
+    .then(function(data) {
+      if (data.code === 0 && data.data) {
+        var el1 = document.getElementById('statFound');
+        var el2 = document.getElementById('statOnline');
+        var el3 = document.getElementById('statPoints');
+        if (el1) el1.textContent = (data.data.claimed_count || 0).toLocaleString();
+        if (el2) el2.textContent = (data.data.searching_count || 0).toLocaleString();
+        if (el3) el3.textContent = (data.data.total_points || 0).toLocaleString();
+      }
+    })
+    .catch(function() {
+      // 静默失败，保留默认占位数值
+    });
+
   try {
     var stored = localStorage.getItem('newLostItem');
     if (stored) {
@@ -61,20 +78,6 @@ function renderHome() {
     console.warn('[主页] 读取新物品缓存失败:', e);
   }
 
-  var homeFeedList = document.getElementById('homeFeedList');
-  if (homeFeedList) {
-    homeFeedList.innerHTML = Store.lostItems.slice(0, 3).map(function(item, idx) {
-      var sid = safeId(item.id);
-      return '<div class="feed-card"' + (sid ? ' onclick="Router.goTo(\'detail\',{id:' + sid + '})"' : '') + ' style="animation-delay:' + (idx * 0.08) + 's">' +
-        '<div class="feed-card-img">' + getItemImage(item) + '</div>' +
-        '<div class="feed-card-body">' +
-          '<div class="feed-card-title">' + item.title + '</div>' +
-          '<div class="feed-card-meta">📍 ' + item.place + ' · 🕐 ' + formatDisplayTime(item.time) + '</div>' +
-          '<div class="feed-card-footer">' + tagHTML(item.status) + '</div>' +
-        '</div>' +
-      '</div>';
-    }).join('');
-  }
 
   var homeMarketList = document.getElementById('homeMarketList');
   if (homeMarketList) {

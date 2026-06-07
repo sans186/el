@@ -15,24 +15,8 @@ const Store = {
     { id: 105, title: '冬季棉服外套', category: '服饰', price: 89, condition: '九成新', place: '东区宿舍', isTrusted: false, icon: '🧥' },
     { id: 106, title: 'iPad支架 铝合金', category: '数码', price: 25, condition: '全新', place: '南门面交', isTrusted: true, icon: '📱' },
   ],
-  creditLog: [
-    { id: 1, type: 'plus', title: '成功归还物品', time: '2026-05-20 14:30', points: 30 },
-    { id: 2, type: 'plus', title: '安全移交至管理处', time: '2026-05-18 09:15', points: 50 },
-    { id: 3, type: 'plus', title: '连续活跃奖励', time: '2026-05-15 00:00', points: 20 },
-    { id: 4, type: 'minus', title: '兑换二手置顶', time: '2026-05-10 16:00', points: 100 },
-    { id: 5, type: 'plus', title: '帮助他人找回物品', time: '2026-05-08 11:20', points: 40 },
-    { id: 6, type: 'plus', title: '首次发布物品', time: '2026-05-01 10:00', points: 10 },
-  ],
-  medals: [
-    { id: 1, name: '首次发布', desc: '发布第一件失物', earned: true, icon: '🔰' },
-    { id: 2, name: '诚信铜章', desc: '累计积分 100', earned: true, icon: '🥉' },
-    { id: 3, name: '诚信银章', desc: '累计积分 500', earned: true, icon: '🥈' },
-    { id: 4, name: '诚信金章', desc: '累计积分 1000', earned: true, icon: '🥇' },
-    { id: 5, name: '移交达人', desc: '安全移交 10 次', earned: false, icon: '🤝' },
-    { id: 6, name: '归还之星', desc: '帮助归还 20 件', earned: false, icon: '⭐' },
-    { id: 7, name: '极速发布', desc: '10秒完成发布', earned: true, icon: '⚡' },
-    { id: 8, name: '校园卫士', desc: '连续活跃12月', earned: false, icon: '🛡️' },
-  ]
+  creditLog: [],
+  medals: []
 };
 
 // ─── Data Loader: 从 localStorage 加载动态数据 ─────

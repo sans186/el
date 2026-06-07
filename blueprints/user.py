@@ -90,8 +90,22 @@ def settings():
         user_dict = {'uid': uid, 'username': '加载中...', 'age': 0, 'gender': '', 'campus': '',
                      'lost_posted_count': 0, 'found_reported_count': 0,
                      'handover_success_count': 0, 'goods_on_sale_count': 0,
-                     'goods_sold_count': 0, 'credit_score': 0}
+                     'goods_sold_count': 0, 'credit_score': 500}
     return render_template('user/settings.html', active_tab='user', default_route='profile', user=user_dict)
+
+
+@user_bp.route("/<int:uid>/credit-log")
+def user_credit_log(uid):
+    """获取用户积分变动记录"""
+    from dal.main import MySQL
+    db = MySQL()
+    limit = request.args.get("limit", 30, type=int)
+    offset = request.args.get("offset", 0, type=int)
+    try:
+        logs = db.get_credit_log(uid, limit, offset)
+        return jsonify({"code": 0, "data": logs})
+    except Exception as e:
+        return jsonify({"code": -1, "message": str(e)}), 500
 
 
 @user_bp.route("/settings/edit")
