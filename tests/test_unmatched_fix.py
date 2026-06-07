@@ -179,25 +179,66 @@ def publish_lost_item(session, base_url):
 
 
 def check_paired(session, base_url, lost_id, max_wait=10):
-    """轮询已匹配列表，检查 lost_id 是否出现。返回 found_id 或 None"""
+    """
+    轮询已匹配列表，检查 lost_id 是否出现。返回 found_id 或 None。
+
+    兼容三种后端返回格式：
+      格式 A（一对多）: {"paired": [{"lost": {...}, "matches": [{...}, ...]}]}
+      格式 B（扁平）:   {"paired": [{"lost": {...}, "found": {...}, "similarity": 0.9}]}
+    """
     for attempt in range(max_wait):
         resp = session.get(f"{base_url}/match/api/paired", timeout=5)
         body = resp.json()
         paired = body.get("paired", [])
 
         for p in paired:
-            if p["lost"]["lost_id"] == lost_id:
-                found_id = p["found"]["found_id"]
-                similarity = p.get("similarity", 0)
-                log(f"lost_id={lost_id} 已匹配到 found_id={found_id}, similarity={similarity}", "PASS")
-                return found_id
+            lost_entry = p.get("lost", p)  # 格式 A/B 有 "lost"，格式 C 是扁平
+            lid = lost_entry.get("lost_id") if isinstance(lost_entry, dict) else p.get("lost_id")
 
-        paired_ids = [p["lost"]["lost_id"] for p in paired]
-        log(f"  第 {attempt+1}/{max_wait} 次轮询: paired={len(paired)}条, lost_ids={paired_ids}", "INFO")
+            if isinstance(lid, int) and lid == lost_id:
+                # 格式 A：从 matches 中取
+                if "matches" in p:
+                    for m in p["matches"]:
+                        fid = m.get("found_id")
+                        if isinstance(fid, int) and fid > 0:
+                            similarity = m.get("similarity", 0)
+                            log(f"lost_id={lost_id} 已匹配到 found_id={fid}, similarity={similarity}", "PASS")
+                            return fid
+                # 格式 B：从 found 中取
+                if "found" in p:
+                    fid = p["found"].get("found_id")
+                    similarity = p.get("similarity", 0)
+                    if isinstance(fid, int) and fid > 0:
+                        log(f"lost_id={lost_id} 已匹配到 found_id={fid}, similarity={similarity}", "PASS")
+                        return fid
+
+        # 日志：安全收集所有 lost_ids
+        visible_ids = []
+        for p in paired:
+            if "lost" in p:
+                lid = p["lost"].get("lost_id")
+            else:
+                lid = p.get("lost_id")
+            visible_ids.append(lid if isinstance(lid, int) else f"BAD:{lid}")
+        log(f"  第 {attempt+1}/{max_wait} 次轮询: paired={len(paired)}条, lost_ids={visible_ids}", "INFO")
         time.sleep(1)
 
     log(f"等待 {max_wait}s 后 lost_id={lost_id} 仍未出现在已匹配列表", "FAIL")
     return None
+
+
+def get_paired_lost_ids(paired_data):
+    """
+    从 paired 数据中安全提取所有 lost_id（兼容一对多、扁平等多种格式）。
+    返回 int 类型的 lost_id 列表，过滤掉非整数项。
+    """
+    ids = []
+    for p in (paired_data or []):
+        lost_entry = p.get("lost", p)
+        lid = lost_entry.get("lost_id") if isinstance(lost_entry, dict) else p.get("lost_id")
+        if isinstance(lid, int):
+            ids.append(lid)
+    return ids
 
 
 def check_unmatched(session, base_url, lost_id):
@@ -293,7 +334,7 @@ def main_default():
         # 检查是否跑到了已匹配列表
         resp = s.get(f"{BASE_URL}/match/api/paired", timeout=5)
         paired = resp.json().get("paired", [])
-        paired_ids = [p["lost"]["lost_id"] for p in paired]
+        paired_ids = get_paired_lost_ids(paired)
 
         if lost_id in paired_ids:
             log(f"lost_id={lost_id} 出现在已匹配列表中（不在未匹配列表）", "WARN")
@@ -305,10 +346,11 @@ def main_default():
     # ── Step 6: 一致性检查 ──
     log("步骤 6/6: 数据一致性检查", "STEP")
     resp = s.get(f"{BASE_URL}/match/api/paired", timeout=5)
-    paired_ids = [p["lost"]["lost_id"] for p in resp.json().get("paired", [])]
+    paired_ids = get_paired_lost_ids(resp.json().get("paired", []))
 
     resp = s.get(f"{BASE_URL}/match/api/unmatched", timeout=5)
-    unmatched_ids = [u["lost_id"] for u in resp.json().get("unmatched", [])]
+    unmatched_ids = [u["lost_id"] for u in resp.json().get("unmatched", [])
+                     if isinstance(u.get("lost_id"), int)]
 
     overlap = set(paired_ids) & set(unmatched_ids)
     if overlap:

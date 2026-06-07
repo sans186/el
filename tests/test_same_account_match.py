@@ -165,30 +165,54 @@ def publish_lost(session, data):
 
 
 def poll_paired(session, lost_id):
-    """轮询已匹配列表，返回 matched_found_id 或 None"""
+    """
+    轮询已匹配列表，找到指定 lost_id 的匹配结果。
+
+    支持三种后端返回格式（渐进兼容）：
+      格式 A（一对多）: {"paired": [{"lost": {...}, "matches": [{...}, ...], "top_similarity": 0.9}]}
+      格式 B（扁平）:   {"paired": [{"lost": {...}, "found": {...}, "similarity": 0.9}]}
+      格式 C（极简）:   {"paired": [{"lost_id": 1, "found_id": 3, "similarity": 0.9}]}
+    """
     for i in range(MAX_WAIT):
         resp = session.get(f"{BASE_URL}/match/api/paired", timeout=5)
         body = resp.json()
         paired = body.get("paired", [])
 
         for p in paired:
-            pid = p["lost"].get("lost_id")
-            # 防御：确保 lost_id 是整数再比较
-            if isinstance(pid, int) and pid == lost_id:
-                found_id = p["found"]["found_id"]
-                sim = p.get("similarity", 0)
-                return found_id, sim
-            elif not isinstance(pid, int):
-                log(f"⚠️ 跳过非整数 lost_id: {pid} (type={type(pid).__name__})", "WARN")
+            matches = None
 
-        paired_ids = []
+            # ── 格式 A：一对多 ──
+            if "matches" in p and "lost" in p:
+                lid = p["lost"].get("lost_id")
+                if isinstance(lid, int) and lid == lost_id:
+                    matches = p["matches"]
+            # ── 格式 B：扁平 ──
+            elif "found" in p and "lost" in p:
+                lid = p["lost"].get("lost_id")
+                if isinstance(lid, int) and lid == lost_id:
+                    matches = [p["found"]]
+            # ── 格式 C：极简 ──
+            elif "lost_id" in p and "found_id" in p:
+                if isinstance(p["lost_id"], int) and p["lost_id"] == lost_id:
+                    matches = [{"found_id": p["found_id"], "similarity": p.get("similarity", 0)}]
+
+            if matches:
+                for m in matches:
+                    fid = m.get("found_id")
+                    if isinstance(fid, int) and fid > 0:
+                        sim = m.get("similarity", 0)
+                        return fid, sim
+
+        # 日志：显示当前可见的 lost_ids
+        visible_ids = []
         for p in paired:
-            pid = p["lost"].get("lost_id")
-            if isinstance(pid, int):
-                paired_ids.append(pid)
+            if "lost" in p:
+                lid = p["lost"].get("lost_id")
             else:
-                paired_ids.append(f"BAD:{pid}")
-        log(f"  轮询 {i+1}/{MAX_WAIT}: paired={len(paired)}条, lost_ids={paired_ids}", "INFO")
+                lid = p.get("lost_id")
+            visible_ids.append(lid if isinstance(lid, int) else f"BAD:{lid}")
+
+        log(f"  轮询 {i+1}/{MAX_WAIT}: paired={len(paired)}条, lost_ids={visible_ids}", "INFO")
         time.sleep(POLL_INTERVAL)
 
     return None, 0

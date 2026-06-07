@@ -214,14 +214,19 @@ class HomeService:
         lost_place = (form.get('lostPlace') or '').strip()
         item_desc = (form.get('itemDesc') or '').strip()
 
-        # 拼接结构化描述
+        # 拼接结构化描述（与 publish_found 保持对称，使用 ；分隔）
         desc_parts = []
         if item_name:
             desc_parts.append(f"【物品名称】{item_name}")
         if item_category:
             desc_parts.append(f"【类别】{item_category}")
         if item_desc:
-            desc_parts.append(f"【描述】{item_desc}")
+            # 如果 item_desc 已包含结构化字段（【key】value），直接拼接而不要嵌套在【描述】内
+            # 这样 _parse_structured_desc 能正确提取颜色、品牌、材质、特征等子字段
+            if item_desc.strip().startswith('【'):
+                desc_parts.append(item_desc.strip())
+            else:
+                desc_parts.append(f"【描述】{item_desc}")
         description = "；".join(desc_parts) if desc_parts else "无描述"
 
         if not lost_place:

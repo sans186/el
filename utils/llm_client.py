@@ -87,7 +87,7 @@ class LLMClient:
         except (UnidentifiedImageError, OSError):
             return img_data, 'image/jpeg'
 
-    def image_resp(self, image_path, prompt=None, temperature=0.2, max_tokens=1200,
+    def image_resp(self, image_path, prompt=None, temperature=0.2, max_tokens=1024,
                    timeout=60, system_prompt=None, max_retries=2, **kwargs):
         """发送图片到视觉模型进行识别分析（使用 httpx 直连，避免 OpenAI SDK v2 兼容问题）
 
@@ -95,7 +95,7 @@ class LLMClient:
             image_path: 图片文件路径
             prompt: 自定义提示词，默认使用失物招领分析提示词
             temperature: 生成温度
-            max_tokens: 最大输出 token 数
+            max_tokens: 最大输出 token 数（默认 1024，GLM-4V-Flash 上限为 1024）
             timeout: 请求超时秒数
             system_prompt: 系统级提示词
             max_retries: 最大重试次数
@@ -138,6 +138,7 @@ class LLMClient:
 
         # 仅发送 GLM API 识别的参数（temperature, max_tokens），
         # 避免透传 **kwargs 中可能存在的 GLM 不认识的字段
+        # GLM-4V-Flash 限制：max_tokens ≤ 1024
         payload = {
             "model": self.model,
             "messages": messages,
@@ -150,6 +151,22 @@ class LLMClient:
             "Authorization": f"Bearer {self.api_key}",
             "Content-Type": "application/json",
         }
+
+        # 调试日志（不打印 base64 图片内容）
+        _dbg_payload = {
+            "model": payload["model"],
+            "messages": [
+                {"role": m["role"], "content": [
+                    {**c, "image_url": {"url": c["image_url"]["url"][:80] + "..."}}
+                    if c.get("type") == "image_url" else c
+                    for c in m["content"]
+                ]} if isinstance(m.get("content"), list) else m
+                for m in payload["messages"]
+            ],
+            "temperature": payload["temperature"],
+            "max_tokens": payload["max_tokens"],
+        }
+        print(f"[llm_client] 请求 GLM API: {json.dumps(_dbg_payload, ensure_ascii=False)[:800]}")
 
         last_error = None
         for attempt in range(max_retries + 1):

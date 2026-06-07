@@ -31,8 +31,8 @@
 
   /** 详情页路由 */
   var ROUTES = {
-    LOST_DETAIL: '/lost/',          // 寻物详情页前缀（实际跳转 /lost/{lost_id}）
-    FOUND_DETAIL: '/find/',         // 招领详情页暂未独立页面，使用统一路由
+    LOST_DETAIL: '/lost/detail',     // 寻物详情页 /lost/detail?id={lost_id}
+    FOUND_DETAIL: '/found/detail',   // 招领详情页 /found/detail?id={found_id}
   };
 
   // ==================== DOM 引用缓存 ====================
@@ -231,14 +231,96 @@
   }
 
   /**
-   * 渲染已匹配面板
+   * 将后端返回的扁平配对数据聚合为"一对多"结构（前端降级兼容）。
+   * 如果后端已按一对多格式返回（有 matches 字段），直接透传。
+   *
+   * 输入（扁平格式）: [{ lost: {...}, found: {...}, similarity: 0.9 }, ...]
+   * 输出（一对多格式）: [{ lost: {...}, matches: [{...}, ...], top_similarity: 0.9 }, ...]
+   */
+  function groupByLost(flatData) {
+    if (!flatData || flatData.length === 0) return [];
+
+    // 如果已经是新格式（第一个元素有 matches），直接返回
+    if (flatData[0].matches) return flatData;
+
+    var map = {};
+    flatData.forEach(function (pair) {
+      var lid = pair.lost.lost_id;
+      if (!map[lid]) {
+        map[lid] = { lost: pair.lost, matches: [], top_similarity: 0 };
+      }
+      var entry = pair.found;
+      entry.similarity = pair.similarity;
+      entry.found_id = entry.found_id;
+      map[lid].matches.push(entry);
+      if (pair.similarity > map[lid].top_similarity) {
+        map[lid].top_similarity = pair.similarity;
+      }
+    });
+
+    var result = Object.values(map);
+    // 每个 lost 下按相似度降序
+    result.forEach(function (r) {
+      r.matches.sort(function (a, b) { return b.similarity - a.similarity; });
+    });
+    // 整体按最高相似度降序
+    result.sort(function (a, b) { return b.top_similarity - a.top_similarity; });
+    return result;
+  }
+
+  /**
+   * 生成招领卡片的 HTML（用于横向滚动区域）
+   * @param {object} match - { found_id, title, location, time, image, similarity, is_new_match }
+   */
+  function renderFoundCard(match) {
+    var simPercent = Math.round(match.similarity * 100);
+    var imageHtml = '';
+    if (match.image) {
+      imageHtml = '<img class="found-card-img" src="' + escapeHtml(match.image) + '" alt="' + escapeHtml(match.title) + '" loading="lazy" onerror="this.style.display=\'none\';this.nextElementSibling.style.display=\'flex\';">' +
+                  '<div class="found-card-img-placeholder" style="display:none;">📦</div>';
+    } else {
+      imageHtml = '<div class="found-card-img-placeholder">📦</div>';
+    }
+
+    var redDot = match.is_new_match ? '<span class="card-new-dot" title="新匹配"></span>' : '';
+
+    return (
+      '<div class="found-card" data-type="found" data-id="' + match.found_id + '">' +
+        redDot +
+        '<div class="found-card-image-wrap">' +
+          imageHtml +
+          '<div class="found-card-sim-badge" style="' +
+            'background:' + (simPercent >= 70 ? '#e8f5e9' : simPercent >= 30 ? '#fff3e0' : '#f5f5f5') + ';' +
+            'color:' + (simPercent >= 70 ? '#2e7d32' : simPercent >= 30 ? '#e65100' : '#999') +
+          '">' + simPercent + '%</div>' +
+        '</div>' +
+        '<div class="found-card-title">' + escapeHtml(match.title) + '</div>' +
+        '<div class="found-card-meta">' +
+          '<span>📍 ' + escapeHtml(match.location) + '</span>' +
+          '<span>🕐 ' + escapeHtml(match.time) + '</span>' +
+        '</div>' +
+      '</div>'
+    );
+  }
+
+  /**
+   * 渲染已匹配面板（一对多布局）
+   *
+   * 布局结构：
+   *   .match-group
+   *     .lost-card-frame    ← 寻物卡片（大框，可点击跳转详情）
+   *     .similarity-badge   ← 最高匹配度
+   *     .found-scroll-area  ← 招领卡片横向滚动区域
+   *       .found-card       ← 每个匹配到的招领卡片
    */
   function renderPaired() {
     // 隐藏加载动画
     els.pairedLoading.style.display = 'none';
 
-    var data = state.pairedData;
-    // 更新计数徽章
+    // 前端降级：如果后端仍返回扁平格式，自动聚合为一对多
+    var data = groupByLost(state.pairedData);
+
+    // 更新计数徽章（显示寻物启事数量）
     els.pairedCount.textContent = data.length;
 
     if (!data || data.length === 0) {
@@ -248,20 +330,58 @@
     }
 
     els.pairedEmpty.style.display = 'none';
-    els.pairedList.innerHTML = data.map(function (pair, idx) {
-      var simPercent = Math.round(pair.similarity * 100);
-      var simClass = getSimilarityClass(pair.similarity);
-      var matchEmoji = simPercent >= 70 ? '🎯' : (simPercent >= 30 ? '🔗' : '🔍');
+    els.pairedList.innerHTML = data.map(function (group) {
+      var lost = group.lost;
+      var topSim = Math.round(group.top_similarity * 100);
+      var simClass = topSim >= 70 ? 'high' : (topSim >= 30 ? 'mid' : 'low');
+      var matchEmoji = topSim >= 70 ? '🎯' : (topSim >= 30 ? '🔗' : '🔍');
+      var matchCount = group.matches.length;
+
+      // 寻物卡片（主卡片，点击跳转）
+      var lostImageHtml = '';
+      if (lost.image) {
+        lostImageHtml = '<img class="lost-card-img" src="' + escapeHtml(lost.image) + '" alt="' + escapeHtml(lost.title) + '" loading="lazy" onerror="this.style.display=\'none\';this.nextElementSibling.style.display=\'flex\';">' +
+                        '<div class="lost-card-img-placeholder" style="display:none;">📦</div>';
+      } else {
+        lostImageHtml = '<div class="lost-card-img-placeholder">📦</div>';
+      }
+
+      var lostRedDot = lost.is_new_match ? '<span class="card-new-dot" title="新匹配"></span>' : '';
 
       return (
-        '<div class="match-pair">' +
-          '<div class="similarity-badge ' + simClass + '">' +
-            '<span class="match-icon">' + matchEmoji + '</span>' +
-            '匹配度 ' + simPercent + '%' +
+        '<div class="match-group">' +
+          // ── 寻物卡片（大框） ──
+          '<div class="lost-card-frame" data-type="lost" data-id="' + lost.lost_id + '">' +
+            lostRedDot +
+            '<div class="lost-card-top">' +
+              '<div class="lost-card-image-wrap">' +
+                lostImageHtml +
+              '</div>' +
+              '<div class="lost-card-info">' +
+                '<div class="lost-card-title">' + escapeHtml(lost.title) + '</div>' +
+                '<div class="lost-card-meta">' +
+                  '<span>📍 ' + escapeHtml(lost.location) + '</span>' +
+                  '<span>🕐 ' + escapeHtml(lost.time) + '</span>' +
+                '</div>' +
+              '</div>' +
+            '</div>' +
+            '<span class="card-arrow">›</span>' +
           '</div>' +
-          '<div class="match-cards">' +
-            renderItemCard(pair.lost, 'lost', '🔵 寻物启事') +
-            renderItemCard(pair.found, 'found', '🟠 招领启事') +
+
+          // ── 匹配度 + 匹配数量 ──
+          '<div class="match-info-bar">' +
+            '<span class="similarity-badge ' + simClass + '">' +
+              '<span class="match-icon">' + matchEmoji + '</span>' +
+              '最佳匹配度 ' + topSim + '%' +
+            '</span>' +
+            '<span class="match-count-label">共匹配到 <strong>' + matchCount + '</strong> 件招领物品</span>' +
+          '</div>' +
+
+          // ── 招领卡片横向滚动区域 ──
+          '<div class="found-scroll-area">' +
+            group.matches.map(function (m) {
+              return renderFoundCard(m);
+            }).join('') +
           '</div>' +
         '</div>'
       );
@@ -365,8 +485,8 @@
    * 根据 data-type 跳转到对应的详情页
    */
   function handleCardClick(e) {
-    // 向上查找最近的卡片元素
-    var card = e.target.closest('.item-card') || e.target.closest('.unmatched-card');
+    // 向上查找最近的卡片元素（支持新旧两种卡片类型）
+    var card = e.target.closest('.item-card') || e.target.closest('.unmatched-card') || e.target.closest('.found-card') || e.target.closest('.lost-card-frame');
     if (!card) return;
 
     var type = card.getAttribute('data-type');
@@ -374,11 +494,9 @@
     if (!type || !id) return;
 
     if (type === 'lost') {
-      // 跳转到寻物详情页
-      window.location.href = '/lost/' + id;
+      window.location.href = ROUTES.LOST_DETAIL + '?id=' + id;
     } else if (type === 'found') {
-      // 跳转到招领详情页（若无独立页面，使用 item 详情 API）
-      window.location.href = '/found/' + id;
+      window.location.href = ROUTES.FOUND_DETAIL + '?id=' + id;
     }
   }
 

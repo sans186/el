@@ -74,6 +74,19 @@ class User_SQL(MySQL):
         finally:
             if conn:
                 conn.close()
+    def get_user_campus(self, uid):
+        """获取用户所在校区。"""
+        try:
+            with self.txn() as conn:
+                with conn.cursor() as cur:
+                    cur.execute("SELECT campus FROM user WHERE uid = %s", (uid,))
+                    row = cur.fetchone()
+                    if row:
+                        return row[0] if not hasattr(row, 'keys') else row['campus']
+        except Exception as e:
+            print(f"[User_SQL] get_user_campus 失败: {e}")
+        return None
+
     # -------------------- 匹配通知时间 --------------------
 
     def get_last_match_view_time(self, uid):

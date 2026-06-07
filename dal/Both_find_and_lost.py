@@ -537,6 +537,9 @@ class Both_find_and_lost(MySQL):
         except ImportError:
             return 0.0
 
+    # 是否打印匹配得分明细（调试用，生产环境应设为 False）
+    DEBUG_MATCH_SCORE = True
+
     @staticmethod
     def _calculate_match_score(source_desc, target_desc,
                                source_norm=None, target_norm=None):
@@ -569,6 +572,16 @@ class Both_find_and_lost(MySQL):
             ai_score = Both_find_and_lost.compare_descriptions_ai(source_desc, target_desc)
             if ai_score > 0:
                 score = ai_score
+
+        # ── 调试日志 ──
+        if Both_find_and_lost.DEBUG_MATCH_SCORE and score >= 0.05:
+            common_keys = set(src_fields.keys()) & set(tgt_fields.keys())
+            print(f"[匹配诊断] field_score={field_score:.4f} text_score={text_score:.4f} "
+                  f"final={score:.4f} has_struct={bool(src_fields and tgt_fields)} "
+                  f"common_keys={sorted(common_keys)} "
+                  f"src_keys={sorted(src_fields.keys())} "
+                  f"tgt_keys={sorted(tgt_fields.keys())}")
+
         return score
 
     # --- 匹配主流程 ---
@@ -958,3 +971,172 @@ class Both_find_and_lost(MySQL):
                 )
                 row = cur.fetchone()
                 return (row[0] if row else 0) > 0
+
+    # ==================== match_result 表操作 ====================
+
+    def save_match_result(self, lost_id, found_id, similarity_score, match_details=None):
+        """保存或更新一条匹配结果到 match_result 表。
+
+        使用 ON DUPLICATE KEY UPDATE 避免重复插入相同配对。
+
+        Args:
+            lost_id: 寻物物品 ID
+            found_id: 招领物品 ID
+            similarity_score: 相似度得分 (0~1)
+            match_details: 可选的匹配详情 JSON 字符串
+
+        Returns:
+            True 表示插入或更新成功
+        """
+        import json as _json
+        details_json = _json.dumps(match_details or {}, ensure_ascii=False)
+        with self.txn() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "INSERT INTO match_result (lost_id, found_id, similarity_score, match_details) "
+                    "VALUES (%s, %s, %s, %s) "
+                    "ON DUPLICATE KEY UPDATE "
+                    "similarity_score = VALUES(similarity_score), "
+                    "match_details = VALUES(match_details), "
+                    "updated_at = NOW()",
+                    (lost_id, found_id, similarity_score, details_json)
+                )
+                return True
+
+    def save_match_results_batch(self, lost_id, matches):
+        """批量保存匹配结果（用于发布 lost_item 后保存多个 found 匹配）。
+
+        Args:
+            lost_id: 寻物物品 ID
+            matches: list of dict，每个 dict 包含 found_id, score, details(可选)
+        """
+        for m in matches:
+            try:
+                self.save_match_result(
+                    lost_id=lost_id,
+                    found_id=m.get("found_id") or m.get("id"),
+                    similarity_score=m.get("score", 0),
+                    match_details=m.get("details"),
+                )
+            except Exception as e:
+                print(f"[save_match_results_batch] 保存 lost={lost_id} found={m.get('found_id')} 失败: {e}")
+
+    def save_match_results_for_found(self, found_id, matches):
+        """批量保存匹配结果（用于发布 found_item 后保存多个 lost 匹配）。
+
+        Args:
+            found_id: 招领物品 ID
+            matches: list of dict，每个 dict 包含 lost_id, score, details(可选)
+        """
+        for m in matches:
+            try:
+                self.save_match_result(
+                    lost_id=m.get("lost_id") or m.get("id"),
+                    found_id=found_id,
+                    similarity_score=m.get("score", 0),
+                    match_details=m.get("details"),
+                )
+            except Exception as e:
+                print(f"[save_match_results_for_found] 保存 found={found_id} lost={m.get('lost_id')} 失败: {e}")
+
+    def get_match_results_by_lost(self, lost_id):
+        """获取指定 lost_item 的所有匹配结果（含 found_item 详情）。
+
+        Returns:
+            list of dict，按 similarity_score 降序排列
+        """
+        with self.txn() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT mr.id, mr.lost_id, mr.found_id, mr.similarity_score, "
+                    "mr.match_details, mr.created_at, mr.updated_at, "
+                    "fi.finder_uid, fi.found_time, fi.found_location, fi.description, "
+                    "fi.status, fi.create_time, u.username AS finder_name, u.campus "
+                    "FROM match_result mr "
+                    "JOIN found_item fi ON mr.found_id = fi.found_id "
+                    "JOIN user u ON fi.finder_uid = u.uid "
+                    "WHERE mr.lost_id = %s AND fi.status = 'pending' "
+                    "ORDER BY mr.similarity_score DESC",
+                    (lost_id,)
+                )
+                return cur.fetchall()
+
+    def get_match_results_by_found(self, found_id):
+        """获取指定 found_item 的所有匹配结果（含 lost_item 详情）。"""
+        with self.txn() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT mr.id, mr.lost_id, mr.found_id, mr.similarity_score, "
+                    "mr.match_details, mr.created_at, mr.updated_at, "
+                    "li.owner_uid, li.last_seen_time, li.last_seen_location, li.description, "
+                    "li.status, li.create_time, u.username AS owner_name, u.campus "
+                    "FROM match_result mr "
+                    "JOIN lost_item li ON mr.lost_id = li.lost_id "
+                    "JOIN user u ON li.owner_uid = u.uid "
+                    "WHERE mr.found_id = %s AND li.status = 'searching' "
+                    "ORDER BY mr.similarity_score DESC",
+                    (found_id,)
+                )
+                return cur.fetchall()
+
+    def get_all_match_results_for_user(self, uid):
+        """获取用户所有 lost_item 的 match_result（用于 paired API）。
+
+        返回按 lost_id 分组的匹配结果。
+
+        Returns:
+            list of dict，每个 dict 包含 lost_item 信息和匹配到的 found_item 列表
+        """
+        with self.txn() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT mr.lost_id, mr.found_id, mr.similarity_score, mr.match_details, "
+                    "mr.created_at AS match_created_at, "
+                    "li.owner_uid, li.last_seen_time, li.last_seen_location, "
+                    "li.description AS lost_desc, li.status AS lost_status, "
+                    "li.create_time AS lost_create_time, "
+                    "fi.finder_uid, fi.found_time, fi.found_location, "
+                    "fi.description AS found_desc, fi.status AS found_status, "
+                    "fi.create_time AS found_create_time, "
+                    "u_finder.username AS finder_name "
+                    "FROM match_result mr "
+                    "JOIN lost_item li ON mr.lost_id = li.lost_id "
+                    "JOIN found_item fi ON mr.found_id = fi.found_id "
+                    "JOIN user u_finder ON fi.finder_uid = u_finder.uid "
+                    "WHERE li.owner_uid = %s "
+                    "AND li.status = 'searching' "
+                    "AND fi.status = 'pending' "
+                    "ORDER BY mr.lost_id, mr.similarity_score DESC",
+                    (uid,)
+                )
+                return cur.fetchall()
+
+    def has_match_results_for_lost(self, lost_id):
+        """检查 lost_item 是否有匹配结果。"""
+        with self.txn() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT 1 FROM match_result WHERE lost_id = %s LIMIT 1",
+                    (lost_id,)
+                )
+                return cur.fetchone() is not None
+
+    def delete_match_results_for_lost(self, lost_id):
+        """删除指定 lost_item 的所有匹配结果。"""
+        with self.txn() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "DELETE FROM match_result WHERE lost_id = %s",
+                    (lost_id,)
+                )
+                return cur.rowcount
+
+    def delete_match_results_for_found(self, found_id):
+        """删除指定 found_item 的所有匹配结果。"""
+        with self.txn() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "DELETE FROM match_result WHERE found_id = %s",
+                    (found_id,)
+                )
+                return cur.rowcount

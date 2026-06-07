@@ -548,9 +548,11 @@ class MatchFlowTester:
                 continue
 
             paired = body.get("paired", [])
+            # 安全收集 lost_ids（兼容多格式）
             paired_lost_ids = []
             for p in paired:
-                pid = p["lost"].get("lost_id")
+                lost_entry = p.get("lost", p)
+                pid = lost_entry.get("lost_id") if isinstance(lost_entry, dict) else p.get("lost_id")
                 if isinstance(pid, int):
                     paired_lost_ids.append(pid)
                 else:
@@ -559,26 +561,42 @@ class MatchFlowTester:
                 f"lost_ids={paired_lost_ids}", "INFO")
 
             # 查找是否包含我们的 lost_id
-            found_match = None
+            found_group = None
             for p in paired:
-                pid = p["lost"].get("lost_id")
+                lost_entry = p.get("lost", p)
+                pid = lost_entry.get("lost_id") if isinstance(lost_entry, dict) else p.get("lost_id")
                 if isinstance(pid, int) and pid == self.lost_id:
-                    found_match = p
+                    found_group = p
                     break
 
-            if found_match:
-                similarity = found_match.get("similarity", 0)
-                found_info = found_match.get("found", {})
+            if found_group:
+                # 从配对组中提取 found/matches 信息（兼容一对多和旧格式）
+                if "matches" in found_group and found_group["matches"]:
+                    # 格式 A：一对多
+                    first_match = found_group["matches"][0]
+                    first_found_id = first_match.get("found_id")
+                    similarity = first_match.get("similarity", found_group.get("top_similarity", 0))
+                    found_title = first_match.get("title", "")
+                elif "found" in found_group:
+                    # 格式 B：扁平
+                    first_found_id = found_group["found"].get("found_id")
+                    similarity = found_group.get("similarity", 0)
+                    found_title = found_group["found"].get("title", "")
+                else:
+                    first_found_id = "?"
+                    similarity = 0
+                    found_title = ""
+
                 self.record("已匹配列表", True,
                             f"lost_id={self.lost_id} 已出现在已匹配列表中！"
-                            f" matched_found_id={found_info.get('found_id')}, "
+                            f" matched_found_id={first_found_id}, "
                             f"similarity={similarity}")
                 log(f"  ✅ 匹配成功！配对信息:", "PASS")
                 log(f"     lost_id={self.lost_id}", "PASS")
-                log(f"     found_id={found_info.get('found_id')}", "PASS")
+                log(f"     found_id={first_found_id}", "PASS")
                 log(f"     similarity={similarity}", "PASS")
-                log(f"     lost_title={found_match['lost'].get('title', '')}", "PASS")
-                log(f"     found_title={found_info.get('title', '')}", "PASS")
+                log(f"     lost_title={found_group.get('lost', {}).get('title', '')}", "PASS")
+                log(f"     found_title={found_title}", "PASS")
                 return True
             else:
                 time.sleep(POLL_INTERVAL)
@@ -609,9 +627,14 @@ class MatchFlowTester:
         paired = resp_paired.json().get("paired", [])
         unmatched = resp_unmatched.json().get("unmatched", [])
 
-        # 防御：仅比较整数值的 lost_id，忽略 API 网关列序问题导致的非整数值
+        # 防御：仅比较整数值的 lost_id，兼容一对多/扁平等多种格式
+        def _get_lost_id(pair_item):
+            lost_data = pair_item.get("lost", pair_item)
+            return lost_data.get("lost_id") if isinstance(lost_data, dict) else pair_item.get("lost_id")
+
         in_paired = any(
-            isinstance(p["lost"].get("lost_id"), int) and p["lost"]["lost_id"] == self.lost_id
+            _get_lost_id(p) is not None and isinstance(_get_lost_id(p), int)
+            and _get_lost_id(p) == self.lost_id
             for p in paired
         )
         in_unmatched = any(
