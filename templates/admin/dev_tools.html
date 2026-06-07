@@ -1,0 +1,210 @@
+{% extends "layouts/base.html" %}
+{% block title %}开发者工具 — 管理后台 — 404 Has Found{% endblock %}
+{% block extra_css %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/admin/admin.css') }}">
+{% endblock %}
+{% block fab %}{% endblock %}
+{% block tabbar %}{% endblock %}
+
+{% block content %}
+<div class="admin-page">
+  <div class="admin-header">
+    <button type="button" class="btn-back" onclick="location.href='/admin'">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="15 18 9 12 15 6"/></svg>
+      <span>返回</span>
+    </button>
+    <h1 class="admin-title">开发者工具</h1>
+    <div style="width:40px"></div>
+  </div>
+
+  <!-- 系统概览 -->
+  <div class="admin-stats" id="devStats">
+    <div class="admin-stat-card"><div class="stat-num" id="statUsers">-</div><div class="stat-label">用户</div></div>
+    <div class="admin-stat-card"><div class="stat-num" id="statGoods">-</div><div class="stat-label">在售商品</div></div>
+    <div class="admin-stat-card"><div class="stat-num" id="statEmb">-</div><div class="stat-label">有嵌入</div></div>
+    <div class="admin-stat-card"><div class="stat-num" id="statNoEmb">-</div><div class="stat-label">缺嵌入</div></div>
+    <div class="admin-stat-card"><div class="stat-num" id="statWants">-</div><div class="stat-label">想要记录</div></div>
+    <div class="admin-stat-card"><div class="stat-num" id="statSupport">-</div><div class="stat-label">客服会话</div></div>
+  </div>
+
+  <!-- 商品管理 -->
+  <div class="dev-section-title">商品管理</div>
+
+  <div class="dev-tool-card">
+    <div class="tool-title">删除所有商品</div>
+    <div class="tool-desc">清除所有商品数据、图片、推荐日志，并重置用户统计。此操作不可恢复。</div>
+    <div class="tool-row">
+      <button class="btn-admin danger" onclick="devAction('delete-all-goods', true)">执行删除</button>
+    </div>
+    <div class="tool-result" id="result-delete-all-goods"></div>
+  </div>
+
+  <div class="dev-tool-card">
+    <div class="tool-title">修复商品状态</div>
+    <div class="tool-desc">将所有非已售商品设为"在售"，并重新统计用户商品数量。</div>
+    <div class="tool-row">
+      <button class="btn-admin primary" onclick="devAction('fix-goods-status')">执行修复</button>
+    </div>
+    <div class="tool-result" id="result-fix-goods-status"></div>
+  </div>
+
+  <div class="dev-tool-card">
+    <div class="tool-title">导出商品数据</div>
+    <div class="tool-desc">将所有商品数据导出为 JSON 文件，保存在 data/ 目录下。</div>
+    <div class="tool-row">
+      <button class="btn-admin primary" onclick="devAction('export-data')">导出数据</button>
+    </div>
+    <div class="tool-result" id="result-export-data"></div>
+  </div>
+
+  <!-- 推荐系统 -->
+  <div class="dev-section-title">推荐系统</div>
+
+  <div class="dev-tool-card">
+    <div class="tool-title">重置推荐数据</div>
+    <div class="tool-desc">清空所有用户想要记录、推荐日志、相似度表，重置点赞数。</div>
+    <div class="tool-row">
+      <button class="btn-admin danger" onclick="devAction('reset-recommend', true)">执行重置</button>
+    </div>
+    <div class="tool-result" id="result-reset-recommend"></div>
+  </div>
+
+  <div class="dev-tool-card">
+    <div class="tool-title">添加测试行为</div>
+    <div class="tool-desc">为指定用户随机添加"想要"记录，用于测试推荐系统。</div>
+    <div class="tool-row">
+      <label>用户ID:</label>
+      <input type="number" class="tool-input" id="testUid" value="3" min="1" style="width:70px">
+      <label>数量:</label>
+      <input type="number" class="tool-input" id="testNum" value="10" min="1" max="100" style="width:70px">
+      <button class="btn-admin primary" onclick="devAction('add-test-behaviors')">添加</button>
+    </div>
+    <div class="tool-result" id="result-add-test-behaviors"></div>
+  </div>
+
+  <div class="dev-tool-card">
+    <div class="tool-title">预计算商品相似度</div>
+    <div class="tool-desc">计算所有在售商品之间的余弦相似度并写入相似度表。数据量大时耗时较长。</div>
+    <div class="tool-row">
+      <button class="btn-admin primary" onclick="devAction('precompute-similarity')">开始计算</button>
+    </div>
+    <div class="tool-result" id="result-precompute-similarity"></div>
+  </div>
+
+  <!-- Embedding 管理 -->
+  <div class="dev-section-title">Embedding 管理</div>
+
+  <div class="dev-tool-card">
+    <div class="tool-title">检查 Embedding 质量</div>
+    <div class="tool-desc">抽样检查同品类和不同品类商品的嵌入向量相似度，评估质量。</div>
+    <div class="tool-row">
+      <button class="btn-admin primary" onclick="devAction('check-embedding-quality')">检查质量</button>
+    </div>
+    <div class="tool-result" id="result-check-embedding-quality"></div>
+  </div>
+
+  <div class="dev-tool-card">
+    <div class="tool-title">备份 Embedding</div>
+    <div class="tool-desc">将所有商品的嵌入向量导出为 JSON 备份文件。</div>
+    <div class="tool-row">
+      <button class="btn-admin primary" onclick="devAction('backup-embeddings')">备份</button>
+    </div>
+    <div class="tool-result" id="result-backup-embeddings"></div>
+  </div>
+
+  <div class="dev-tool-card">
+    <div class="tool-title">恢复 Embedding</div>
+    <div class="tool-desc">从备份文件恢复嵌入向量到数据库。</div>
+    <div class="tool-row">
+      <input type="text" class="tool-input" id="restoreFile" placeholder="备份文件路径" style="width:260px">
+      <button class="btn-admin primary" onclick="devAction('restore-embeddings')">恢复</button>
+    </div>
+    <div class="tool-result" id="result-restore-embeddings"></div>
+  </div>
+
+  <div class="dev-tool-card">
+    <div class="tool-title">批量补充 Embedding</div>
+    <div class="tool-desc">为所有缺少嵌入向量的商品生成基于品类的合成向量。</div>
+    <div class="tool-row">
+      <button class="btn-admin primary" onclick="devAction('batch-embeddings')">批量补充</button>
+    </div>
+    <div class="tool-result" id="result-batch-embeddings"></div>
+  </div>
+
+  <div class="admin-bottom-spacer"></div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  // 加载统计数据
+  async function loadStats() {
+    try {
+      var resp = await fetch('/admin/api/dev-tools/stats');
+      var data = await resp.json();
+      if (data.code === 0) {
+        var s = data.data;
+        document.getElementById('statUsers').textContent = s.total_users || 0;
+        document.getElementById('statGoods').textContent = s.total_goods || 0;
+        document.getElementById('statEmb').textContent = s.goods_with_emb || 0;
+        document.getElementById('statNoEmb').textContent = s.goods_without_emb || 0;
+        document.getElementById('statWants').textContent = s.total_wants || 0;
+        document.getElementById('statSupport').textContent = s.total_support_convs || 0;
+      }
+    } catch(e) { console.error(e); }
+  }
+
+  function showResult(id, msg, ok) {
+    var el = document.getElementById('result-' + id);
+    el.textContent = msg;
+    el.className = 'tool-result show ' + (ok ? 'success' : 'error');
+  }
+
+  async function devAction(action, needConfirm) {
+    if (needConfirm) {
+      if (!confirm('⚠️  确定要执行此操作吗？此操作不可恢复。')) return;
+      var again = prompt('请输入 "yes" 确认:');
+      if (again !== 'yes') { showResult(action, '操作已取消', false); return; }
+    }
+
+    var resultEl = document.getElementById('result-' + action);
+    resultEl.textContent = '执行中...';
+    resultEl.className = 'tool-result show';
+
+    var body = {};
+    if (needConfirm) body.confirm = true;
+    if (action === 'add-test-behaviors') {
+      body.uid = parseInt(document.getElementById('testUid').value) || 3;
+      body.num_wants = parseInt(document.getElementById('testNum').value) || 10;
+    }
+    if (action === 'restore-embeddings') {
+      body.backup_file = document.getElementById('restoreFile').value.trim();
+      if (!body.backup_file) { showResult(action, '请输入备份文件路径', false); return; }
+    }
+
+    try {
+      var resp = await fetch('/admin/api/dev-tools/' + action, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(body)
+      });
+      var data = await resp.json();
+      if (data.code === 0) {
+        showResult(action, data.message + (data.data && data.data.output ? '\n\n' + data.data.output : ''), true);
+      } else {
+        showResult(action, data.message, false);
+      }
+    } catch(e) {
+      showResult(action, '网络错误: ' + e.message, false);
+    }
+
+    // 刷新统计数据
+    if (action === 'delete-all-goods' || action === 'fix-goods-status' ||
+        action === 'reset-recommend' || action === 'batch-embeddings') {
+      loadStats();
+    }
+  }
+
+  loadStats();
+</script>
+{% endblock %}

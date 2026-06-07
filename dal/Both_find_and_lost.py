@@ -587,13 +587,44 @@ class Both_find_and_lost(MySQL):
         return score
 
     # --- 匹配主流程 ---
-    def try_match_found_lost(self, found_id, normalized_text=None):
-        """当发现者发布新 found_item 后调用，在 lost_item 库中查找可能匹配的失物。
 
-        Args:
-            found_id: 招领物品 ID
-            normalized_text: 招领物品的规范化文本（可选，优先用于相似度计算）
-        """
+    def _gen_source_norm(self, desc, item_type, location, time_str, fallback=None):
+        """为源物品生成规范化文本（统一处理 normalized_text 回退逻辑）。"""
+        if fallback is not None:
+            return fallback
+        return normalize_from_db_desc(
+            desc, item_type,
+            location=location or '',
+            time=time_str or '',
+        )
+
+    def _score_candidate(self, source_desc, source_norm, target_desc, target_time, target_loc, target_type):
+        """对单个候选项进行评分。返回 (score, reason) 或 (None, None)。"""
+        target_norm = normalize_from_db_desc(
+            target_desc, target_type,
+            location=target_loc or '',
+            time=str(target_time) if target_time else '',
+        )
+        score = self._calculate_match_score(
+            source_desc, target_desc,
+            source_norm=source_norm,
+            target_norm=target_norm,
+        )
+        if score >= self.SIMILARITY_THRESHOLD:
+            return score, self._build_match_reason(source_desc, target_desc, score)
+        return None, None
+
+    def _finalize_matches(self, matches, source_label, source_id, id_key):
+        """排序、截断并打印匹配结果。"""
+        matches.sort(key=lambda x: x["score"], reverse=True)
+        result = matches[:self.MAX_MATCHES]
+        if result:
+            ids = [m[id_key] for m in result]
+            print(f"{source_label}={source_id} 匹配到 {len(result)} 个候选项: {ids}")
+        return result
+
+    def try_match_found_lost(self, found_id, normalized_text=None):
+        """当发现者发布新 found_item 后调用，在 lost_item 库中查找可能匹配的失物。"""
         with self.txn() as conn:
             with conn.cursor() as cur:
                 cur.execute(
@@ -607,14 +638,12 @@ class Both_find_and_lost(MySQL):
                 found_row = cur.fetchone()
                 if not found_row:
                     return []
-                found_id_val = found_row['found_id']
                 finder_uid = found_row['finder_uid']
                 found_time = found_row['found_time']
                 found_location = found_row['found_location']
                 found_desc = found_row['description']
                 campus = found_row['campus']
 
-                # ⚠️ [临时测试] ENABLE_SELF_MATCH 控制是否排除自己的物品
                 if self.ENABLE_SELF_MATCH:
                     self_exclude_sql = ""
                     self_exclude_params = ()
@@ -636,65 +665,33 @@ class Both_find_and_lost(MySQL):
                 )
                 candidates = cur.fetchall()
 
-                # 为源物品生成规范化文本（如果调用方未提供）
-                if not normalized_text:
-                    source_norm = normalize_from_db_desc(
-                        found_desc, 'found',
-                        location=found_location or '',
-                        time=str(found_time) if found_time else '',
-                    )
-                else:
-                    source_norm = normalized_text
+                source_norm = self._gen_source_norm(
+                    found_desc, 'found', found_location, str(found_time) if found_time else '',
+                    fallback=normalized_text,
+                )
 
                 matches = []
                 for row in candidates:
-                    lost_id_val = row['lost_id']
-                    owner_uid = row['owner_uid']
-                    last_time = row['last_seen_time']
-                    last_loc = row['last_seen_location']
-                    lost_desc = row['description']
-                    owner_name = row['username']
-                    lost_campus = row['campus']
-
-                    # 为候选 lost_item 生成规范化文本
-                    target_norm = normalize_from_db_desc(
-                        lost_desc, 'lost',
-                        location=last_loc or '',
-                        time=str(last_time) if last_time else '',
+                    score, reason = self._score_candidate(
+                        found_desc, source_norm, row['description'],
+                        row['last_seen_time'], row['last_seen_location'], 'lost',
                     )
-
-                    score = self._calculate_match_score(
-                        found_desc, lost_desc,
-                        source_norm=source_norm,
-                        target_norm=target_norm,
-                    )
-                    if score >= self.SIMILARITY_THRESHOLD:
-                        reason = self._build_match_reason(found_desc, lost_desc, score)
+                    if score is not None:
                         matches.append({
-                            "lost_id": lost_id_val,
-                            "owner_uid": owner_uid,
-                            "owner_name": owner_name,
-                            "last_seen_time": str(last_time) if last_time else None,
-                            "last_seen_location": last_loc,
-                            "description": lost_desc,
-                            "campus": lost_campus,
+                            "lost_id": row['lost_id'],
+                            "owner_uid": row['owner_uid'],
+                            "owner_name": row['username'],
+                            "last_seen_time": str(row['last_seen_time']) if row['last_seen_time'] else None,
+                            "last_seen_location": row['last_seen_location'],
+                            "description": row['description'],
+                            "campus": row['campus'],
                             "score": round(score, 4),
                             "match_reason": reason,
                         })
-                matches.sort(key=lambda x: x["score"], reverse=True)
-                result = matches[:self.MAX_MATCHES]
-                if result:
-                    print(f"found_id={found_id} 匹配到 {len(result)} 个 lost_item: "
-                          f"{[m['lost_id'] for m in result]}")
-                return result
+                return self._finalize_matches(matches, "found_id", found_id, "lost_id")
 
     def try_match_lost_found(self, lost_id, normalized_text=None):
-        """当失主发布新 lost_item 后调用，在 found_item 库中查找可能匹配的招领物品。
-
-        Args:
-            lost_id: 寻物物品 ID
-            normalized_text: 寻物物品的规范化文本（可选，优先用于相似度计算）
-        """
+        """当失主发布新 lost_item 后调用，在 found_item 库中查找可能匹配的招领物品。"""
         with self.txn() as conn:
             with conn.cursor() as cur:
                 cur.execute(
@@ -708,14 +705,12 @@ class Both_find_and_lost(MySQL):
                 lost_row = cur.fetchone()
                 if not lost_row:
                     return []
-                lost_id_val = lost_row['lost_id']
                 owner_uid = lost_row['owner_uid']
                 last_time = lost_row['last_seen_time']
                 last_loc = lost_row['last_seen_location']
                 lost_desc = lost_row['description']
                 campus = lost_row['campus']
 
-                # ⚠️ [临时测试] ENABLE_SELF_MATCH 控制是否排除自己的物品
                 if self.ENABLE_SELF_MATCH:
                     self_exclude_sql = ""
                     self_exclude_params = ()
@@ -737,57 +732,30 @@ class Both_find_and_lost(MySQL):
                 )
                 candidates = cur.fetchall()
 
-                # 为源物品生成规范化文本（如果调用方未提供）
-                if not normalized_text:
-                    source_norm = normalize_from_db_desc(
-                        lost_desc, 'lost',
-                        location=last_loc or '',
-                        time=str(last_time) if last_time else '',
-                    )
-                else:
-                    source_norm = normalized_text
+                source_norm = self._gen_source_norm(
+                    lost_desc, 'lost', last_loc, str(last_time) if last_time else '',
+                    fallback=normalized_text,
+                )
 
                 matches = []
                 for row in candidates:
-                    fid = row['found_id']
-                    finder_uid = row['finder_uid']
-                    found_time = row['found_time']
-                    found_location = row['found_location']
-                    found_desc = row['description']
-                    finder_name = row['username']
-                    f_campus = row['campus']
-
-                    # 为候选 found_item 生成规范化文本
-                    target_norm = normalize_from_db_desc(
-                        found_desc, 'found',
-                        location=found_location or '',
-                        time=str(found_time) if found_time else '',
+                    score, reason = self._score_candidate(
+                        lost_desc, source_norm, row['description'],
+                        row['found_time'], row['found_location'], 'found',
                     )
-
-                    score = self._calculate_match_score(
-                        lost_desc, found_desc,
-                        source_norm=source_norm,
-                        target_norm=target_norm,
-                    )
-                    if score >= self.SIMILARITY_THRESHOLD:
-                        reason = self._build_match_reason(lost_desc, found_desc, score)
+                    if score is not None:
                         matches.append({
-                            "found_id": fid,
-                            "finder_uid": finder_uid,
-                            "finder_name": finder_name,
-                            "found_time": str(found_time) if found_time else None,
-                            "found_location": found_location,
-                            "description": found_desc,
-                            "campus": f_campus,
+                            "found_id": row['found_id'],
+                            "finder_uid": row['finder_uid'],
+                            "finder_name": row['username'],
+                            "found_time": str(row['found_time']) if row['found_time'] else None,
+                            "found_location": row['found_location'],
+                            "description": row['description'],
+                            "campus": row['campus'],
                             "score": round(score, 4),
                             "match_reason": reason,
                         })
-                matches.sort(key=lambda x: x["score"], reverse=True)
-                result = matches[:self.MAX_MATCHES]
-                if result:
-                    print(f"lost_id={lost_id} 匹配到 {len(result)} 个 found_item: "
-                          f"{[m['found_id'] for m in result]}")
-                return result
+                return self._finalize_matches(matches, "lost_id", lost_id, "found_id")
 
     @staticmethod
     def _build_match_reason(desc1, desc2, score):
@@ -1012,16 +980,26 @@ class Both_find_and_lost(MySQL):
             lost_id: 寻物物品 ID
             matches: list of dict，每个 dict 包含 found_id, score, details(可选)
         """
-        for m in matches:
-            try:
-                self.save_match_result(
-                    lost_id=lost_id,
-                    found_id=m.get("found_id") or m.get("id"),
-                    similarity_score=m.get("score", 0),
-                    match_details=m.get("details"),
+        if not matches:
+            return
+        import json as _json
+        with self.txn() as conn:
+            with conn.cursor() as cur:
+                rows = [
+                    (lost_id, m.get("found_id") or m.get("id"),
+                     m.get("score", 0),
+                     _json.dumps(m.get("details") or {}, ensure_ascii=False))
+                    for m in matches
+                ]
+                cur.executemany(
+                    "INSERT INTO match_result (lost_id, found_id, similarity_score, match_details) "
+                    "VALUES (%s, %s, %s, %s) "
+                    "ON DUPLICATE KEY UPDATE "
+                    "similarity_score = VALUES(similarity_score), "
+                    "match_details = VALUES(match_details), "
+                    "updated_at = NOW()",
+                    rows
                 )
-            except Exception as e:
-                print(f"[save_match_results_batch] 保存 lost={lost_id} found={m.get('found_id')} 失败: {e}")
 
     def save_match_results_for_found(self, found_id, matches):
         """批量保存匹配结果（用于发布 found_item 后保存多个 lost 匹配）。
@@ -1030,16 +1008,26 @@ class Both_find_and_lost(MySQL):
             found_id: 招领物品 ID
             matches: list of dict，每个 dict 包含 lost_id, score, details(可选)
         """
-        for m in matches:
-            try:
-                self.save_match_result(
-                    lost_id=m.get("lost_id") or m.get("id"),
-                    found_id=found_id,
-                    similarity_score=m.get("score", 0),
-                    match_details=m.get("details"),
+        if not matches:
+            return
+        import json as _json
+        with self.txn() as conn:
+            with conn.cursor() as cur:
+                rows = [
+                    (m.get("lost_id") or m.get("id"), found_id,
+                     m.get("score", 0),
+                     _json.dumps(m.get("details") or {}, ensure_ascii=False))
+                    for m in matches
+                ]
+                cur.executemany(
+                    "INSERT INTO match_result (lost_id, found_id, similarity_score, match_details) "
+                    "VALUES (%s, %s, %s, %s) "
+                    "ON DUPLICATE KEY UPDATE "
+                    "similarity_score = VALUES(similarity_score), "
+                    "match_details = VALUES(match_details), "
+                    "updated_at = NOW()",
+                    rows
                 )
-            except Exception as e:
-                print(f"[save_match_results_for_found] 保存 found={found_id} lost={m.get('lost_id')} 失败: {e}")
 
     def get_match_results_by_lost(self, lost_id):
         """获取指定 lost_item 的所有匹配结果（含 found_item 详情）。

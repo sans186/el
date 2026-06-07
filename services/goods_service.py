@@ -165,7 +165,7 @@ class GoodsService:
 
     # ==================== 商品 CRUD ====================
 
-    def create_goods(self, uid: int, form: dict, files) -> int:
+    def create_goods(self, uid: int, form: dict, files, ai_result: dict = None) -> int:
         title, description, price, purchase_price, valid_images = \
             self._validate_goods_params(form, files, require_images=True)
 
@@ -186,20 +186,21 @@ class GoodsService:
                     first_image_url = f"/static/users/{uid}/upload/goods/{goods_id}/{quote(first_filename)}"
                     self.goods_db.update_goods_first_image(goods_id, first_image_url)
             except Exception as e:
-                # 图片保存失败，删除已创建的商品记录，保证一致性
                 self.goods_db.delete_goods(goods_id)
                 raise ValueError(f"图片保存失败: {str(e)}")
 
-        # 异步？这里我们仍保留同步 AI 分析，但若失败仅打印警告，不阻塞发布
+        # AI 分析：优先使用前端传入的缓存结果，避免重复调用
         ai_tags = None
         embedding = None
         if saved_paths:
             try:
-                ai_tags = AITool.analyze_goods_images_structured(saved_paths)
+                if ai_result:
+                    ai_tags = ai_result
+                else:
+                    ai_tags = AITool.analyze_goods_images_structured(saved_paths)
                 if ai_tags:
                     valid, reason = self._validate_goods_ai_result(ai_tags)
                     if not valid:
-                        # AI 判定不合格，回滚商品及图片
                         user_tool.delete_goods_images(goods_id)
                         self.goods_db.delete_goods(goods_id)
                         raise ValueError(reason)
@@ -323,7 +324,11 @@ class GoodsService:
         goods_list = self.goods_db.get_goods_list(
             status='on_sale', campus=campus, category=category, limit=per_page, offset=offset
         )
-        total = self.goods_db.get_goods_count('on_sale', campus, category)
+        # 当返回数 < per_page 时，无需额外 COUNT 查询即可推算总数
+        if len(goods_list) < per_page:
+            total = offset + len(goods_list)
+        else:
+            total = self.goods_db.get_goods_count('on_sale', campus, category)
         goods_list = self._format_goods_list(goods_list, uid)
         return {"data": goods_list, "total": total}
 

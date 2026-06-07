@@ -65,8 +65,102 @@ MODE_PATH_MAP = {
 
 
 # ===================================================================
-# 内部工具函数（可被其他蓝图导入复用）
+# 校区经纬度定义（用于根据坐标判断所属校区）
+# campus: 0=未设置, 1=鼓楼, 2=仙林, 3=苏州, 4=浦口
 # ===================================================================
+CAMPUS_GEOFENCE = [
+    {"campus": 2, "name": "仙林校区", "lng": 118.951755, "lat": 32.116547, "radius": 3000},
+    {"campus": 1, "name": "鼓楼校区", "lng": 118.777054, "lat": 32.058367, "radius": 2000},
+    {"campus": 4, "name": "浦口校区", "lng": 118.625000, "lat": 32.145000, "radius": 2500},
+    {"campus": 3, "name": "苏州校区", "lng": 120.742000, "lat": 31.275000, "radius": 2500},
+]
+
+# 重试次数
+REVERSE_GEO_RETRIES = 2
+
+
+def determine_campus(lat, lng):
+    """
+    根据经纬度判断所属校区。
+    返回: (campus_id, campus_name) 或 (0, None) 如果不在任何校区范围内。
+    """
+    for zone in CAMPUS_GEOFENCE:
+        dist = haversine_distance(lng, lat, zone["lng"], zone["lat"])
+        if dist <= zone["radius"]:
+            return zone["campus"], zone["name"]
+    return 0, None
+
+
+def reverse_geocode(lat, lng):
+    """
+    调用高德逆地理编码 API，将坐标转换为地址。
+    返回地址字符串，失败返回 None。
+    优先从 Flask app config 读取 API key，回退到环境变量。
+    """
+    import time
+    path = "/v3/geocode/regeo"
+    params = {
+        "location": f"{lng},{lat}",
+        "extensions": "base",
+        "radius": "200",
+        "roadlevel": "1",
+    }
+    for attempt in range(REVERSE_GEO_RETRIES):
+        try:
+            api_key = None
+            try:
+                from flask import current_app, has_app_context
+                if has_app_context():
+                    api_key = current_app.config.get("GAODE_API_KEY", "")
+            except Exception:
+                pass
+            if not api_key:
+                api_key = os.environ.get("GAODE_API_KEY", "")
+            if not api_key:
+                print("[reverse_geocode] GAODE_API_KEY 未配置")
+                return None
+            params["key"] = api_key
+
+            sorted_keys = sorted(params.keys())
+            param_str = "&".join(f"{k}={params[k]}" for k in sorted_keys)
+            secret_key = os.environ.get("GAODE_SECRET_KEY", "")
+            raw = param_str + secret_key
+            sig = hashlib.md5(raw.encode("utf-8")).hexdigest()
+
+            url = f"https://restapi.amap.com{path}?{param_str}&sig={sig}"
+            resp = requests.get(url, timeout=8)
+            resp.raise_for_status()
+            data = resp.json()
+
+            if data.get("status") == "1" and data.get("regeocode"):
+                regeo = data["regeocode"]
+                # 优先取 formatted_address
+                addr = regeo.get("formatted_address", "")
+                if addr:
+                    return addr
+                # 回退：拼接地址组件
+                comp = regeo.get("addressComponent", {})
+                if comp:
+                    parts = [
+                        comp.get("province", ""),
+                        comp.get("city", ""),
+                        comp.get("district", ""),
+                        comp.get("township", ""),
+                        comp.get("streetNumber", {}).get("street", ""),
+                        comp.get("streetNumber", {}).get("number", ""),
+                    ]
+                    addr = "".join(p for p in parts if p)
+                    if addr:
+                        return addr
+            # 失败则短暂等待后重试
+            if attempt < REVERSE_GEO_RETRIES - 1:
+                time.sleep(0.5)
+        except Exception as e:
+            print(f"[reverse_geocode] 第{attempt + 1}次请求失败: {e}")
+            if attempt < REVERSE_GEO_RETRIES - 1:
+                time.sleep(1)
+    return None
+
 
 def _sign_gaode_request(path, params):
     """对高德 API 请求参数排序、签名，返回完整 URL。"""

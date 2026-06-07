@@ -6,6 +6,7 @@ from pathlib import Path
 
 from dal.Find_SQL import Find_SQL
 from dal.Both_find_and_lost import Both_find_and_lost
+from GaoDe_Map.views import determine_campus, reverse_geocode
 from utils.ai_tool import AITool
 from utils.file_utils import FindFileTool
 from utils.normalize import normalize_found_item
@@ -34,12 +35,36 @@ class FindService:
         location = form.get('location')
         description = form.get('description')
         images = files.getlist('images')
+        raw_lat = form.get('lat', '')
+        raw_lng = form.get('lng', '')
+
+        # 解析经纬度
+        latitude = None
+        longitude = None
+        try:
+            if raw_lat and raw_lng:
+                latitude = float(raw_lat)
+                longitude = float(raw_lng)
+        except (ValueError, TypeError):
+            latitude = None
+            longitude = None
 
         if not images or not any(img.filename for img in images):
             return {'success': False, 'error': '请上传图片'}
 
         if not found_time:
             found_time = datetime.now().strftime('%Y-%m-%dT%H:%M')
+
+        # 逆地理编码：如果有坐标但没有地点描述，自动获取地址
+        if (not location or not location.strip() or location == "未知") and latitude is not None and longitude is not None:
+            try:
+                addr = reverse_geocode(latitude, longitude)
+                if addr:
+                    location = addr
+                    print(f"[find_service] 逆地理编码获取地址: {addr}")
+            except Exception as e:
+                print(f"[find_service] 逆地理编码失败: {e}")
+
         if not location:
             location = "未知"
 
@@ -58,8 +83,15 @@ class FindService:
             if not description:
                 description = ai_description or "无"
 
+            # 读取处理方式
+            handover_action = form.get('action', 'keep_in_place')
+
             # 先插入数据库，让 AUTO_INCREMENT 生成唯一 ID，避免 per-user 计数器导致主键重复
-            found_id = self.find_db.report_found_item(uid, found_time, location, description)
+            found_id = self.find_db.report_found_item(
+                uid, found_time, location, description,
+                handover_action=handover_action,
+                latitude=latitude, longitude=longitude
+            )
 
             # 将临时图片移动到以数据库 ID 命名的正式目录
             final_dir = FindFileTool.get_image_dir(uid, found_id)
@@ -86,10 +118,17 @@ class FindService:
             from dal.Lost_SQL import Lost_SQL
             lost_db = Lost_SQL()
 
-            # 获取当前用户所在校区
-            from dal.User_SQL import User_SQL
-            user_db = User_SQL()
-            campus = user_db.get_user_campus(uid)
+            # 优先用 GPS 坐标判断所属校区，回退到用户资料中的校区
+            campus = None
+            if latitude is not None and longitude is not None:
+                campus, campus_name = determine_campus(latitude, longitude)
+                if campus_name:
+                    print(f"[find_service] GPS 定位校区: {campus_name} (campus={campus})")
+            if not campus:
+                from dal.User_SQL import User_SQL
+                user_db = User_SQL()
+                campus = user_db.get_user_campus(uid)
+                print(f"[find_service] 使用用户资料校区: campus={campus}")
 
             # 查询所有 searching 状态的 lost_item（同校区）
             all_lost = lost_db.get_lost_library(status='searching', campus=campus, limit=500, offset=0)
@@ -180,10 +219,18 @@ class FindService:
         finally:
             shutil.rmtree(temp_dir, ignore_errors=True)
 
+    def update_found_item(self, uid, found_id, **fields):
+        """更新拾物记录"""
+        try:
+            self.find_db.update_found_item(found_id, uid, **fields)
+            return {'success': True, 'error': None}
+        except Exception as e:
+            return {'success': False, 'error': str(e)}
+
     def delete_report(self, uid, report_id):
         """删除拾物记录"""
         try:
-            self.find_db.delete_found_item(report_id)
+            self.find_db.delete_found_item(report_id, uid=uid)
             return {'success': True, 'error': None}
         except Exception as e:
             return {'success': False, 'error': str(e)}

@@ -81,6 +81,46 @@ TABLES = {
             UNIQUE KEY uk_uid_goods (uid, goods_id)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
     """,
+    "user_claim_found": """
+        CREATE TABLE IF NOT EXISTS user_claim_found(
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            found_id INT NOT NULL COMMENT '招领物品ID',
+            claimant_uid INT NOT NULL COMMENT '认领人uid',
+            status VARCHAR(50) NOT NULL DEFAULT 'active' COMMENT '认领状态: active(认领中), cancelled(已取消)',
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            FOREIGN KEY (found_id) REFERENCES found_item(found_id) ON DELETE CASCADE,
+            FOREIGN KEY (claimant_uid) REFERENCES user(uid) ON DELETE CASCADE,
+            UNIQUE KEY uk_found_claimant (found_id, claimant_uid)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+    """,
+    "user_claim_lost": """
+        CREATE TABLE IF NOT EXISTS user_claim_lost(
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            lost_id INT NOT NULL COMMENT '寻物物品ID',
+            finder_uid INT NOT NULL COMMENT '找到者uid',
+            status VARCHAR(50) NOT NULL DEFAULT 'active' COMMENT '认领状态: active(认领中), cancelled(已取消)',
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            FOREIGN KEY (lost_id) REFERENCES lost_item(lost_id) ON DELETE CASCADE,
+            FOREIGN KEY (finder_uid) REFERENCES user(uid) ON DELETE CASCADE,
+            UNIQUE KEY uk_lost_finder (lost_id, finder_uid)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+    """,
+    "goods_similarity": """
+        CREATE TABLE IF NOT EXISTS goods_similarity(
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            goods_id INT NOT NULL COMMENT '商品ID',
+            similar_goods_id INT NOT NULL COMMENT '相似商品ID',
+            similarity DECIMAL(5,4) NOT NULL COMMENT '协同相似度 (0~1)',
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (goods_id) REFERENCES goods(goods_id) ON DELETE CASCADE,
+            FOREIGN KEY (similar_goods_id) REFERENCES goods(goods_id) ON DELETE CASCADE,
+            UNIQUE KEY uk_goods_pair (goods_id, similar_goods_id),
+            INDEX idx_goods_id (goods_id),
+            INDEX idx_similar_goods_id (similar_goods_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+    """,
     "found_item": """
         CREATE TABLE IF NOT EXISTS found_item(
             found_id INT AUTO_INCREMENT PRIMARY KEY,
@@ -96,6 +136,8 @@ TABLES = {
             station_status VARCHAR(50) DEFAULT NULL COMMENT '站点端状态: pending_review, available, claimed',
             station_received_at TIMESTAMP NULL COMMENT '站点确认接收时间',
             station_confirmed_by INT DEFAULT NULL COMMENT '确认接收的管理者uid',
+            latitude DECIMAL(10, 7) DEFAULT NULL COMMENT '发现纬度',
+            longitude DECIMAL(10, 7) DEFAULT NULL COMMENT '发现经度',
             create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
             FOREIGN KEY (finder_uid) REFERENCES user(uid) ON DELETE CASCADE,
             INDEX idx_station_id (station_id),
@@ -277,6 +319,47 @@ TABLES = {
             INDEX idx_search_history_created (created_at)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
     """,
+    "match_result": """
+        CREATE TABLE IF NOT EXISTS match_result(
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            lost_id INT NOT NULL COMMENT '寻物物品ID',
+            found_id INT NOT NULL COMMENT '招领物品ID',
+            similarity_score DECIMAL(5,4) NOT NULL COMMENT '相似度得分 (0~1)',
+            match_details JSON DEFAULT NULL COMMENT '匹配详情JSON',
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            FOREIGN KEY (lost_id) REFERENCES lost_item(lost_id) ON DELETE CASCADE,
+            FOREIGN KEY (found_id) REFERENCES found_item(found_id) ON DELETE CASCADE,
+            UNIQUE KEY uk_lost_found (lost_id, found_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+    """,
+    "recommend_log": """
+        CREATE TABLE IF NOT EXISTS recommend_log(
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            uid INT NOT NULL COMMENT '用户uid',
+            goods_id INT NOT NULL COMMENT '商品id',
+            position INT NOT NULL COMMENT '推荐位置',
+            score DECIMAL(10,4) DEFAULT NULL COMMENT '推荐分数',
+            is_clicked TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否点击',
+            clicked_at DATETIME DEFAULT NULL COMMENT '点击时间',
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+            INDEX idx_uid_goods (uid, goods_id),
+            INDEX idx_created_at (created_at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+    """,
+    "user_goods_log": """
+        CREATE TABLE IF NOT EXISTS user_goods_log(
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            uid INT NOT NULL COMMENT '用户uid',
+            goods_id INT NOT NULL COMMENT '商品id',
+            action VARCHAR(50) NOT NULL COMMENT '行为: view, click, want',
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (uid) REFERENCES user(uid) ON DELETE CASCADE,
+            FOREIGN KEY (goods_id) REFERENCES goods(goods_id) ON DELETE CASCADE,
+            INDEX idx_uid (uid),
+            INDEX idx_goods_id (goods_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+    """,
 }
 
 # ============================================================
@@ -403,6 +486,39 @@ claim_request 认领请求表：失主对 found_item 发起的认领请求
 - 约束        : 同一用户对同一 found_item 只能发起一次认领请求 (unique_owner_found)
 """
 
+"""
+match_result 匹配结果表：lost_item 与 found_item 的 AI 相似度匹配结果
+- id              : 主键，自增
+- lost_id         : 寻物物品 ID，外键关联 lost_item(lost_id)
+- found_id        : 招领物品 ID，外键关联 found_item(found_id)
+- similarity_score: 相似度得分 (0~1)
+- match_details   : 匹配详情 JSON
+- created_at      : 记录创建时间
+- updated_at      : 最后更新时间
+- 约束            : (lost_id, found_id) 唯一，同一配对不重复
+"""
+
+"""
+recommend_log 推荐日志表：首页商品推荐曝光与点击记录
+- id         : 主键，自增
+- uid        : 用户 uid
+- goods_id   : 商品 id
+- position   : 推荐列表中的位置
+- score      : 推荐分数
+- is_clicked : 是否已点击
+- clicked_at : 点击时间
+- created_at : 记录创建时间
+"""
+
+"""
+user_goods_log 用户商品行为日志：浏览/点击/想要等行为记录
+- id         : 主键，自增
+- uid        : 用户 uid
+- goods_id   : 商品 id
+- action     : 行为类型: view(浏览), click(点击), want(想要)
+- created_at : 记录创建时间
+"""
+
 # ============================================================
 # 数据库升级语句（按版本号排序，幂等执行）
 # ============================================================
@@ -431,4 +547,89 @@ UPGRADE_STATEMENTS = [
         INDEX idx_credit_uid (uid),
         INDEX idx_credit_created (created_at)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
+
+    # --- v2.1 匹配结果表 ---
+    """CREATE TABLE IF NOT EXISTS match_result(
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        lost_id INT NOT NULL COMMENT '寻物物品ID',
+        found_id INT NOT NULL COMMENT '招领物品ID',
+        similarity_score DECIMAL(5,4) NOT NULL COMMENT '相似度得分 (0~1)',
+        match_details JSON DEFAULT NULL COMMENT '匹配详情JSON',
+        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        FOREIGN KEY (lost_id) REFERENCES lost_item(lost_id) ON DELETE CASCADE,
+        FOREIGN KEY (found_id) REFERENCES found_item(found_id) ON DELETE CASCADE,
+        UNIQUE KEY uk_lost_found (lost_id, found_id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
+
+    # --- v2.2 推荐日志表 ---
+    """CREATE TABLE IF NOT EXISTS recommend_log(
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        uid INT NOT NULL COMMENT '用户uid',
+        goods_id INT NOT NULL COMMENT '商品id',
+        position INT NOT NULL COMMENT '推荐位置',
+        score DECIMAL(10,4) DEFAULT NULL COMMENT '推荐分数',
+        is_clicked TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否点击',
+        clicked_at DATETIME DEFAULT NULL COMMENT '点击时间',
+        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+        INDEX idx_uid_goods (uid, goods_id),
+        INDEX idx_created_at (created_at)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
+
+    # --- v2.3 用户商品行为日志表 ---
+    """CREATE TABLE IF NOT EXISTS user_goods_log(
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        uid INT NOT NULL COMMENT '用户uid',
+        goods_id INT NOT NULL COMMENT '商品id',
+        action VARCHAR(50) NOT NULL COMMENT '行为: view, click, want',
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (uid) REFERENCES user(uid) ON DELETE CASCADE,
+        FOREIGN KEY (goods_id) REFERENCES goods(goods_id) ON DELETE CASCADE,
+        INDEX idx_uid (uid),
+        INDEX idx_goods_id (goods_id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
+
+    # --- v2.4 认领记录表（招领） ---
+    """CREATE TABLE IF NOT EXISTS user_claim_found(
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        found_id INT NOT NULL COMMENT '招领物品ID',
+        claimant_uid INT NOT NULL COMMENT '认领人uid',
+        status VARCHAR(50) NOT NULL DEFAULT 'active' COMMENT '认领状态: active(认领中), cancelled(已取消)',
+        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        FOREIGN KEY (found_id) REFERENCES found_item(found_id) ON DELETE CASCADE,
+        FOREIGN KEY (claimant_uid) REFERENCES user(uid) ON DELETE CASCADE,
+        UNIQUE KEY uk_found_claimant (found_id, claimant_uid)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
+
+    # --- v2.5 认领记录表（寻物） ---
+    """CREATE TABLE IF NOT EXISTS user_claim_lost(
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        lost_id INT NOT NULL COMMENT '寻物物品ID',
+        finder_uid INT NOT NULL COMMENT '找到者uid',
+        status VARCHAR(50) NOT NULL DEFAULT 'active' COMMENT '认领状态: active(认领中), cancelled(已取消)',
+        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        FOREIGN KEY (lost_id) REFERENCES lost_item(lost_id) ON DELETE CASCADE,
+        FOREIGN KEY (finder_uid) REFERENCES user(uid) ON DELETE CASCADE,
+        UNIQUE KEY uk_lost_finder (lost_id, finder_uid)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
+
+    # --- v2.6 商品协同相似度表 ---
+    """CREATE TABLE IF NOT EXISTS goods_similarity(
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        goods_id INT NOT NULL COMMENT '商品ID',
+        similar_goods_id INT NOT NULL COMMENT '相似商品ID',
+        similarity DECIMAL(5,4) NOT NULL COMMENT '协同相似度 (0~1)',
+        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (goods_id) REFERENCES goods(goods_id) ON DELETE CASCADE,
+        FOREIGN KEY (similar_goods_id) REFERENCES goods(goods_id) ON DELETE CASCADE,
+        UNIQUE KEY uk_goods_pair (goods_id, similar_goods_id),
+        INDEX idx_goods_id (goods_id),
+        INDEX idx_similar_goods_id (similar_goods_id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4""",
+
+    # --- v3.0 客服会话类型和反馈关联 ---
+    """ALTER TABLE conversations ADD COLUMN IF NOT EXISTS type VARCHAR(20) DEFAULT 'item_chat' COMMENT '会话类型: item_chat, support'""",
+    """ALTER TABLE conversations ADD COLUMN IF NOT EXISTS feedback_id INT NULL COMMENT '关联的反馈工单ID'""",
 ]

@@ -1,4 +1,5 @@
 # blueprints/goods.py
+import json
 import uuid
 import os
 import time
@@ -116,7 +117,14 @@ def get_ai_task(task_id):
 @api_error_handler
 def create_goods():
     uid = get_uid()
-    goods_id = service.create_goods(uid, request.form, request.files)
+    ai_result = None
+    ai_result_str = request.form.get('ai_result')
+    if ai_result_str:
+        try:
+            ai_result = json.loads(ai_result_str)
+        except (json.JSONDecodeError, TypeError):
+            pass
+    goods_id = service.create_goods(uid, request.form, request.files, ai_result=ai_result)
     return success(message="发布成功", goods_id=goods_id)
 
 

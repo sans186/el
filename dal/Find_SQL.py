@@ -3,10 +3,29 @@ from . import MySQL
 from utils.user_tool import User_tool
 
 
+# 确保 found_item 表有经纬度列（兼容旧表），只执行一次
+_columns_ensured = False
+
+
 class Find_SQL(MySQL):
     """处理发现者业务"""
     def __init__(self):
         super().__init__()
+        global _columns_ensured
+        if not _columns_ensured:
+            try:
+                with self.txn() as conn:
+                    with conn.cursor() as cur:
+                        cur.execute(
+                            "ALTER TABLE found_item "
+                            "ADD COLUMN IF NOT EXISTS latitude DECIMAL(10, 7) DEFAULT NULL, "
+                            "ADD COLUMN IF NOT EXISTS longitude DECIMAL(10, 7) DEFAULT NULL"
+                        )
+                _columns_ensured = True
+                print("[Find_SQL] 经纬度列已就绪")
+            except Exception as e:
+                print(f"[Find_SQL] 经纬度列添加失败（可能已存在或无权限）: {e}")
+                _columns_ensured = True  # 不再重试
     # ==========find表==============
     """
     found_id INT AUTO_INCREMENT PRIMARY KEY,
@@ -19,12 +38,14 @@ class Find_SQL(MySQL):
     FOREIGN KEY (finder_uid) REFERENCES user(uid) ON DELETE CASCADE
     """
     def report_found_item(self, finder_uid, found_time, location, description, found_id=None,
-                          station_id=None, handover_action='keep_in_place'):
+                          station_id=None, handover_action='keep_in_place',
+                          latitude=None, longitude=None):
         """
         捡到失物上报，支持图片，同时增加 finder 的 found_reported_count。
         found_id 可选，传入时使用该值作为记录 ID（与文件系统目录 ID 保持一致）。
         station_id 可选，物品送往的站点ID。
         handover_action: 'keep_in_place'（留在原地）或 'take_to_station'（送去站点）。
+        latitude / longitude: GPS 坐标，可选。
         """
         station_status = 'pending_review' if handover_action == 'take_to_station' and station_id else None
         with self.txn() as conn:
@@ -42,18 +63,22 @@ class Find_SQL(MySQL):
                 if found_id is not None:
                     cur.execute(
                         "INSERT INTO found_item (found_id, finder_uid, found_time, found_location, "
-                        "description, station_id, handover_action, station_status) "
-                        "VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
+                        "description, station_id, handover_action, station_status, "
+                        "latitude, longitude) "
+                        "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
                         (found_id, finder_uid, found_time, location, description,
-                         station_id, handover_action, station_status)
+                         station_id, handover_action, station_status,
+                         latitude, longitude)
                     )
                 else:
                     cur.execute(
                         "INSERT INTO found_item (finder_uid, found_time, found_location, "
-                        "description, station_id, handover_action, station_status) "
-                        "VALUES (%s, %s, %s, %s, %s, %s, %s)",
+                        "description, station_id, handover_action, station_status, "
+                        "latitude, longitude) "
+                        "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
                         (finder_uid, found_time, location, description,
-                         station_id, handover_action, station_status)
+                         station_id, handover_action, station_status,
+                         latitude, longitude)
                     )
                     found_id = cur.lastrowid
                     # API 网关模式下 lastrowid 可能为 0，回退到 SELECT 查询
@@ -75,12 +100,30 @@ class Find_SQL(MySQL):
                 print(f"失物招领 {found_id} 已登记，积分+10")
                 return found_id
 
-    def delete_found_item(self, found_id):
+    def update_found_item(self, found_id, finder_uid, **fields):
+        """更新拾物记录字段（found_time, found_location, description, status）"""
+        allowed = {'found_time', 'found_location', 'description', 'status'}
+        updates = {k: v for k, v in fields.items() if k in allowed and v is not None}
+        if not updates:
+            return
+        set_clause = ', '.join(f"{k} = %s" for k in updates)
+        values = list(updates.values()) + [found_id, finder_uid]
+        with self.txn() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    f"UPDATE found_item SET {set_clause} WHERE found_id = %s AND finder_uid = %s",
+                    values
+                )
+                if cur.rowcount == 0:
+                    raise ValueError(f"拾物记录 {found_id} 不存在或无权操作")
+
+    def delete_found_item(self, found_id, uid=None):
         """
         删除捡到物品记录：
         - 减少 finder 的 found_reported_count
         - 删除关联图片
         - 将未处理的认领请求标记为 cancelled
+        若 uid 传入则校验所有权，不匹配会抛出 ValueError。
         """
         with self.txn() as conn:
             with conn.cursor() as cur:
@@ -92,6 +135,8 @@ class Find_SQL(MySQL):
                 if not row:
                     raise ValueError(f"失物记录 {found_id} 不存在")
                 finder_uid = row[0]
+                if uid is not None and finder_uid != uid:
+                    raise ValueError(f"无权删除失物记录 {found_id}")
 
                 # 将待处理的认领请求标记为 cancelled
                 cur.execute(

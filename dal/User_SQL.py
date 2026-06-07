@@ -9,24 +9,14 @@ class User_SQL(MySQL):
     # -------------------- 用户资料 --------------------
     def find_user(self, uid):
         """获取用户完整资料"""
-        conn = None
-        try:
-            conn = self.connect()
+        with self.txn() as conn:
             with conn.cursor() as cur:
                 cur.execute("SELECT * FROM user WHERE uid = %s", (uid,))
                 return cur.fetchone()
-        except Exception as e:
-            print(f"用户查找失败: {e}")
-            raise
-        finally:
-            if conn:
-                conn.close()
 
     def find_user_public(self, uid):
         """获取用户公开资料（他人查看时使用，不含敏感统计字段）"""
-        conn = None
-        try:
-            conn = self.connect()
+        with self.txn() as conn:
             with conn.cursor() as cur:
                 cur.execute(
                     "SELECT uid, username, age, gender, campus, "
@@ -34,12 +24,6 @@ class User_SQL(MySQL):
                     "handover_success_count "
                     "FROM user WHERE uid = %s", (uid,))
                 return cur.fetchone()
-        except Exception as e:
-            print(f"查询用户公开资料失败: {e}")
-            raise
-        finally:
-            if conn:
-                conn.close()
 
     _ALLOWED_FIELDS = {
         "username": "username",
@@ -56,24 +40,13 @@ class User_SQL(MySQL):
         col = self._ALLOWED_FIELDS.get(key)
         if col is None:
             raise ValueError(f"仅允许更新 {list(self._ALLOWED_FIELDS.keys())} 字段，收到: {key}")
-        conn = None
-        try:
-            conn = self.connect()
+        with self.txn() as conn:
             with conn.cursor() as cur:
                 cur.execute(
                     f"UPDATE user SET `{col}` = %s WHERE uid = %s",
                     (value, uid)
                 )
-                conn.commit()
                 print(f"用户 {uid} 的 {key} 已更新为 {value}")
-        except Exception as e:
-            if conn:
-                conn.rollback()
-            print(f"用户资料更新失败: {e}")
-            raise
-        finally:
-            if conn:
-                conn.close()
     def get_user_campus(self, uid):
         """获取用户所在校区。"""
         try:

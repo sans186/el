@@ -138,9 +138,17 @@ class LostService:
             traceback.print_exc()
             return {'success': False, 'error': str(e)}
 
+    def update_lost_item(self, uid, lost_id, **fields):
+        """更新寻物启事"""
+        try:
+            self.lost_db.update_lost_item(lost_id, uid, **fields)
+            return {'success': True, 'error': None}
+        except Exception as e:
+            return {'success': False, 'error': str(e)}
+
     def delete_report(self, uid, report_id):
         try:
-            self.lost_db.delete_lost_item(report_id)
+            self.lost_db.delete_lost_item(report_id, uid=uid)
             return {'success': True, 'error': None}
         except Exception as e:
             return {'success': False, 'error': str(e)}

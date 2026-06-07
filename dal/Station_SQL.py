@@ -13,45 +13,35 @@ class Station_SQL(MySQL):
 
     def get_user_roles(self, uid):
         """获取用户所有角色名称列表"""
-        conn = None
         try:
-            conn = self.connect()
-            with conn.cursor() as cur:
-                cur.execute(
-                    "SELECT r.name FROM user_roles ur "
-                    "JOIN roles r ON ur.role_id = r.id "
-                    "WHERE ur.uid = %s", (uid,))
-                return [row[0] for row in cur.fetchall()]
+            with self.txn() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        "SELECT r.name FROM user_roles ur "
+                        "JOIN roles r ON ur.role_id = r.id "
+                        "WHERE ur.uid = %s", (uid,))
+                    return [row[0] for row in cur.fetchall()]
         except Exception as e:
             print(f"查询用户角色失败: {e}")
             return []
-        finally:
-            if conn:
-                conn.close()
 
     def has_role(self, uid, role_name):
         """检查用户是否拥有指定角色"""
-        conn = None
         try:
-            conn = self.connect()
-            with conn.cursor() as cur:
-                cur.execute(
-                    "SELECT 1 FROM user_roles ur "
-                    "JOIN roles r ON ur.role_id = r.id "
-                    "WHERE ur.uid = %s AND r.name = %s", (uid, role_name))
-                return cur.fetchone() is not None
+            with self.txn() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        "SELECT 1 FROM user_roles ur "
+                        "JOIN roles r ON ur.role_id = r.id "
+                        "WHERE ur.uid = %s AND r.name = %s", (uid, role_name))
+                    return cur.fetchone() is not None
         except Exception as e:
             print(f"检查角色失败: {e}")
             return False
-        finally:
-            if conn:
-                conn.close()
 
     def assign_role(self, uid, role_name):
         """为用户分配角色（幂等）"""
-        conn = None
-        try:
-            conn = self.connect()
+        with self.txn() as conn:
             with conn.cursor() as cur:
                 cur.execute("SELECT id FROM roles WHERE name = %s", (role_name,))
                 row = cur.fetchone()
@@ -61,16 +51,7 @@ class Station_SQL(MySQL):
                 cur.execute(
                     "INSERT IGNORE INTO user_roles (uid, role_id) VALUES (%s, %s)",
                     (uid, role_id))
-                conn.commit()
                 return True
-        except Exception as e:
-            if conn:
-                conn.rollback()
-            print(f"分配角色失败: {e}")
-            raise
-        finally:
-            if conn:
-                conn.close()
 
     # ------------------------------------------------------------------
     # 站点 CRUD
@@ -78,53 +59,45 @@ class Station_SQL(MySQL):
 
     def get_all_stations(self, active_only=True):
         """获取所有站点"""
-        conn = None
         try:
-            conn = self.connect()
-            with conn.cursor() as cur:
-                if active_only:
-                    cur.execute(
-                        "SELECT id, name, campus, address, longitude, latitude, "
-                        "phone, description, is_active "
-                        "FROM stations WHERE is_active = TRUE ORDER BY id")
-                else:
-                    cur.execute(
-                        "SELECT id, name, campus, address, longitude, latitude, "
-                        "phone, description, is_active "
-                        "FROM stations ORDER BY id")
-                rows = cur.fetchall()
-                cols = ['id', 'name', 'campus', 'address', 'longitude', 'latitude',
-                        'phone', 'description', 'is_active']
-                return [dict(zip(cols, row)) for row in rows]
+            with self.txn() as conn:
+                with conn.cursor() as cur:
+                    if active_only:
+                        cur.execute(
+                            "SELECT id, name, campus, address, longitude, latitude, "
+                            "phone, description, is_active "
+                            "FROM stations WHERE is_active = TRUE ORDER BY id")
+                    else:
+                        cur.execute(
+                            "SELECT id, name, campus, address, longitude, latitude, "
+                            "phone, description, is_active "
+                            "FROM stations ORDER BY id")
+                    rows = cur.fetchall()
+                    cols = ['id', 'name', 'campus', 'address', 'longitude', 'latitude',
+                            'phone', 'description', 'is_active']
+                    return [dict(zip(cols, row)) for row in rows]
         except Exception as e:
             print(f"查询站点列表失败: {e}")
             return []
-        finally:
-            if conn:
-                conn.close()
 
     def get_station_by_id(self, station_id):
         """获取单个站点信息"""
-        conn = None
         try:
-            conn = self.connect()
-            with conn.cursor() as cur:
-                cur.execute(
-                    "SELECT id, name, campus, address, longitude, latitude, "
-                    "phone, description, is_active "
-                    "FROM stations WHERE id = %s", (station_id,))
-                row = cur.fetchone()
-                if not row:
-                    return None
-                cols = ['id', 'name', 'campus', 'address', 'longitude', 'latitude',
-                        'phone', 'description', 'is_active']
-                return dict(zip(cols, row))
+            with self.txn() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        "SELECT id, name, campus, address, longitude, latitude, "
+                        "phone, description, is_active "
+                        "FROM stations WHERE id = %s", (station_id,))
+                    row = cur.fetchone()
+                    if not row:
+                        return None
+                    cols = ['id', 'name', 'campus', 'address', 'longitude', 'latitude',
+                            'phone', 'description', 'is_active']
+                    return dict(zip(cols, row))
         except Exception as e:
             print(f"查询站点失败: {e}")
             return None
-        finally:
-            if conn:
-                conn.close()
 
     def create_station(self, name, campus, address, longitude, latitude,
                        phone=None, description=None):
@@ -156,43 +129,35 @@ class Station_SQL(MySQL):
 
     def get_station_managers(self, station_id):
         """获取某站点的所有管理者"""
-        conn = None
         try:
-            conn = self.connect()
-            with conn.cursor() as cur:
-                cur.execute(
-                    "SELECT u.uid, u.username FROM station_managers sm "
-                    "JOIN user u ON sm.uid = u.uid "
-                    "WHERE sm.station_id = %s", (station_id,))
-                rows = cur.fetchall()
-                return [{'uid': row[0], 'username': row[1]} for row in rows]
+            with self.txn() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        "SELECT u.uid, u.username FROM station_managers sm "
+                        "JOIN user u ON sm.uid = u.uid "
+                        "WHERE sm.station_id = %s", (station_id,))
+                    rows = cur.fetchall()
+                    return [{'uid': row[0], 'username': row[1]} for row in rows]
         except Exception as e:
             print(f"查询站点管理者失败: {e}")
             return []
-        finally:
-            if conn:
-                conn.close()
 
     def get_managed_stations(self, uid):
         """获取某用户管理的所有站点"""
-        conn = None
         try:
-            conn = self.connect()
-            with conn.cursor() as cur:
-                cur.execute(
-                    "SELECT s.id, s.name, s.campus, s.address "
-                    "FROM station_managers sm "
-                    "JOIN stations s ON sm.station_id = s.id "
-                    "WHERE sm.uid = %s AND s.is_active = TRUE", (uid,))
-                rows = cur.fetchall()
-                cols = ['id', 'name', 'campus', 'address']
-                return [dict(zip(cols, row)) for row in rows]
+            with self.txn() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        "SELECT s.id, s.name, s.campus, s.address "
+                        "FROM station_managers sm "
+                        "JOIN stations s ON sm.station_id = s.id "
+                        "WHERE sm.uid = %s AND s.is_active = TRUE", (uid,))
+                    rows = cur.fetchall()
+                    cols = ['id', 'name', 'campus', 'address']
+                    return [dict(zip(cols, row)) for row in rows]
         except Exception as e:
             print(f"查询管理站点失败: {e}")
             return []
-        finally:
-            if conn:
-                conn.close()
 
     def add_manager(self, station_id, uid):
         """添加站点管理者（幂等）"""
@@ -213,20 +178,16 @@ class Station_SQL(MySQL):
 
     def is_station_manager(self, uid, station_id):
         """检查用户是否为指定站点的管理者"""
-        conn = None
         try:
-            conn = self.connect()
-            with conn.cursor() as cur:
-                cur.execute(
-                    "SELECT 1 FROM station_managers WHERE station_id = %s AND uid = %s",
-                    (station_id, uid))
-                return cur.fetchone() is not None
+            with self.txn() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        "SELECT 1 FROM station_managers WHERE station_id = %s AND uid = %s",
+                        (station_id, uid))
+                    return cur.fetchone() is not None
         except Exception as e:
             print(f"检查站点管理权限失败: {e}")
             return False
-        finally:
-            if conn:
-                conn.close()
 
     # ------------------------------------------------------------------
     # 站点物品管理
@@ -234,92 +195,80 @@ class Station_SQL(MySQL):
 
     def get_station_items(self, station_id, status=None, limit=20, offset=0):
         """获取站点物品列表，可按 station_status 筛选"""
-        conn = None
         try:
-            conn = self.connect()
-            with conn.cursor() as cur:
-                if status:
-                    cur.execute(
-                        "SELECT f.found_id, f.finder_uid, u.username AS finder_name, "
-                        "f.found_time, f.found_location, f.description, "
-                        "f.status, f.station_status, f.handover_action, "
-                        "f.station_received_at, f.create_time "
-                        "FROM found_item f "
-                        "JOIN user u ON f.finder_uid = u.uid "
-                        "WHERE f.station_id = %s AND f.station_status = %s "
-                        "ORDER BY f.create_time DESC "
-                        "LIMIT %s OFFSET %s",
-                        (station_id, status, limit, offset))
-                else:
-                    cur.execute(
-                        "SELECT f.found_id, f.finder_uid, u.username AS finder_name, "
-                        "f.found_time, f.found_location, f.description, "
-                        "f.status, f.station_status, f.handover_action, "
-                        "f.station_received_at, f.create_time "
-                        "FROM found_item f "
-                        "JOIN user u ON f.finder_uid = u.uid "
-                        "WHERE f.station_id = %s "
-                        "ORDER BY f.create_time DESC "
-                        "LIMIT %s OFFSET %s",
-                        (station_id, limit, offset))
-                rows = cur.fetchall()
-                cols = ['found_id', 'finder_uid', 'finder_name', 'found_time',
-                        'found_location', 'description', 'status', 'station_status',
-                        'handover_action', 'station_received_at', 'create_time']
-                return [dict(zip(cols, row)) for row in rows]
+            with self.txn() as conn:
+                with conn.cursor() as cur:
+                    if status:
+                        cur.execute(
+                            "SELECT f.found_id, f.finder_uid, u.username AS finder_name, "
+                            "f.found_time, f.found_location, f.description, "
+                            "f.status, f.station_status, f.handover_action, "
+                            "f.station_received_at, f.create_time "
+                            "FROM found_item f "
+                            "JOIN user u ON f.finder_uid = u.uid "
+                            "WHERE f.station_id = %s AND f.station_status = %s "
+                            "ORDER BY f.create_time DESC "
+                            "LIMIT %s OFFSET %s",
+                            (station_id, status, limit, offset))
+                    else:
+                        cur.execute(
+                            "SELECT f.found_id, f.finder_uid, u.username AS finder_name, "
+                            "f.found_time, f.found_location, f.description, "
+                            "f.status, f.station_status, f.handover_action, "
+                            "f.station_received_at, f.create_time "
+                            "FROM found_item f "
+                            "JOIN user u ON f.finder_uid = u.uid "
+                            "WHERE f.station_id = %s "
+                            "ORDER BY f.create_time DESC "
+                            "LIMIT %s OFFSET %s",
+                            (station_id, limit, offset))
+                    rows = cur.fetchall()
+                    cols = ['found_id', 'finder_uid', 'finder_name', 'found_time',
+                            'found_location', 'description', 'status', 'station_status',
+                            'handover_action', 'station_received_at', 'create_time']
+                    return [dict(zip(cols, row)) for row in rows]
         except Exception as e:
             print(f"查询站点物品失败: {e}")
             return []
-        finally:
-            if conn:
-                conn.close()
 
     def get_station_items_count(self, station_id, status=None):
         """获取站点物品数量"""
-        conn = None
         try:
-            conn = self.connect()
-            with conn.cursor() as cur:
-                if status:
-                    cur.execute(
-                        "SELECT COUNT(*) FROM found_item "
-                        "WHERE station_id = %s AND station_status = %s",
-                        (station_id, status))
-                else:
-                    cur.execute(
-                        "SELECT COUNT(*) FROM found_item WHERE station_id = %s",
-                        (station_id,))
-                row = cur.fetchone()
-                return row[0] if row else 0
+            with self.txn() as conn:
+                with conn.cursor() as cur:
+                    if status:
+                        cur.execute(
+                            "SELECT COUNT(*) FROM found_item "
+                            "WHERE station_id = %s AND station_status = %s",
+                            (station_id, status))
+                    else:
+                        cur.execute(
+                            "SELECT COUNT(*) FROM found_item WHERE station_id = %s",
+                            (station_id,))
+                    row = cur.fetchone()
+                    return row[0] if row else 0
         except Exception as e:
             print(f"查询物品数量失败: {e}")
             return 0
-        finally:
-            if conn:
-                conn.close()
 
     def get_station_item_detail(self, found_id):
         """获取站点端物品详情（含发现者信息）"""
-        conn = None
         try:
-            conn = self.connect()
-            with conn.cursor() as cur:
-                cur.execute(
-                    "SELECT f.*, u.username AS finder_name "
-                    "FROM found_item f "
-                    "JOIN user u ON f.finder_uid = u.uid "
-                    "WHERE f.found_id = %s", (found_id,))
-                row = cur.fetchone()
-                if not row:
-                    return None
-                cols = [desc[0] for desc in cur.description]
-                return dict(zip(cols, row))
+            with self.txn() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        "SELECT f.*, u.username AS finder_name "
+                        "FROM found_item f "
+                        "JOIN user u ON f.finder_uid = u.uid "
+                        "WHERE f.found_id = %s", (found_id,))
+                    row = cur.fetchone()
+                    if not row:
+                        return None
+                    cols = [desc[0] for desc in cur.description]
+                    return dict(zip(cols, row))
         except Exception as e:
             print(f"查询物品详情失败: {e}")
             return None
-        finally:
-            if conn:
-                conn.close()
 
     def receive_item(self, found_id, station_id, operator_uid):
         """确认接收物品: pending_review → available，同时奖励发现者 +20 积分"""
@@ -446,49 +395,41 @@ class Station_SQL(MySQL):
 
     def get_item_logs(self, found_id):
         """获取某物品的所有操作日志"""
-        conn = None
         try:
-            conn = self.connect()
-            with conn.cursor() as cur:
-                cur.execute(
-                    "SELECT l.id, l.action, l.detail, l.created_at, u.username "
-                    "FROM station_item_log l "
-                    "JOIN user u ON l.operator_uid = u.uid "
-                    "WHERE l.found_id = %s "
-                    "ORDER BY l.created_at ASC", (found_id,))
-                rows = cur.fetchall()
-                cols = ['id', 'action', 'detail', 'created_at', 'operator_name']
-                return [dict(zip(cols, row)) for row in rows]
+            with self.txn() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        "SELECT l.id, l.action, l.detail, l.created_at, u.username "
+                        "FROM station_item_log l "
+                        "JOIN user u ON l.operator_uid = u.uid "
+                        "WHERE l.found_id = %s "
+                        "ORDER BY l.created_at ASC", (found_id,))
+                    rows = cur.fetchall()
+                    cols = ['id', 'action', 'detail', 'created_at', 'operator_name']
+                    return [dict(zip(cols, row)) for row in rows]
         except Exception as e:
             print(f"查询操作日志失败: {e}")
             return []
-        finally:
-            if conn:
-                conn.close()
 
     def get_station_logs(self, station_id, limit=50, offset=0):
         """获取站点操作日志分页列表"""
-        conn = None
         try:
-            conn = self.connect()
-            with conn.cursor() as cur:
-                cur.execute(
-                    "SELECT l.id, l.found_id, l.action, l.detail, l.created_at, u.username "
-                    "FROM station_item_log l "
-                    "JOIN user u ON l.operator_uid = u.uid "
-                    "WHERE l.station_id = %s "
-                    "ORDER BY l.created_at DESC "
-                    "LIMIT %s OFFSET %s",
-                    (station_id, limit, offset))
-                rows = cur.fetchall()
-                cols = ['id', 'found_id', 'action', 'detail', 'created_at', 'operator_name']
-                return [dict(zip(cols, row)) for row in rows]
+            with self.txn() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        "SELECT l.id, l.found_id, l.action, l.detail, l.created_at, u.username "
+                        "FROM station_item_log l "
+                        "JOIN user u ON l.operator_uid = u.uid "
+                        "WHERE l.station_id = %s "
+                        "ORDER BY l.created_at DESC "
+                        "LIMIT %s OFFSET %s",
+                        (station_id, limit, offset))
+                    rows = cur.fetchall()
+                    cols = ['id', 'found_id', 'action', 'detail', 'created_at', 'operator_name']
+                    return [dict(zip(cols, row)) for row in rows]
         except Exception as e:
             print(f"查询站点日志失败: {e}")
             return []
-        finally:
-            if conn:
-                conn.close()
 
     # ------------------------------------------------------------------
     # 统计
@@ -496,27 +437,23 @@ class Station_SQL(MySQL):
 
     def get_station_stats(self, station_id):
         """获取站点统计数据"""
-        conn = None
         try:
-            conn = self.connect()
-            with conn.cursor() as cur:
-                cur.execute(
-                    "SELECT "
-                    "COUNT(*) AS total, "
-                    "SUM(CASE WHEN station_status = 'pending_review' THEN 1 ELSE 0 END) AS pending_review, "
-                    "SUM(CASE WHEN station_status = 'available' THEN 1 ELSE 0 END) AS available, "
-                    "SUM(CASE WHEN station_status = 'claimed' THEN 1 ELSE 0 END) AS claimed "
-                    "FROM found_item WHERE station_id = %s", (station_id,))
-                row = cur.fetchone()
-                return {
-                    'total': row[0] or 0,
-                    'pending_review': row[1] or 0,
-                    'available': row[2] or 0,
-                    'claimed': row[3] or 0,
-                }
+            with self.txn() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        "SELECT "
+                        "COUNT(*) AS total, "
+                        "SUM(CASE WHEN station_status = 'pending_review' THEN 1 ELSE 0 END) AS pending_review, "
+                        "SUM(CASE WHEN station_status = 'available' THEN 1 ELSE 0 END) AS available, "
+                        "SUM(CASE WHEN station_status = 'claimed' THEN 1 ELSE 0 END) AS claimed "
+                        "FROM found_item WHERE station_id = %s", (station_id,))
+                    row = cur.fetchone()
+                    return {
+                        'total': row[0] or 0,
+                        'pending_review': row[1] or 0,
+                        'available': row[2] or 0,
+                        'claimed': row[3] or 0,
+                    }
         except Exception as e:
             print(f"查询站点统计失败: {e}")
             return {'total': 0, 'pending_review': 0, 'available': 0, 'claimed': 0}
-        finally:
-            if conn:
-                conn.close()

@@ -33,6 +33,7 @@
     {% endif %}
     {% if feedback.status != 'resolved' %}
     <button class="btn-admin success" onclick="updateStatus('resolved')">标记为已解决</button>
+    <button class="btn-admin" style="background:#E8734A;color:#fff" onclick="convertToChat()">转为在线对话</button>
     {% endif %}
   </div>
 
@@ -85,6 +86,22 @@
       var data = await resp.json();
       showToast(data.message);
       if (data.code === 0) location.reload();
+    } catch(e) { showToast('网络错误'); }
+  }
+
+  async function convertToChat() {
+    try {
+      var resp = await fetch('/admin/api/support/create-for-user', {
+        method: 'POST', headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({uid: {{ feedback.uid }}, feedback_id: {{ feedback.feedback_id }}})
+      });
+      var data = await resp.json();
+      if (data.code === 0) {
+        showToast('已创建客服对话，正在跳转...');
+        location.href = '/admin/support/' + data.data.conv_id;
+      } else {
+        showToast(data.message || '操作失败');
+      }
     } catch(e) { showToast('网络错误'); }
   }
 

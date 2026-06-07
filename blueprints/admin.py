@@ -8,6 +8,7 @@ from flask import (Blueprint, render_template, session, redirect,
 
 from dal.Admin_SQL import Admin_SQL
 from dal.Station_SQL import Station_SQL
+from dal.Chat_SQL import Chat_SQL
 
 admin_bp = Blueprint("admin", __name__)
 admin_db = Admin_SQL()
@@ -108,6 +109,48 @@ def config_page():
     """系统参数配置页"""
     configs = admin_db.get_configs_by_category()
     return render_template("admin/config.html", configs=configs)
+
+
+@admin_bp.route("/dev-tools")
+@required_admin
+def dev_tools():
+    """开发者工具页面"""
+    return render_template("admin/dev_tools.html")
+
+
+@admin_bp.route("/support")
+@required_admin
+def support_list():
+    """客服消息列表"""
+    chat_db = Chat_SQL()
+    conversations = chat_db.get_support_conversations()
+    return render_template("admin/support.html", conversations=conversations)
+
+
+@admin_bp.route("/support/<int:conv_id>")
+@required_admin
+def support_chat(conv_id):
+    """客服聊天室"""
+    chat_db = Chat_SQL()
+    admin_uid = session.get("uid")
+    chat_db.ensure_participant(conv_id, admin_uid)
+
+    try:
+        messages = chat_db.get_messages(conv_id, admin_uid)
+    except PermissionError:
+        flash("无权访问此会话", "error")
+        return redirect(url_for("admin.support_list"))
+
+    other = chat_db.get_conversation_other_participant(conv_id, admin_uid)
+    conv_info = chat_db.get_conversation_info(conv_id)
+
+    return render_template("admin/support_chat.html",
+                           conversation_id=conv_id,
+                           messages=messages,
+                           current_uid=admin_uid,
+                           other_name=other["username"] if other else "用户",
+                           other_uid=other["uid"] if other else None,
+                           feedback_id=conv_info.get("feedback_id") if conv_info else None)
 
 
 # ------------------------------------------------------------------
@@ -287,5 +330,244 @@ def api_set_config():
         except Exception:
             pass
         return jsonify({"code": 0, "message": "配置已保存"})
+    except Exception as e:
+        return jsonify({"code": -1, "message": str(e)}), 500
+
+
+# ------------------------------------------------------------------
+# 开发者工具 API
+# ------------------------------------------------------------------
+
+@admin_bp.route("/api/dev-tools/stats")
+@required_admin_api
+def api_dev_stats():
+    """扩展的系统统计（含嵌入向量和推荐数据）"""
+    from dal.Goods_SQL import Goods
+    goods_db = Goods()
+    stats = admin_db.get_system_stats()
+    try:
+        with goods_db.txn() as conn:
+            with conn.cursor() as cur:
+                cur.execute("SELECT COUNT(*) FROM goods WHERE embedding IS NOT NULL")
+                stats['goods_with_emb'] = cur.fetchone()[0]
+                cur.execute("SELECT COUNT(*) FROM goods WHERE embedding IS NULL")
+                stats['goods_without_emb'] = cur.fetchone()[0]
+                cur.execute("SELECT COUNT(*) FROM user_wanted_goods")
+                stats['total_wants'] = cur.fetchone()[0]
+                cur.execute("SELECT COUNT(*) FROM recommend_log")
+                stats['total_recommends'] = cur.fetchone()[0]
+                cur.execute("SELECT COUNT(*) FROM goods_similarity")
+                stats['total_similarities'] = cur.fetchone()[0]
+                cur.execute("SELECT COUNT(*) FROM conversations WHERE type = 'support' AND is_deleted = 0")
+                stats['total_support_convs'] = cur.fetchone()[0]
+    except Exception:
+        stats['goods_with_emb'] = 0
+        stats['goods_without_emb'] = 0
+        stats['total_wants'] = 0
+        stats['total_recommends'] = 0
+        stats['total_similarities'] = 0
+        stats['total_support_convs'] = 0
+    return jsonify({"code": 0, "data": stats})
+
+
+@admin_bp.route("/api/dev-tools/delete-all-goods", methods=["POST"])
+@required_admin_api
+def api_delete_all_goods():
+    """删除所有商品数据"""
+    data = request.get_json() or {}
+    if not data.get("confirm"):
+        return jsonify({"code": -1, "message": "请确认此危险操作"}), 400
+    try:
+        from scripts.Developer_Operations.dev_tools import DeveloperTools
+        tools = DeveloperTools()
+        tools.delete_all_goods(confirm=False)
+        return jsonify({"code": 0, "message": "所有商品已删除"})
+    except Exception as e:
+        return jsonify({"code": -1, "message": str(e)}), 500
+
+
+@admin_bp.route("/api/dev-tools/fix-goods-status", methods=["POST"])
+@required_admin_api
+def api_fix_goods_status():
+    """修复商品状态"""
+    try:
+        from scripts.Developer_Operations.dev_tools import DeveloperTools
+        tools = DeveloperTools()
+        count = tools.fix_goods_status()
+        return jsonify({"code": 0, "message": f"已修复 {count} 件商品状态"})
+    except Exception as e:
+        return jsonify({"code": -1, "message": str(e)}), 500
+
+
+@admin_bp.route("/api/dev-tools/reset-recommend", methods=["POST"])
+@required_admin_api
+def api_reset_recommend():
+    """重置推荐数据"""
+    data = request.get_json() or {}
+    if not data.get("confirm"):
+        return jsonify({"code": -1, "message": "请确认此操作"}), 400
+    try:
+        from scripts.Developer_Operations.dev_tools import DeveloperTools
+        tools = DeveloperTools()
+        tools.reset_recommend_data(confirm=False)
+        return jsonify({"code": 0, "message": "推荐数据已重置"})
+    except Exception as e:
+        return jsonify({"code": -1, "message": str(e)}), 500
+
+
+@admin_bp.route("/api/dev-tools/check-embedding-quality", methods=["POST"])
+@required_admin_api
+def api_check_embedding_quality():
+    """检查 embedding 质量"""
+    import io
+    import sys as _sys
+    buf = io.StringIO()
+    old = _sys.stdout
+    _sys.stdout = buf
+    try:
+        from scripts.Developer_Operations.dev_tools import DeveloperTools
+        tools = DeveloperTools()
+        tools.check_embedding_quality()
+        output = buf.getvalue()
+    finally:
+        _sys.stdout = old
+    return jsonify({"code": 0, "data": {"output": output}})
+
+
+@admin_bp.route("/api/dev-tools/add-test-behaviors", methods=["POST"])
+@required_admin_api
+def api_add_test_behaviors():
+    """添加测试行为"""
+    data = request.get_json() or {}
+    uid = data.get("uid", 3)
+    num_wants = data.get("num_wants", 10)
+    try:
+        from scripts.Developer_Operations.dev_tools import DeveloperTools
+        tools = DeveloperTools()
+        count = tools.add_test_behaviors(uid, num_wants)
+        return jsonify({"code": 0, "message": f"已为用户 {uid} 添加 {count} 条测试行为"})
+    except Exception as e:
+        return jsonify({"code": -1, "message": str(e)}), 500
+
+
+@admin_bp.route("/api/dev-tools/precompute-similarity", methods=["POST"])
+@required_admin_api
+def api_precompute_similarity():
+    """预计算商品相似度"""
+    try:
+        from scripts.Developer_Operations.dev_tools import DeveloperTools
+        tools = DeveloperTools()
+        count = tools.precompute_similarity()
+        return jsonify({"code": 0, "message": f"已计算 {count} 对相似度"})
+    except Exception as e:
+        return jsonify({"code": -1, "message": str(e)}), 500
+
+
+@admin_bp.route("/api/dev-tools/backup-embeddings", methods=["POST"])
+@required_admin_api
+def api_backup_embeddings():
+    """备份 embedding"""
+    try:
+        from scripts.Developer_Operations.dev_tools import DeveloperTools
+        tools = DeveloperTools()
+        path = tools.backup_embeddings()
+        return jsonify({"code": 0, "message": f"备份完成: {path}", "data": {"path": str(path)}})
+    except Exception as e:
+        return jsonify({"code": -1, "message": str(e)}), 500
+
+
+@admin_bp.route("/api/dev-tools/restore-embeddings", methods=["POST"])
+@required_admin_api
+def api_restore_embeddings():
+    """恢复 embedding"""
+    data = request.get_json() or {}
+    backup_file = data.get("backup_file", "").strip()
+    if not backup_file:
+        return jsonify({"code": -1, "message": "请提供备份文件路径"}), 400
+    try:
+        from scripts.Developer_Operations.dev_tools import DeveloperTools
+        tools = DeveloperTools()
+        success = tools.restore_embeddings(backup_file)
+        return jsonify({"code": 0 if success else -1,
+                        "message": "恢复成功" if success else "恢复失败"})
+    except Exception as e:
+        return jsonify({"code": -1, "message": str(e)}), 500
+
+
+@admin_bp.route("/api/dev-tools/batch-embeddings", methods=["POST"])
+@required_admin_api
+def api_batch_embeddings():
+    """批量补充 embedding"""
+    try:
+        from scripts.Developer_Operations.dev_tools import DeveloperTools
+        tools = DeveloperTools()
+        count = tools.batch_update_embeddings()
+        return jsonify({"code": 0, "message": f"已为 {count} 件商品补充 embedding"})
+    except Exception as e:
+        return jsonify({"code": -1, "message": str(e)}), 500
+
+
+@admin_bp.route("/api/dev-tools/export-data", methods=["POST"])
+@required_admin_api
+def api_export_data():
+    """导出商品数据"""
+    try:
+        from scripts.Developer_Operations.dev_tools import DeveloperTools
+        tools = DeveloperTools()
+        path = tools.export_goods_data()
+        return jsonify({"code": 0, "message": f"导出完成: {path}", "data": {"path": str(path)}})
+    except Exception as e:
+        return jsonify({"code": -1, "message": str(e)}), 500
+
+
+# ------------------------------------------------------------------
+# 客服聊天 API
+# ------------------------------------------------------------------
+
+@admin_bp.route("/api/support/conversations")
+@required_admin_api
+def api_support_conversations():
+    """获取所有客服会话列表"""
+    chat_db = Chat_SQL()
+    conversations = chat_db.get_support_conversations()
+    result = []
+    for c in conversations:
+        result.append({
+            "id": c["id"],
+            "user_uid": c["user_uid"],
+            "user_name": c["user_name"] or "用户",
+            "last_msg": c["last_msg"],
+            "last_msg_time": str(c["last_msg_time"]) if c["last_msg_time"] else None,
+            "feedback_id": c["feedback_id"],
+            "created_at": str(c["created_at"]) if c["created_at"] else None,
+        })
+    return jsonify({"code": 0, "data": result})
+
+
+@admin_bp.route("/api/support/<int:conv_id>/join", methods=["POST"])
+@required_admin_api
+def api_support_join(conv_id):
+    """加入客服会话（确保管理员是参与者）"""
+    chat_db = Chat_SQL()
+    admin_uid = session.get("uid")
+    chat_db.ensure_participant(conv_id, admin_uid)
+    return jsonify({"code": 0, "message": "已加入会话"})
+
+
+@admin_bp.route("/api/support/create-for-user", methods=["POST"])
+@required_admin_api
+def api_support_create_for_user():
+    """管理员为指定用户创建客服会话"""
+    data = request.get_json() or {}
+    target_uid = data.get("uid")
+    feedback_id = data.get("feedback_id")
+    if not target_uid:
+        return jsonify({"code": -1, "message": "缺少目标用户"}), 400
+    try:
+        chat_db = Chat_SQL()
+        conv_id = chat_db.get_or_create_support_conversation(int(target_uid))
+        if feedback_id:
+            chat_db.link_conversation_to_feedback(conv_id, int(feedback_id))
+        return jsonify({"code": 0, "message": "客服会话已创建", "data": {"conv_id": conv_id}})
     except Exception as e:
         return jsonify({"code": -1, "message": str(e)}), 500

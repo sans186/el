@@ -1,0 +1,665 @@
+{% extends "layouts/base.html" %}
+{% block title %}我的发布 — 404 Has Found{% endblock %}
+
+{% block extra_css %}
+<style>
+  .my-posts-screen { padding: 0; }
+  .section-bottom-spacer { height: 90px; }
+
+  /* Top bar */
+  .mp-topbar {
+    display: flex;
+    align-items: center;
+    padding: 12px 16px;
+    gap: 12px;
+    background: #fff;
+    border-bottom: 1px solid #f0f0f0;
+    position: sticky;
+    top: 0;
+    z-index: 100;
+  }
+  .mp-back-btn {
+    width: 36px; height: 36px;
+    border-radius: 50%;
+    border: none;
+    background: #f5f5f5;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .mp-title {
+    flex: 1;
+    font-size: 18px;
+    font-weight: 700;
+    color: #222;
+  }
+  .mp-publish-links {
+    display: flex;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+  .mp-publish-link {
+    width: 36px; height: 36px;
+    border-radius: 50%;
+    border: none;
+    color: #fff;
+    font-size: 16px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    text-decoration: none;
+    box-shadow: 0 2px 6px rgba(0,0,0,0.15);
+  }
+  .mp-publish-link.lost-link {
+    background: linear-gradient(135deg, #E8734A, #f4a261);
+  }
+  .mp-publish-link.found-link {
+    background: linear-gradient(135deg, #3B82F6, #60A5FA);
+  }
+
+  /* Tabs */
+  .mp-tabs {
+    display: flex;
+    margin: 12px 16px;
+    background: #f5f5f5;
+    border-radius: 10px;
+    padding: 3px;
+  }
+  .mp-tab {
+    flex: 1;
+    text-align: center;
+    padding: 10px;
+    border-radius: 8px;
+    font-size: 14px;
+    font-weight: 600;
+    color: #888;
+    cursor: pointer;
+    border: none;
+    background: transparent;
+    transition: all 0.2s;
+  }
+  .mp-tab.active {
+    background: #fff;
+    color: #E8734A;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+  }
+
+  /* Item list */
+  .mp-list { padding: 0 16px; }
+  .mp-item-card {
+    background: #fff;
+    border-radius: 14px;
+    padding: 14px;
+    margin-bottom: 12px;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+    display: flex;
+    gap: 12px;
+    position: relative;
+  }
+  .mp-item-img {
+    width: 80px; height: 80px;
+    border-radius: 10px;
+    background: #f5f5f5;
+    flex-shrink: 0;
+    object-fit: cover;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #ccc;
+    font-size: 28px;
+  }
+  .mp-item-info {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .mp-item-title {
+    font-size: 15px;
+    font-weight: 600;
+    color: #333;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .mp-item-meta {
+    font-size: 12px;
+    color: #999;
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .mp-item-status {
+    display: inline-block;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 50px;
+    align-self: flex-start;
+  }
+  .status-searching { background: #FFF7ED; color: #EA580C; }
+  .status-found { background: #ECFDF5; color: #059669; }
+  .status-returned { background: #EFF6FF; color: #2563EB; }
+  .status-pending { background: #FFF7ED; color: #EA580C; }
+  .status-claimed { background: #ECFDF5; color: #059669; }
+  .status-expired { background: #F3F4F6; color: #9CA3AF; }
+
+  .mp-item-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+  .mp-action-btn {
+    width: 32px; height: 32px;
+    border-radius: 50%;
+    border: 1px solid #eee;
+    background: #fff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    color: #666;
+    transition: all 0.15s;
+  }
+  .mp-action-btn:active { background: #f5f5f5; transform: scale(0.92); }
+  .mp-action-btn.danger { color: #EF4444; border-color: #FEE2E2; }
+
+  /* Empty state */
+  .mp-empty {
+    text-align: center;
+    padding: 60px 20px;
+    color: #ccc;
+  }
+  .mp-empty-icon { font-size: 48px; margin-bottom: 12px; }
+  .mp-empty-text { font-size: 14px; color: #999; }
+
+  /* Edit modal */
+  .mp-modal-mask {
+    display: none;
+    position: fixed;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    background: rgba(0,0,0,0.45);
+    backdrop-filter: blur(4px);
+    z-index: 1000;
+    justify-content: center;
+    align-items: flex-end;
+  }
+  .mp-modal-mask.active { display: flex; }
+  .mp-modal-sheet {
+    width: 100%;
+    max-width: 500px;
+    max-height: 85vh;
+    background: #fff;
+    border-radius: 20px 20px 0 0;
+    overflow-y: auto;
+    animation: mpSlideUp 0.25s ease;
+  }
+  .mp-modal-header {
+    display: flex;
+    align-items: center;
+    padding: 16px 20px;
+    border-bottom: 1px solid #f0f0f0;
+    position: sticky;
+    top: 0;
+    background: #fff;
+    z-index: 1;
+    border-radius: 20px 20px 0 0;
+  }
+  .mp-modal-title {
+    flex: 1;
+    font-size: 17px;
+    font-weight: 700;
+    text-align: center;
+    color: #222;
+  }
+  .mp-modal-close {
+    width: 32px; height: 32px;
+    border-radius: 50%;
+    border: none;
+    background: #f5f5f5;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #666;
+  }
+  .mp-modal-spacer { width: 32px; }
+
+  /* Edit form */
+  .mp-form {
+    padding: 16px 20px 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .mp-form label {
+    font-size: 13px;
+    font-weight: 600;
+    color: #555;
+    display: block;
+    margin-bottom: -8px;
+  }
+  .mp-form input,
+  .mp-form select,
+  .mp-form textarea {
+    width: 100%;
+    padding: 10px 12px;
+    border: 1.5px solid #e5e7eb;
+    border-radius: 10px;
+    font-size: 14px;
+    background: #fff;
+    box-sizing: border-box;
+    font-family: inherit;
+    transition: border-color 0.2s;
+  }
+  .mp-form input:focus,
+  .mp-form select:focus,
+  .mp-form textarea:focus {
+    outline: none;
+    border-color: #E8734A;
+    box-shadow: 0 0 0 2px rgba(232,115,74,0.08);
+  }
+  .mp-form textarea { resize: vertical; min-height: 80px; }
+  .mp-form select {
+    appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23999' stroke-width='2'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 10px center;
+    padding-right: 32px;
+  }
+  .mp-form .submit-btn {
+    width: 100%;
+    padding: 12px;
+    background: linear-gradient(135deg, #E8734A, #f4a261);
+    color: #fff;
+    border: none;
+    border-radius: 12px;
+    font-size: 15px;
+    font-weight: 700;
+    cursor: pointer;
+    margin-top: 4px;
+  }
+  .mp-form .submit-btn:active { opacity: 0.85; }
+  .mp-form .submit-btn:disabled { background: #ccc; cursor: not-allowed; }
+
+  /* Delete confirm */
+  .mp-confirm-mask {
+    display: none;
+    position: fixed;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    background: rgba(0,0,0,0.5);
+    z-index: 2000;
+    justify-content: center;
+    align-items: center;
+  }
+  .mp-confirm-mask.active { display: flex; }
+  .mp-confirm-card {
+    width: 280px;
+    background: #fff;
+    border-radius: 16px;
+    padding: 24px 20px 20px;
+    text-align: center;
+  }
+  .mp-confirm-icon { font-size: 40px; margin-bottom: 12px; }
+  .mp-confirm-msg { font-size: 15px; color: #333; margin-bottom: 20px; font-weight: 500; }
+  .mp-confirm-btns { display: flex; gap: 10px; }
+  .mp-confirm-btns button {
+    flex: 1;
+    padding: 10px;
+    border-radius: 10px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    border: none;
+  }
+  .mp-confirm-cancel { background: #f5f5f5; color: #666; }
+  .mp-confirm-ok { background: #EF4444; color: #fff; }
+</style>
+{% endblock %}
+
+{% block content %}
+<section class="screen active" id="screen-my-posts">
+  <!-- Top Bar -->
+  <div class="mp-topbar">
+    <button class="mp-back-btn" onclick="history.back()" aria-label="返回">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><polyline points="15 18 9 12 15 6"/></svg>
+    </button>
+    <h1 class="mp-title">我的发布</h1>
+    <div class="mp-publish-links">
+      <a href="{{ url_for('lost.upload') }}" class="mp-publish-link lost-link" title="发布寻物启事">🔍</a>
+      <a href="{{ url_for('find.report_found_item') }}" class="mp-publish-link found-link" title="发布拾物上报">📦</a>
+    </div>
+  </div>
+
+  <!-- Tabs -->
+  <div class="mp-tabs">
+    <button class="mp-tab active" data-tab="lost" id="tabLost">我丢失的</button>
+    <button class="mp-tab" data-tab="found" id="tabFound">我发现的</button>
+  </div>
+
+  <!-- Item List -->
+  <div class="mp-list" id="mpItemList">
+    <div class="mp-empty">
+      <div class="mp-empty-icon">📋</div>
+      <div class="mp-empty-text">加载中...</div>
+    </div>
+  </div>
+
+  <div class="section-bottom-spacer"></div>
+</section>
+
+<!-- Edit Modal -->
+<div class="mp-modal-mask" id="editModal">
+  <div class="mp-modal-sheet">
+    <div class="mp-modal-header">
+      <button class="mp-modal-close" id="btnCloseEdit">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+      <span class="mp-modal-title">编辑发布</span>
+      <div class="mp-modal-spacer"></div>
+    </div>
+    <form class="mp-form" id="mpEditForm">
+      <input type="hidden" id="mpEditId" value="">
+      <input type="hidden" id="mpEditType" value="">
+
+      <label for="mpItemName">物品名称 <span style="color:#E8734A">*</span></label>
+      <input type="text" id="mpItemName" placeholder="例如：黑色双肩包" maxlength="50" required>
+
+      <label for="mpCategory">物品类别 <span style="color:#E8734A">*</span></label>
+      <select id="mpCategory" required>
+        <option value="" disabled selected>请选择类别</option>
+        <option value="证件">证件</option>
+        <option value="数码/电子">数码/电子</option>
+        <option value="书籍/文具">书籍/文具</option>
+        <option value="服饰/箱包">服饰/箱包</option>
+        <option value="生活用品">生活用品</option>
+        <option value="运动器材">运动器材</option>
+        <option value="其他">其他</option>
+      </select>
+
+      <label for="mpTime" id="mpTimeLabel">时间 <span style="color:#E8734A">*</span></label>
+      <input type="datetime-local" id="mpTime" required>
+
+      <label for="mpLocation" id="mpLocationLabel">地点 <span style="color:#E8734A">*</span></label>
+      <input type="text" id="mpLocation" placeholder="例如：图书馆二楼" maxlength="100" required>
+
+      <label for="mpDesc">物品描述</label>
+      <textarea id="mpDesc" placeholder="颜色、品牌、特征等" maxlength="500"></textarea>
+
+      <button type="submit" class="submit-btn" id="mpSubmitBtn">保存修改</button>
+    </form>
+  </div>
+</div>
+
+<!-- Delete Confirm Dialog -->
+<div class="mp-confirm-mask" id="deleteConfirm">
+  <div class="mp-confirm-card">
+    <div class="mp-confirm-icon">🗑️</div>
+    <div class="mp-confirm-msg">确定要删除这条发布吗？<br><span style="font-size:12px;color:#999;">删除后无法恢复</span></div>
+    <div class="mp-confirm-btns">
+      <button class="mp-confirm-cancel" id="btnCancelDelete">取消</button>
+      <button class="mp-confirm-ok" id="btnConfirmDelete">删除</button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function() {
+  var uid = {{ user.uid }};
+  var allItems = [];
+  var currentTab = 'lost';
+  var pendingDelete = null;
+
+  var STATUS_LABELS = {
+    lost: { searching: '寻找中', found: '已找到', returned: '已归还' },
+    found: { pending: '待认领', claimed: '已认领', expired: '已过期' }
+  };
+  var STATUS_CLASS = {
+    lost: { searching: 'status-searching', found: 'status-found', returned: 'status-returned' },
+    found: { pending: 'status-pending', claimed: 'status-claimed', expired: 'status-expired' }
+  };
+
+  function showToast(msg) {
+    var t = document.getElementById('mpToast');
+    if (!t) {
+      t = document.createElement('div');
+      t.id = 'mpToast';
+      t.style.cssText = 'position:fixed;bottom:80px;left:50%;transform:translateX(-50%);background:rgba(0,0,0,0.8);color:#fff;padding:8px 16px;border-radius:20px;font-size:14px;z-index:9999;pointer-events:none;';
+      document.body.appendChild(t);
+    }
+    t.textContent = msg;
+    t.style.display = 'block';
+    clearTimeout(t._tid);
+    t._tid = setTimeout(function() { t.style.display = 'none'; }, 2000);
+  }
+
+  function escapeHtml(str) {
+    var div = document.createElement('div');
+    div.textContent = str || '';
+    return div.innerHTML;
+  }
+
+  // ── Load items ──
+  async function loadItems() {
+    var container = document.getElementById('mpItemList');
+    container.innerHTML = '<div class="mp-empty"><div class="mp-empty-icon">📋</div><div class="mp-empty-text">加载中...</div></div>';
+    try {
+      var resp = await fetch('/user/my-posts/items');
+      var data = await resp.json();
+      if (data.code === 0) {
+        allItems = data.data || [];
+        renderList();
+      } else {
+        container.innerHTML = '<div class="mp-empty"><div class="mp-empty-icon">❌</div><div class="mp-empty-text">加载失败</div></div>';
+      }
+    } catch (e) {
+      container.innerHTML = '<div class="mp-empty"><div class="mp-empty-icon">❌</div><div class="mp-empty-text">网络错误</div></div>';
+    }
+  }
+
+  function renderList() {
+    var container = document.getElementById('mpItemList');
+    var filtered = allItems.filter(function(item) { return item.type === currentTab; });
+
+    if (filtered.length === 0) {
+      var icon = currentTab === 'lost' ? '🔍' : '📦';
+      var msg = currentTab === 'lost' ? '还没有发布寻物启事' : '还没有发布拾物上报';
+      container.innerHTML = '<div class="mp-empty"><div class="mp-empty-icon">' + icon + '</div><div class="mp-empty-text">' + msg + '</div><div style="font-size:13px;color:#bbb;margin-top:4px;">点击上方按钮发布</div></div>';
+      return;
+    }
+
+    var html = '';
+    filtered.forEach(function(item) {
+      var labels = STATUS_LABELS[item.type] || {};
+      var classes = STATUS_CLASS[item.type] || {};
+      var statusLabel = labels[item.status] || item.status;
+      var statusClass = classes[item.status] || '';
+      var imgHtml = '';
+      if (item.images && item.images.length > 0) {
+        imgHtml = '<img class="mp-item-img" src="' + escapeHtml(item.images[0]) + '" alt="" onerror="this.style.display=\'none\'">';
+      }
+      if (!imgHtml) {
+        var placeholder = item.type === 'lost' ? '🔍' : '📦';
+        imgHtml = '<div class="mp-item-img">' + placeholder + '</div>';
+      }
+
+      html += '<div class="mp-item-card">' +
+        imgHtml +
+        '<div class="mp-item-info">' +
+          '<div class="mp-item-title">' + escapeHtml(item.title) + '</div>' +
+          '<div class="mp-item-meta">' +
+            '<span>' + escapeHtml(item.time || '') + '</span>' +
+            '<span>' + escapeHtml(item.location || '') + '</span>' +
+          '</div>' +
+          '<span class="mp-item-status ' + statusClass + '">' + escapeHtml(statusLabel) + '</span>' +
+        '</div>' +
+        '<div class="mp-item-actions">' +
+          '<button class="mp-action-btn" onclick="editItem(\'' + item.type + '\',' + item.id + ')" title="编辑">' +
+            '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>' +
+          '</button>' +
+          '<button class="mp-action-btn danger" onclick="confirmDelete(\'' + item.type + '\',' + item.id + ')" title="删除">' +
+            '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>' +
+          '</button>' +
+        '</div>' +
+      '</div>';
+    });
+    container.innerHTML = html;
+  }
+
+  // ── Tabs ──
+  document.getElementById('tabLost').addEventListener('click', function() {
+    currentTab = 'lost';
+    document.getElementById('tabLost').classList.add('active');
+    document.getElementById('tabFound').classList.remove('active');
+    renderList();
+  });
+  document.getElementById('tabFound').addEventListener('click', function() {
+    currentTab = 'found';
+    document.getElementById('tabFound').classList.add('active');
+    document.getElementById('tabLost').classList.remove('active');
+    renderList();
+  });
+
+  // ── Edit modal ──
+  var editModal = document.getElementById('editModal');
+  function closeEditModal() { editModal.classList.remove('active'); }
+  document.getElementById('btnCloseEdit').addEventListener('click', closeEditModal);
+  editModal.addEventListener('click', function(e) { if (e.target === editModal) closeEditModal(); });
+
+  // ── Edit form submit ──
+  document.getElementById('mpEditForm').addEventListener('submit', async function(e) {
+    e.preventDefault();
+    var submitBtn = document.getElementById('mpSubmitBtn');
+    var type = document.getElementById('mpEditType').value;
+    var itemId = document.getElementById('mpEditId').value;
+
+    var itemName = document.getElementById('mpItemName').value.trim();
+    var category = document.getElementById('mpCategory').value;
+    var timeVal = document.getElementById('mpTime').value;
+    var locationVal = document.getElementById('mpLocation').value.trim();
+    var desc = document.getElementById('mpDesc').value.trim();
+
+    if (!itemName) { showToast('请输入物品名称'); return; }
+    if (!category) { showToast('请选择物品类别'); return; }
+    if (!timeVal) { showToast('请选择时间'); return; }
+    if (!locationVal) { showToast('请填写地点'); return; }
+
+    var description = '【物品名称】' + itemName + '；【类别】' + category;
+    if (desc) description += '；【描述】' + desc;
+
+    submitBtn.disabled = true;
+    submitBtn.textContent = '保存中...';
+
+    var body = {};
+    if (type === 'lost') {
+      body.last_seen_time = timeVal;
+      body.last_seen_location = locationVal;
+    } else {
+      body.found_time = timeVal;
+      body.found_location = locationVal;
+    }
+    body.description = description;
+
+    try {
+      var resp = await fetch('/user/my-posts/' + type + '/' + itemId, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      });
+      var data = await resp.json();
+      if (data.code === 0) {
+        showToast('更新成功');
+        closeEditModal();
+        loadItems();
+      } else {
+        showToast(data.message || '更新失败');
+      }
+    } catch (err) {
+      showToast('网络错误');
+    }
+    submitBtn.disabled = false;
+    submitBtn.textContent = '保存修改';
+  });
+
+  // ── Edit item ──
+  window.editItem = function(type, id) {
+    var item = null;
+    for (var i = 0; i < allItems.length; i++) {
+      if (allItems[i].type === type && allItems[i].id === id) {
+        item = allItems[i];
+        break;
+      }
+    }
+    if (!item) { showToast('物品信息不存在'); return; }
+
+    document.getElementById('mpEditForm').reset();
+    document.getElementById('mpEditId').value = id;
+    document.getElementById('mpEditType').value = type;
+
+    var desc = item.description || '';
+    var nameMatch = desc.match(/【物品名称】(.+?)(?:[；;]|$)/);
+    var catMatch = desc.match(/【类别】(.+?)(?:[；;]|$)/);
+    var descMatch = desc.match(/【描述】(.+?)(?:[；;]|$)/);
+
+    document.getElementById('mpItemName').value = nameMatch ? nameMatch[1] : (item.title || '');
+    document.getElementById('mpCategory').value = catMatch ? catMatch[1] : '';
+    document.getElementById('mpTime').value = (item.time || '').replace(' ', 'T').substring(0, 16);
+    document.getElementById('mpLocation').value = item.location || '';
+    document.getElementById('mpDesc').value = descMatch ? descMatch[1] : '';
+
+    if (type === 'lost') {
+      document.getElementById('mpTimeLabel').textContent = '丢失时间 *';
+      document.getElementById('mpLocationLabel').textContent = '丢失地点 *';
+    } else {
+      document.getElementById('mpTimeLabel').textContent = '拾到时间 *';
+      document.getElementById('mpLocationLabel').textContent = '拾到地点 *';
+    }
+
+    editModal.classList.add('active');
+  };
+
+  // ── Delete confirm ──
+  window.confirmDelete = function(type, id) {
+    pendingDelete = { type: type, id: id };
+    document.getElementById('deleteConfirm').classList.add('active');
+  };
+
+  document.getElementById('btnCancelDelete').addEventListener('click', function() {
+    document.getElementById('deleteConfirm').classList.remove('active');
+    pendingDelete = null;
+  });
+
+  document.getElementById('btnConfirmDelete').addEventListener('click', async function() {
+    if (!pendingDelete) return;
+    var type = pendingDelete.type;
+    var id = pendingDelete.id;
+    document.getElementById('deleteConfirm').classList.remove('active');
+    pendingDelete = null;
+    try {
+      var resp = await fetch('/user/my-posts/' + type + '/' + id, { method: 'DELETE' });
+      var data = await resp.json();
+      if (data.code === 0) {
+        showToast('删除成功');
+        loadItems();
+      } else {
+        showToast(data.message || '删除失败');
+      }
+    } catch (e) {
+      showToast('网络错误');
+    }
+  });
+
+  // ── Init ──
+  loadItems();
+})();
+</script>
+{% endblock %}

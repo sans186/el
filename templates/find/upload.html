@@ -186,36 +186,119 @@
     var latField = document.getElementById('latField');
     var lngField = document.getElementById('lngField');
     var locStatus = document.getElementById('locStatus');
+    var locationInput = document.getElementById('locationInput');
     var actStation = document.getElementById('act_station');
     var submitBtn = document.getElementById('submitBtn');
+    var form = document.getElementById('uploadForm');
+    var submitting = false;
 
-    // 获取浏览器定位
-    if (navigator.geolocation) {
-        navigator.geolocation.getCurrentPosition(
-            function(pos) {
-                latField.value = pos.coords.latitude;
-                lngField.value = pos.coords.longitude;
-                locStatus.textContent = '已获取位置（精度: ' + Math.round(pos.coords.accuracy) + 'm）';
-                locStatus.className = 'location-status success';
-            },
-            function(err) {
-                locStatus.textContent = '无法获取位置: ' + err.message + '（选择"送去招领点"时需手动输入地址）';
-            },
-            { enableHighAccuracy: true, timeout: 10000, maximumAge: 600000 }
-        );
-    } else {
-        locStatus.textContent = '浏览器不支持定位';
+    // ── 逆地理编码：将坐标转换为地址（通过后端代理调用高德 API） ──
+    function reverseGeocode(lat, lng) {
+        return fetch('/gaode/proxy', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                path: '/v3/geocode/regeo',
+                params: {
+                    location: lng + ',' + lat,
+                    extensions: 'base',
+                    radius: '200',
+                    roadlevel: '1'
+                }
+            })
+        })
+        .then(function(resp) { return resp.json(); })
+        .then(function(data) {
+            if (data && data.status === '1' && data.regeocode) {
+                var addr = data.regeocode.formatted_address;
+                if (addr) return addr;
+                var comp = data.regeocode.addressComponent || {};
+                var parts = [
+                    comp.province || '',
+                    comp.city || '',
+                    comp.district || '',
+                    comp.township || '',
+                    (comp.streetNumber || {}).street || '',
+                    (comp.streetNumber || {}).number || ''
+                ];
+                addr = parts.filter(function(p) { return p; }).join('');
+                return addr || null;
+            }
+            return null;
+        })
+        .catch(function() { return null; });
     }
 
-    // 选择"送去招领点"时校验坐标
-    document.getElementById('uploadForm').addEventListener('submit', function(e) {
+    // ── 自动定位并填充地址 ──
+    function autoLocate() {
+        locStatus.textContent = '正在获取位置...';
+        locStatus.className = 'location-status';
+
+        if (!navigator.geolocation) {
+            locStatus.textContent = '浏览器不支持定位，请手动输入地点';
+            return;
+        }
+
+        navigator.geolocation.getCurrentPosition(
+            function(pos) {
+                var lat = pos.coords.latitude;
+                var lng = pos.coords.longitude;
+                latField.value = lat;
+                lngField.value = lng;
+
+                // 逆地理编码获取具体地址
+                locStatus.textContent = '正在解析地址...';
+                reverseGeocode(lat, lng).then(function(address) {
+                    if (address) {
+                        locationInput.value = address;
+                        locStatus.textContent = '已自动获取地址（精度: ' + Math.round(pos.coords.accuracy) + 'm）';
+                        locStatus.className = 'location-status success';
+                    } else {
+                        locationInput.value = '';
+                        locationInput.placeholder = '未能解析地址，请手动输入';
+                        locStatus.textContent = '已获取坐标但未能解析地址，请手动填写地点';
+                        locStatus.className = 'location-status';
+                    }
+                });
+            },
+            function(err) {
+                locStatus.textContent = '无法获取位置: ' + err.message;
+                locStatus.className = 'location-status';
+                locationInput.placeholder = '定位失败，请手动输入地点';
+                // 定位失败时，将"送去附近招领点"置灰
+                if (actStation.checked) {
+                    document.getElementById('act_keep').checked = true;
+                }
+            },
+            { enableHighAccuracy: true, timeout: 15000, maximumAge: 300000 }
+        );
+    }
+
+    // 页面加载后启动定位
+    autoLocate();
+
+    // ── 表单提交校验 ──
+    form.addEventListener('submit', function(e) {
+        // 防止重复提交
+        if (submitting) {
+            e.preventDefault();
+            return;
+        }
+
+        // 选择"送去招领点"时必须有坐标
         if (actStation.checked && (!latField.value || !lngField.value)) {
             e.preventDefault();
-            showToast('请先允许浏览器获取您的位置，或手动在表单中填写坐标后再选择"送去附近招领点"。', 'warning');
+            showToast('请等待位置获取完成，或选择"放在原地"', 'warning');
+            return;
         }
+
+        // 加载状态
+        submitting = true;
+        submitBtn.disabled = true;
+        submitBtn.textContent = '正在提交...';
     });
 
-    // 图片预览
+    // ── 图片预览 ──
     document.getElementById('imageInput').addEventListener('change', function() {
         var container = document.getElementById('previewContainer');
         container.innerHTML = '';

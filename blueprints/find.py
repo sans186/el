@@ -22,6 +22,9 @@ def find_detail_page():
 def report_found_item():
     if request.method == 'POST':
         uid = session.get("uid")
+        lat = request.form.get('lat', '')
+        lng = request.form.get('lng', '')
+
         result = service.upload_found_item(uid, request.form, request.files)
         if not result['success']:
             flash(result.get('error', '发布失败'), 'error')
@@ -35,8 +38,6 @@ def report_found_item():
 
         action = request.form.get('action', 'keep_in_place')
         if action == 'take_to_station':
-            lat = request.form.get('lat', '')
-            lng = request.form.get('lng', '')
             if not lat or not lng:
                 flash('请允许浏览器获取位置后重试，或将物品留在原地', 'warning')
                 return redirect(url_for('match.result'))

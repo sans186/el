@@ -334,16 +334,35 @@ var ChatWidget = (function () {
                 var all = getStoredConversations();
                 var changed = false;
                 data.forEach(function (c) {
+                    var st = c.source_type || 'direct';
                     if (all[c.id]) {
+                        // 更新已有会话
                         var serverPinned = c.is_pinned ? 1 : 0;
                         if (all[c.id].is_pinned !== serverPinned) {
                             all[c.id].is_pinned = serverPinned;
                             changed = true;
                         }
-                        if (c.source_type && all[c.id].source_type !== c.source_type) {
-                            all[c.id].source_type = c.source_type;
+                        if (all[c.id].source_type !== st) {
+                            all[c.id].source_type = st;
                             changed = true;
                         }
+                        if (c.last_msg && all[c.id].last_msg !== c.last_msg) {
+                            all[c.id].last_msg = c.last_msg;
+                            all[c.id].last_time = c.last_msg_time;
+                            changed = true;
+                        }
+                    } else {
+                        // 新增会话（通过页面跳转创建的，本地还没有记录）
+                        all[c.id] = {
+                            other_name: c.other_name || '对方',
+                            source_type: st,
+                            item_id: c.item_id,
+                            last_msg: c.last_msg || '',
+                            last_time: c.last_msg_time || c.created_at || '',
+                            is_pinned: c.is_pinned ? 1 : 0,
+                            unread: 0
+                        };
+                        changed = true;
                     }
                 });
                 if (changed) {
@@ -394,11 +413,14 @@ var ChatWidget = (function () {
             var initial = (c.other_name || '对')[0];
             var pinClass = c.is_pinned ? ' pinned' : '';
             var pinIcon = c.is_pinned ? '<span class="chat-contact-pin">📌</span>' : '';
+            var st = c.source_type || 'direct';
+            var typeLabel = st === 'goods' ? '二手' : '失物';
+            var typeClass = st === 'goods' ? 'type-goods' : '';
             return (
                 '<div class="chat-contact-item' + pinClass + '" data-conv-id="' + id + '" data-pinned="' + (c.is_pinned ? '1' : '0') + '">' +
                 '  <div class="chat-contact-avatar">' + _esc(initial) + '</div>' +
                 '  <div class="chat-contact-info">' +
-                '    <div class="chat-contact-name">' + pinIcon + _esc(c.other_name || '对方') + '</div>' +
+                '    <div class="chat-contact-name">' + pinIcon + _esc(c.other_name || '对方') + '<span class="chat-widget-type-tag ' + typeClass + '">' + typeLabel + '</span></div>' +
                 '    <div class="chat-contact-preview">' + _esc(preview || '点击开始聊天') + '</div>' +
                 '  </div>' +
                 '  <div class="chat-contact-meta">' +

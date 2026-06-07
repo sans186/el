@@ -140,6 +140,22 @@
         color: #E8734A;
         flex-shrink: 0;
     }
+    .chat-contact-type-badge {
+        display: inline-block;
+        padding: 1px 6px;
+        border-radius: 8px;
+        font-size: 10px;
+        font-weight: 700;
+        background: #FFF0EB;
+        color: #E8734A;
+        margin-left: 6px;
+        flex-shrink: 0;
+        vertical-align: middle;
+    }
+    .chat-contact-type-badge.type-goods {
+        background: #EEF2FF;
+        color: #4F46E5;
+    }
     .chat-contact-preview {
         font-size: 13px;
         color: #999;
@@ -302,6 +318,9 @@
                 <div class="chat-contact-name">
                     {% if c.get('is_pinned') %}<span class="chat-contact-pin-icon">📌</span>{% endif %}
                     {{ c['other_name'] or '对方' }}
+                    <span class="chat-contact-type-badge {% if c.get('source_type') == 'goods' %}type-goods{% endif %}">
+                        {{ '二手' if c.get('source_type') == 'goods' else '失物' }}
+                    </span>
                 </div>
                 <div class="chat-contact-preview">{{ c['last_msg'] or '点击开始聊天' }}</div>
             </div>

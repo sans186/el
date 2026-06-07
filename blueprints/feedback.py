@@ -84,3 +84,28 @@ def add_reply(feedback_id):
         flash(f"回复失败: {e}", "error")
 
     return redirect(url_for("feedback.detail", feedback_id=feedback_id))
+
+
+@required_login
+@feedback_bp.route("/<int:feedback_id>/convert-to-chat", methods=["POST"])
+def convert_to_chat(feedback_id):
+    """将反馈转为在线客服对话"""
+    uid = session.get("uid")
+    fb = feedback_db.get_feedback_detail(feedback_id)
+    if not fb or fb["uid"] != uid:
+        flash("反馈不存在或无权操作", "error")
+        return redirect(url_for("feedback.list_feedbacks"))
+
+    from dal.Chat_SQL import Chat_SQL
+    chat_db = Chat_SQL()
+
+    try:
+        conv_id = chat_db.get_or_create_support_conversation(uid)
+        chat_db.link_conversation_to_feedback(conv_id, feedback_id)
+        auto_msg = f"【来自反馈 #{feedback_id}】\n标题: {fb['title']}\n类型: {fb['type']}\n\n{fb['content']}"
+        chat_db.send_message(conv_id, uid, auto_msg)
+        flash("已转为在线客服对话", "success")
+        return redirect(url_for("chat.room", conversation_id=conv_id))
+    except Exception as e:
+        flash(f"转换失败: {e}", "error")
+        return redirect(url_for("feedback.detail", feedback_id=feedback_id))

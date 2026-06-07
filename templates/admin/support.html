@@ -1,0 +1,79 @@
+{% extends "layouts/base.html" %}
+{% block title %}客服消息 — 管理后台 — 404 Has Found{% endblock %}
+{% block extra_css %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/admin/admin.css') }}">
+{% endblock %}
+{% block fab %}{% endblock %}
+{% block tabbar %}{% endblock %}
+
+{% block content %}
+<div class="admin-page">
+  <div class="admin-header">
+    <button type="button" class="btn-back" onclick="location.href='/admin'">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="15 18 9 12 15 6"/></svg>
+      <span>返回</span>
+    </button>
+    <h1 class="admin-title">客服消息</h1>
+    <div style="width:40px"></div>
+  </div>
+
+  <div id="supportList">
+    {% if conversations %}
+      {% for c in conversations %}
+      <a href="/admin/support/{{ c.id }}" class="support-conv-card">
+        <div class="support-conv-avatar">{{ (c.user_name or '用')[0] }}</div>
+        <div class="support-conv-info">
+          <div class="conv-name">{{ c.user_name or '用户' }}</div>
+          <div class="conv-preview">{{ c.last_msg or '暂无消息' }}</div>
+        </div>
+        <div class="support-conv-meta">
+          <div class="conv-time">{{ c.last_msg_time[:16] if c.last_msg_time else '' }}</div>
+          {% if c.feedback_id %}
+          <div style="font-size:10px;color:#F59E0B;margin-top:2px">反馈 #{{ c.feedback_id }}</div>
+          {% endif %}
+        </div>
+      </a>
+      {% endfor %}
+    {% else %}
+      <div class="admin-empty"><p>暂无客服消息</p></div>
+    {% endif %}
+  </div>
+
+  <div class="admin-bottom-spacer"></div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  // 5秒轮询刷新列表
+  setInterval(async function() {
+    try {
+      var resp = await fetch('/admin/api/support/conversations');
+      var data = await resp.json();
+      if (data.code !== 0) return;
+      var list = data.data;
+      var container = document.getElementById('supportList');
+      if (!list || list.length === 0) {
+        container.innerHTML = '<div class="admin-empty"><p>暂无客服消息</p></div>';
+        return;
+      }
+      var html = '';
+      list.forEach(function(c) {
+        var initial = (c.user_name || '用')[0];
+        html += '<a href="/admin/support/' + c.id + '" class="support-conv-card">' +
+          '<div class="support-conv-avatar">' + initial + '</div>' +
+          '<div class="support-conv-info">' +
+            '<div class="conv-name">' + (c.user_name || '用户') + '</div>' +
+            '<div class="conv-preview">' + (c.last_msg || '暂无消息') + '</div>' +
+          '</div>' +
+          '<div class="support-conv-meta">' +
+            '<div class="conv-time">' + (c.last_msg_time || '').substring(0, 16) + '</div>' +
+            (c.feedback_id ? '<div style="font-size:10px;color:#F59E0B;margin-top:2px">反馈 #' + c.feedback_id + '</div>' : '') +
+          '</div>' +
+        '</a>';
+      });
+      container.innerHTML = html;
+    } catch(e) {}
+  }, 5000);
+</script>
+{% endblock %}

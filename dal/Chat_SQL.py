@@ -61,8 +61,7 @@ class Chat_SQL(MySQL):
                     "INSERT INTO conversations (item_id) VALUES (%s)",
                     (item_id,),
                 )
-                cur.execute("SELECT MAX(id) FROM conversations")
-                conv_id = cur.fetchone()[0]
+                conv_id = cur.lastrowid
 
                 cur.execute(
                     "INSERT INTO conversation_participants (conversation_id, uid) VALUES (%s, %s), (%s, %s)",
@@ -135,31 +134,26 @@ class Chat_SQL(MySQL):
     # 置顶 / 删除
     # ------------------------------------------------------------------
 
-    def pin_conversation(self, conv_id: int, uid: int):
-        """置顶会话（需验证用户是该会话参与者）。"""
+    def _set_pin_status(self, conv_id: int, uid: int, pinned: bool):
+        """设置会话置顶状态（需验证用户是该会话参与者）。"""
         with self.txn() as conn:
             with conn.cursor() as cur:
                 cur.execute(
                     "UPDATE conversations c "
                     "JOIN conversation_participants cp ON c.id = cp.conversation_id AND cp.uid = %s "
-                    "SET c.is_pinned = 1 "
+                    "SET c.is_pinned = %s "
                     "WHERE c.id = %s",
-                    (uid, conv_id),
+                    (uid, 1 if pinned else 0, conv_id),
                 )
                 return cur.rowcount > 0
 
+    def pin_conversation(self, conv_id: int, uid: int):
+        """置顶会话（需验证用户是该会话参与者）。"""
+        return self._set_pin_status(conv_id, uid, True)
+
     def unpin_conversation(self, conv_id: int, uid: int):
         """取消置顶会话。"""
-        with self.txn() as conn:
-            with conn.cursor() as cur:
-                cur.execute(
-                    "UPDATE conversations c "
-                    "JOIN conversation_participants cp ON c.id = cp.conversation_id AND cp.uid = %s "
-                    "SET c.is_pinned = 0 "
-                    "WHERE c.id = %s",
-                    (uid, conv_id),
-                )
-                return cur.rowcount > 0
+        return self._set_pin_status(conv_id, uid, False)
 
     def soft_delete_conversation(self, conv_id: int, uid: int):
         """软删除会话（标记 is_deleted=1，需验证参与者身份）。"""
@@ -194,8 +188,7 @@ class Chat_SQL(MySQL):
                     "INSERT INTO messages (conversation_id, sender_uid, content) VALUES (%s, %s, %s)",
                     (conversation_id, sender_uid, content),
                 )
-                cur.execute("SELECT MAX(id) FROM messages")
-                return cur.fetchone()[0]
+                return cur.lastrowid
 
     def get_messages(self, conversation_id: int, uid: int, limit: int = 50):
         """获取某个会话的消息列表（含发送者用户名），按时间升序。需验证 uid 是会话参与者。"""
@@ -243,8 +236,7 @@ class Chat_SQL(MySQL):
                 cur.execute(
                     "INSERT INTO conversations (item_id) VALUES (NULL)",
                 )
-                cur.execute("SELECT MAX(id) FROM conversations")
-                conv_id = cur.fetchone()[0]
+                conv_id = cur.lastrowid
 
                 cur.execute(
                     "INSERT INTO conversation_participants (conversation_id, uid) VALUES (%s, %s), (%s, %s)",
@@ -255,6 +247,63 @@ class Chat_SQL(MySQL):
     # ------------------------------------------------------------------
     # 物品所有者查询（辅助）
     # ------------------------------------------------------------------
+
+    def get_conversation_context(self, conv_id: int):
+        """获取会话的上下文信息：物品ID、来源类型、物品标题。
+        返回: {item_id, source_type, item_title, item_url} 或 None
+        """
+        with self.txn() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT c.item_id FROM conversations c WHERE c.id = %s",
+                    (conv_id,)
+                )
+                row = cur.fetchone()
+                if not row or not row['item_id']:
+                    return None
+
+                item_id = row['item_id']
+
+                # 检查 lost_item
+                cur.execute(
+                    "SELECT description FROM lost_item WHERE lost_id = %s", (item_id,)
+                )
+                li = cur.fetchone()
+                if li:
+                    return {
+                        'item_id': item_id,
+                        'source_type': 'lost_found',
+                        'item_title': (li['description'] or '寻物启事')[:30],
+                        'item_url': '/lost/' + str(item_id),
+                    }
+
+                # 检查 found_item
+                cur.execute(
+                    "SELECT description FROM found_item WHERE found_id = %s", (item_id,)
+                )
+                fi = cur.fetchone()
+                if fi:
+                    return {
+                        'item_id': item_id,
+                        'source_type': 'lost_found',
+                        'item_title': (fi['description'] or '招领启事')[:30],
+                        'item_url': '/lost/detail?id=' + str(item_id),
+                    }
+
+                # 检查 goods
+                cur.execute(
+                    "SELECT title FROM goods WHERE goods_id = %s", (item_id,)
+                )
+                g = cur.fetchone()
+                if g:
+                    return {
+                        'item_id': item_id,
+                        'source_type': 'goods',
+                        'item_title': (g['title'] or '商品')[:30],
+                        'item_url': '/goods?id=' + str(item_id),
+                    }
+
+                return {'item_id': item_id, 'source_type': 'direct', 'item_title': '物品 #' + str(item_id), 'item_url': '#'}
 
     def get_lost_item_owner(self, item_id: int) -> int | None:
         """获取寻物启事的发布者 uid。"""
@@ -288,3 +337,99 @@ class Chat_SQL(MySQL):
                 )
                 row = cur.fetchone()
                 return row[0] if row else None
+
+    # ------------------------------------------------------------------
+    # 客服会话
+    # ------------------------------------------------------------------
+
+    def get_or_create_support_conversation(self, uid: int) -> int:
+        """查找或创建用户的客服会话。每用户同一时间最多一个活跃客服会话。"""
+        with self.txn() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT c.id FROM conversations c "
+                    "JOIN conversation_participants p ON c.id = p.conversation_id AND p.uid = %s "
+                    "WHERE c.type = 'support' AND c.is_deleted = 0 LIMIT 1",
+                    (uid,),
+                )
+                row = cur.fetchone()
+                if row:
+                    return row[0]
+
+                cur.execute(
+                    "INSERT INTO conversations (item_id, type) VALUES (NULL, 'support')",
+                )
+                cur.execute("SELECT LAST_INSERT_ID()")
+                conv_id = cur.fetchone()[0]
+
+                cur.execute(
+                    "INSERT INTO conversation_participants (conversation_id, uid) VALUES (%s, %s)",
+                    (conv_id, uid),
+                )
+                return conv_id
+
+    def ensure_participant(self, conv_id: int, uid: int) -> bool:
+        """确保用户是会话参与者。返回是否新插入。"""
+        with self.txn() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT 1 FROM conversation_participants "
+                    "WHERE conversation_id = %s AND uid = %s",
+                    (conv_id, uid),
+                )
+                if cur.fetchone():
+                    return False
+                cur.execute(
+                    "INSERT INTO conversation_participants (conversation_id, uid) VALUES (%s, %s)",
+                    (conv_id, uid),
+                )
+                return True
+
+    def get_support_conversations(self):
+        """获取所有客服会话列表（供管理员查看）。"""
+        sql = (
+            "SELECT c.id, c.created_at, c.feedback_id, "
+            "       lm.content AS last_msg, lm.created_at AS last_msg_time, "
+            "       other_u.uid AS user_uid, other_u.username AS user_name "
+            "FROM conversations c "
+            "JOIN conversation_participants p ON c.id = p.conversation_id "
+            "JOIN user other_u ON p.uid = other_u.uid "
+            "LEFT JOIN LATERAL ("
+            "    SELECT content, created_at FROM messages m "
+            "    WHERE m.conversation_id = c.id "
+            "    ORDER BY m.created_at DESC LIMIT 1"
+            ") lm ON TRUE "
+            "WHERE c.type = 'support' AND c.is_deleted = 0 "
+            "ORDER BY lm.created_at DESC"
+        )
+        with self.txn() as conn:
+            with conn.cursor() as cur:
+                cur.execute(sql)
+                return cur.fetchall()
+
+    def get_conversation_info(self, conv_id: int):
+        """获取会话基本信息（type, feedback_id等）。"""
+        with self.txn() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT id, item_id, type, feedback_id, created_at "
+                    "FROM conversations WHERE id = %s",
+                    (conv_id,),
+                )
+                row = cur.fetchone()
+                if row:
+                    return {
+                        "id": row[0], "item_id": row[1], "type": row[2],
+                        "feedback_id": row[3],
+                        "created_at": str(row[4]) if row[4] else None,
+                    }
+                return None
+
+    def link_conversation_to_feedback(self, conv_id: int, feedback_id: int):
+        """关联客服会话到反馈工单。"""
+        with self.txn() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "UPDATE conversations SET feedback_id = %s WHERE id = %s",
+                    (feedback_id, conv_id),
+                )

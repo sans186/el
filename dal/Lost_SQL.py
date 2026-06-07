@@ -129,8 +129,26 @@ class Lost_SQL(MySQL):
                 )
                 return cur.fetchall()
 
-    def delete_lost_item(self, lost_id):
-        """删除失物招领，同时减少 owner 的 lost_posted_count 并删除关联图片"""
+    def update_lost_item(self, lost_id, owner_uid, **fields):
+        """更新寻物启事字段（last_seen_time, last_seen_location, description, status）"""
+        allowed = {'last_seen_time', 'last_seen_location', 'description', 'status'}
+        updates = {k: v for k, v in fields.items() if k in allowed and v is not None}
+        if not updates:
+            return
+        set_clause = ', '.join(f"{k} = %s" for k in updates)
+        values = list(updates.values()) + [lost_id, owner_uid]
+        with self.txn() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    f"UPDATE lost_item SET {set_clause} WHERE lost_id = %s AND owner_uid = %s",
+                    values
+                )
+                if cur.rowcount == 0:
+                    raise ValueError(f"寻物启事 {lost_id} 不存在或无权操作")
+
+    def delete_lost_item(self, lost_id, uid=None):
+        """删除失物招领，同时减少 owner 的 lost_posted_count 并删除关联图片。
+        若 uid 传入则校验所有权，不匹配会抛出 ValueError。"""
         with self.txn() as conn:
             with conn.cursor() as cur:
                 cur.execute(
@@ -141,6 +159,8 @@ class Lost_SQL(MySQL):
                 if not row:
                     raise ValueError(f"寻物启事 {lost_id} 不存在")
                 owner_uid = row[0]
+                if uid is not None and owner_uid != uid:
+                    raise ValueError(f"无权删除寻物启事 {lost_id}")
 
                 user_tool = User_tool(owner_uid)
                 user_tool.delete_lost_images(lost_id)

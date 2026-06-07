@@ -89,6 +89,15 @@
     .detail-header { display: flex; align-items: center; padding: 12px 0; margin-bottom: 12px; }
     .detail-header .btn-back { background: none; border: none; display: flex; align-items: center; gap: 4px; color: var(--text); font-size: 14px; padding: 4px 0; cursor: pointer; margin-right: 12px; }
     .detail-header .title { font-size: 18px; font-weight: 700; flex: 1; }
+    .my-publish-btn {
+        flex-shrink: 0; padding: 8px 16px;
+        border-radius: 20px; border: none;
+        background: linear-gradient(135deg, #E8734A, #f4a261);
+        color: #fff; font-size: 13px; font-weight: 700;
+        cursor: pointer; transition: opacity 0.15s, transform 0.1s;
+        white-space: nowrap;
+    }
+    .my-publish-btn:active { opacity: 0.85; transform: scale(0.95); }
 
     .detail-carousel { position: relative; width: 100%; height: 280px; background: #f3f4f6; border-radius: var(--radius); overflow: hidden; margin-bottom: 16px; }
     .detail-carousel-track { display: flex; height: 100%; transition: transform 0.3s; }
@@ -487,6 +496,7 @@
                 <span>返回</span>
             </button>
             <span class="title">我的商品</span>
+            <button class="my-publish-btn" id="btnPublishFromMy">+ 发布</button>
         </div>
         <div class="my-tabs" id="myTabs">
             <button class="my-tab active" data-tab="published">我的发布</button>
@@ -527,7 +537,10 @@ let currentPage = 1;
 let hasMore = true;
 let loading = false;
 let selectedFiles = [];
+let publishReturnTo = 'list';
 let editingGoodsId = null;
+let cachedAiResult = null;
+let currentDetailId = null;
 let carouselIndex = 0;
 let carouselTotal = 0;
 let myTab = 'published';
@@ -676,7 +689,7 @@ document.addEventListener('DOMContentLoaded', function() {
     });
 
     document.getElementById('btnBackFromDetail').addEventListener('click', () => { window.location.hash = '#list'; });
-    document.getElementById('btnBackFromPublish').addEventListener('click', () => { window.location.hash = '#list'; });
+    document.getElementById('btnBackFromPublish').addEventListener('click', () => { window.location.hash = publishReturnTo === 'my' ? '#my' : '#list'; });
     document.getElementById('btnBackFromMy').addEventListener('click', () => { window.location.hash = '#list'; });
 
     bindPublishEvents();
@@ -713,6 +726,7 @@ function handleHash() {
     document.querySelectorAll('.goods-view').forEach(v => v.style.display = 'none');
 
     if (view === 'list') {
+        publishReturnTo = 'list';
         document.getElementById('view-list').style.display = '';
         document.getElementById('goodsSearch').value = '';
         document.getElementById('btnSearchClear').style.display = 'none';
@@ -754,6 +768,10 @@ function handleHash() {
         document.getElementById('myStatusTabs').style.display = '';
         loadMyGoods(true);
         currentView = 'my';
+        document.getElementById('btnPublishFromMy').onclick = function() {
+            publishReturnTo = 'my';
+            window.location.hash = '#publish';
+        };
     } else {
         window.location.hash = '#list';
     }
@@ -1027,6 +1045,8 @@ function renderDetailInfo(g) {
     const purchaseHtml = g.purchase_price
         ? `<span class="detail-purchase">买入价 <span>¥${escHtml(String(g.purchase_price))}</span></span>` : '';
 
+    currentDetailId = g.goods_id;
+
     let wantBtnHtml = '';
     if (g.is_owner) {
         wantBtnHtml = '<button class="btn-want" disabled>这是你的商品</button>';
@@ -1036,6 +1056,13 @@ function renderDetailInfo(g) {
         wantBtnHtml = `<button class="btn-want" id="btnWant" data-id="${g.goods_id}">🤍 想要</button>`;
     } else {
         wantBtnHtml = '<button class="btn-want" disabled>已失效</button>';
+    }
+
+    var contactBtnHtml = '';
+    if (g.is_owner) {
+        contactBtnHtml = '';
+    } else {
+        contactBtnHtml = '<button class="btn-contact" id="btnContact">💬 联系商家</button>';
     }
 
     container.innerHTML = `
@@ -1055,7 +1082,7 @@ function renderDetailInfo(g) {
         </div>
         <div class="detail-actions">
             ${wantBtnHtml}
-            <button class="btn-contact" disabled title="功能开发中">💬 联系商家</button>
+            ${contactBtnHtml}
         </div>`;
 
     const btnWant = document.getElementById('btnWant');
@@ -1076,6 +1103,30 @@ function renderDetailInfo(g) {
                 showToast('操作失败: ' + err.message, 'error');
                 this.disabled = false;
                 this.textContent = '🤍 想要';
+            }
+        });
+    }
+
+    const btnContact = document.getElementById('btnContact');
+    if (btnContact) {
+        btnContact.addEventListener('click', async function() {
+            if (!currentDetailId) return;
+            this.disabled = true;
+            this.textContent = '正在连接…';
+            try {
+                const resp = await fetch('/chat/api/start/' + currentDetailId);
+                const json = await resp.json();
+                if (json.success && json.conv_id) {
+                    window.location.href = '/chat/' + json.conv_id;
+                } else {
+                    showToast(json.message || '无法发起聊天', 'error');
+                    this.disabled = false;
+                    this.textContent = '💬 联系商家';
+                }
+            } catch (err) {
+                showToast('网络错误，请稍后重试', 'error');
+                this.disabled = false;
+                this.textContent = '💬 联系商家';
             }
         });
     }
@@ -1313,6 +1364,7 @@ function bindPublishEvents() {
             if (ai.brand) hintHtml += ' · ' + ai.brand;
             if (ai.condition_grade) hintHtml += ' · ' + ai.condition_grade;
             document.getElementById('aiResultHint').innerHTML = hintHtml + ' <span style=\"color:#10b981;\">请核对并修改</span>';
+            cachedAiResult = ai;  // 缓存 AI 结果，发布时复用避免重复调用
         } catch (err) {
             showToast('AI 识别失败: ' + err.message, 'error');
         } finally { this.disabled = false; this.textContent = 'AI 智能识别'; }
@@ -1335,6 +1387,7 @@ function bindPublishEvents() {
         fd.append('price', price);
         if (purchasePrice !== '') fd.append('purchase_price', purchasePrice);
         selectedFiles.forEach(f => fd.append('images', f));
+        if (cachedAiResult) fd.append('ai_result', JSON.stringify(cachedAiResult));
 
         var btn = document.getElementById('btnPublishSubmit');
         btn.disabled = true; btn.textContent = editingGoodsId ? '保存中...' : '发布中...';
@@ -1344,8 +1397,8 @@ function bindPublishEvents() {
             var json = await resp.json();
             if (json.code !== 0) throw new Error(json.message);
             showToast(editingGoodsId ? '编辑成功' : '发布成功', 'success');
-            editingGoodsId = null; resetPublishForm();
-            window.location.hash = '#list'; loadGoods(true);
+            editingGoodsId = null; cachedAiResult = null; resetPublishForm();
+            window.location.hash = publishReturnTo === 'my' ? '#my' : '#list';
         } catch (err) {
             showToast((editingGoodsId ? '编辑' : '发布') + '失败: ' + err.message, 'error');
         } finally { btn.disabled = false; btn.textContent = editingGoodsId ? '保存' : '发布'; }
@@ -1391,6 +1444,7 @@ function resetPublishForm() {
     document.getElementById('imagePreviewContainer').innerHTML = '';
     document.getElementById('btnAiAnalyze').style.display = 'none';
     document.getElementById('aiResultHint').textContent = '';
+    cachedAiResult = null;
 }
 
 async function loadEditData(goodsId) {
@@ -1523,6 +1577,7 @@ function renderMyGoods(items, reset) {
             const action = this.dataset.action;
             const id = this.dataset.id;
             if (action === 'edit') {
+                publishReturnTo = 'my';
                 window.location.hash = `#edit/${id}`;
             } else if (action === 'off_shelf') {
                 var confirmed = await showConfirm('确定下架该商品？', {title: '下架确认', icon: '📦'});

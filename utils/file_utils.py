@@ -175,34 +175,60 @@ class GoodsFileTool(FileTool):
     @staticmethod
     def save_images(uid, goods_id, images):
         """保存 goods 图片至 static/users/{uid}/upload/goods/{goods_id}/"""
+        GoodsFileTool._first_image_cache.pop((uid, goods_id), None)
+        GoodsFileTool._all_images_cache.pop((uid, goods_id), None)
         image_dir = GoodsFileTool.get_image_dir(uid, goods_id)
         return FileTool.save_images(image_dir, images)
 
     @staticmethod
     def delete_images(uid, goods_id):
         """删除 goods 图片目录"""
+        GoodsFileTool._first_image_cache.pop((uid, goods_id), None)
+        GoodsFileTool._all_images_cache.pop((uid, goods_id), None)
         image_dir = GoodsFileTool.get_image_dir(uid, goods_id)
         FileTool.remove_dir(image_dir)
 
+    _first_image_cache = {}  # (uid, goods_id) -> url_or_None
+
+    @classmethod
+    def clear_cache(cls):
+        cls._first_image_cache.clear()
+
     @staticmethod
     def get_first_image(uid, goods_id):
-        """获取商品第一张图片的 URL 路径，无文件返回 None"""
+        """获取商品第一张图片的 URL 路径，无文件返回 None（带缓存）"""
+        cache_key = (uid, goods_id)
+        cached = GoodsFileTool._first_image_cache.get(cache_key)
+        if cached is not None:
+            return cached if cached != '__NONE__' else None
+
         image_dir = GoodsFileTool.get_image_dir(uid, goods_id)
+        result = None
         if image_dir.exists() and image_dir.is_dir():
-            for f in sorted(image_dir.iterdir()):
-                if f.is_file():
-                    return f"/static/users/{uid}/upload/goods/{goods_id}/{quote(f.name)}"
-        return None
+            try:
+                first = next(f for f in sorted(image_dir.iterdir()) if f.is_file())
+                result = f"/static/users/{uid}/upload/goods/{goods_id}/{quote(first.name)}"
+            except StopIteration:
+                result = None
+        GoodsFileTool._first_image_cache[cache_key] = result if result else '__NONE__'
+        return result
+
+    _all_images_cache = {}  # (uid, goods_id) -> [urls]
 
     @staticmethod
     def get_all_images(uid, goods_id):
-        """获取商品所有图片的 URL 路径列表"""
+        """获取商品所有图片的 URL 路径列表（带缓存）"""
+        cache_key = (uid, goods_id)
+        cached = GoodsFileTool._all_images_cache.get(cache_key)
+        if cached is not None:
+            return cached
         image_dir = GoodsFileTool.get_image_dir(uid, goods_id)
         urls = []
         if image_dir.exists() and image_dir.is_dir():
             for f in sorted(image_dir.iterdir()):
                 if f.is_file():
                     urls.append(f"/static/users/{uid}/upload/goods/{goods_id}/{quote(f.name)}")
+        GoodsFileTool._all_images_cache[cache_key] = urls
         return urls
 
     @staticmethod

@@ -354,6 +354,7 @@ function fetchFindItemDetail(id) {
           status: d.status || 'searching',
           ownerNote: pf['备注'] || '',
           ownerName: d.username || '匿名',
+          ownerUid: d.owner_uid || null,
         }
       };
     });
@@ -640,7 +641,28 @@ function toggleClaim() {
 }
 
 function showContactHint() {
-  alert('联系失主功能即将上线，敬请期待！\n\n失主：' + (_itemData.ownerName || '未知'));
+  var btn = document.getElementById('btnContact');
+  if (!btn) return;
+  var originalText = btn.textContent;
+  btn.textContent = '正在连接…';
+  btn.disabled = true;
+
+  fetch('/chat/api/start/' + encodeURIComponent(itemId))
+    .then(function(r) { return r.json(); })
+    .then(function(data) {
+      if (data.success && data.conv_id) {
+        window.location.href = '/chat/' + data.conv_id;
+      } else {
+        alert(data.message || '无法发起聊天，请稍后重试');
+        btn.textContent = originalText;
+        btn.disabled = false;
+      }
+    })
+    .catch(function(err) {
+      alert('网络错误，请稍后重试');
+      btn.textContent = originalText;
+      btn.disabled = false;
+    });
 }
 
 init();

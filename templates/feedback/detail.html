@@ -218,6 +218,18 @@
         </div>
     </div>
 
+    <!-- 转为在线客服 -->
+    {% if feedback['status'] != 'resolved' %}
+    <div style="text-align:center;margin-bottom:16px">
+      <form method="POST" action="{{ url_for('feedback.convert_to_chat', feedback_id=feedback['feedback_id']) }}" style="display:inline">
+        <button type="submit" style="background:#E8734A;color:#fff;border:none;padding:10px 24px;border-radius:24px;font-size:14px;font-weight:600;cursor:pointer">
+          转为在线客服对话
+        </button>
+      </form>
+      <p style="font-size:12px;color:#999;margin-top:4px">将工单转为实时对话，获取更快的回复</p>
+    </div>
+    {% endif %}
+
     <!-- 回复时间线 -->
     <div class="reply-section">
         <h3>回复记录</h3>

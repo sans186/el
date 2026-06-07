@@ -169,10 +169,10 @@ class HomeService:
         if note: desc_parts.append(f"【备注】{note}")
         description = "；".join(desc_parts) if desc_parts else "无描述"
 
-        # 每日发布限制：最多3个
-        today_count = self.find_db.count_today_found_items(uid)
-        if today_count >= 3:
-            raise ValueError("今日发布次数已达上限（每日最多3次），请明天再来")
+        # 每日发布限制：最多3个（开发阶段暂时关闭）
+        # today_count = self.find_db.count_today_found_items(uid)
+        # if today_count >= 3:
+        #     raise ValueError("今日发布次数已达上限（每日最多3次），请明天再来")
 
         if not found_time:
             found_time = datetime.now().strftime('%Y-%m-%d %H:%M:%S')

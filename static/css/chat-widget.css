@@ -225,6 +225,26 @@
     font-weight: 600;
     color: #1a1a1a;
     margin-bottom: 2px;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+.chat-widget-type-tag {
+    display: inline-block;
+    padding: 1px 6px;
+    border-radius: 8px;
+    font-size: 10px;
+    font-weight: 700;
+    background: #FFF0EB;
+    color: #E8734A;
+    margin-left: 4px;
+    flex-shrink: 0;
+    vertical-align: middle;
+    line-height: 1.5;
+}
+.chat-widget-type-tag.type-goods {
+    background: #EEF2FF;
+    color: #4F46E5;
 }
 .chat-contact-preview {
     font-size: 12px;

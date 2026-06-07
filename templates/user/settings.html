@@ -251,8 +251,18 @@
   }
 
   // 反馈客服
-  document.getElementById('menuFeedback').addEventListener('click', function() {
-    showToast('反馈客服功能开发中，敬请期待');
+  document.getElementById('menuFeedback').addEventListener('click', async function() {
+    try {
+      var resp = await fetch('/chat/start-support', { method: 'POST' });
+      var data = await resp.json();
+      if (data.success) {
+        window.location.href = '/chat/' + data.conv_id;
+      } else {
+        showToast(data.message || '启动客服失败');
+      }
+    } catch(e) {
+      showToast('网络错误，请稍后再试');
+    }
   });
 
   // 退出登录弹窗

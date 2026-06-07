@@ -70,6 +70,46 @@
         align-items: center;
     }
 
+    /* 会话上下文：物品信息 + 来源类型 */
+    .chat-room-context {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 8px 16px;
+        background: #fafafa;
+        border-bottom: 1px solid #f0f0f0;
+        font-size: 13px;
+        flex-shrink: 0;
+    }
+    .chat-room-context-type {
+        display: inline-block;
+        padding: 2px 8px;
+        border-radius: 10px;
+        font-size: 11px;
+        font-weight: 700;
+        white-space: nowrap;
+        flex-shrink: 0;
+    }
+    .chat-room-context-type.type-lost {
+        background: #FFF0EB;
+        color: #E8734A;
+    }
+    .chat-room-context-type.type-goods {
+        background: #EEF2FF;
+        color: #4F46E5;
+    }
+    .chat-room-context-item {
+        color: #666;
+        text-decoration: none;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        font-weight: 500;
+    }
+    .chat-room-context-item:hover {
+        color: var(--primary, #E8734A);
+    }
+
     /* 消息区 */
     .chat-room-messages {
         flex: 1;
@@ -231,6 +271,18 @@
             </a>
         </div>
     </div>
+
+    <!-- 会话上下文：物品信息 + 来源类型 -->
+    {% if conv_context %}
+    <div class="chat-room-context">
+        <span class="chat-room-context-type {% if conv_context.source_type == 'goods' %}type-goods{% else %}type-lost{% endif %}">
+            {{ '二手交易' if conv_context.source_type == 'goods' else '失物招领' }}
+        </span>
+        <a href="{{ conv_context.item_url }}" class="chat-room-context-item">
+            📌 {{ conv_context.item_title }}
+        </a>
+    </div>
+    {% endif %}
 
     <!-- 消息列表 -->
     <div class="chat-room-messages" id="chatRoomMessages">

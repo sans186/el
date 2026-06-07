@@ -6,6 +6,10 @@ from dal.User_SQL import User_SQL
 from dal.Account_SQL import Account_SQL
 from dal.Goods_SQL import Goods
 
+# campus: DB stores INT (0=未设置, 1=鼓楼, 2=仙林, 3=苏州, 4=浦口)
+CAMPUS_INT_TO_STR = {0: '', 1: '鼓楼', 2: '仙林', 3: '苏州', 4: '浦口'}
+CAMPUS_STR_TO_INT = {'鼓楼': 1, '仙林': 2, '苏州': 3, '浦口': 4}
+
 
 class UserService:
     def __init__(self):
@@ -29,6 +33,7 @@ class UserService:
         if raw is None:
             return None
         result = dict(zip(keys, raw))
+        result['campus'] = CAMPUS_INT_TO_STR.get(result.get('campus'), '')
         if is_self:
             account = self.account_db.find_account("uid", uid)
             if account:
@@ -72,12 +77,22 @@ class UserService:
                     errors.append('性别不合法')
                     continue
             elif field == 'campus':
-                if value is None or (isinstance(value, str) and value.strip() == ''):
-                    continue  # 允许校区为空
-                value = value.strip()
-                if value not in ('仙林', '鼓楼', '浦口', '苏州'):
-                    errors.append('校区不合法')
-                    continue
+                if isinstance(value, int):
+                    if value not in CAMPUS_INT_TO_STR:
+                        errors.append('校区不合法')
+                        continue
+                elif isinstance(value, str):
+                    value = value.strip()
+                    if not value:
+                        value = 0
+                    else:
+                        int_val = CAMPUS_STR_TO_INT.get(value)
+                        if int_val is None:
+                            errors.append('校区不合法')
+                            continue
+                        value = int_val
+                else:
+                    value = 0
             elif field == 'phone_number':
                 if isinstance(value, str):
                     value = value.strip()

@@ -56,7 +56,11 @@
       "Bash(echo \"exit: $?\")",
       "Bash(pip show *)",
       "Bash(pip3 show *)",
-      "Bash(/c/Users/xumen/AppData/Local/Microsoft/WindowsApps/python.exe *)"
+      "Bash(/c/Users/xumen/AppData/Local/Microsoft/WindowsApps/python.exe *)",
+      "Bash(xargs grep -l -i \"developer\\\\|dev_tool\\\\|dev ops\\\\|devops\")",
+      "Bash(xargs grep -l \"route\\\\|@.*\\\\.route\\\\|add_url_rule\\\\|Blueprint\")",
+      "Bash(grep -v \"^AS$\\\\|^JOIN$\")",
+      "Bash(/c/Users/29488/AppData/Local/Programs/Python/Python313/python *)"
     ]
   }
 }

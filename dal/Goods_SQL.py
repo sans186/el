@@ -22,6 +22,7 @@ class Goods(MySQL):
         super().upgrade_db()
         with self.txn() as conn:
             with conn.cursor() as cur:
+                # 全文索引（用于搜索）
                 try:
                     cur.execute("""
                         CREATE FULLTEXT INDEX IF NOT EXISTS ft_goods_title_desc
@@ -30,6 +31,23 @@ class Goods(MySQL):
                     print("[upgrade] 全文索引 ft_goods_title_desc 已创建或已存在")
                 except Exception as e:
                     print(f"[upgrade] 全文索引创建失败（可忽略）: {e}")
+                # 商品列表查询核心索引：覆盖 WHERE status + ORDER BY create_time
+                try:
+                    cur.execute("""
+                        CREATE INDEX idx_goods_status_create_time
+                        ON goods (status, create_time DESC)
+                    """)
+                    print("[upgrade] 复合索引 idx_goods_status_create_time 已创建或已存在")
+                except Exception as e:
+                    print(f"[upgrade] 复合索引创建失败（可忽略）: {e}")
+                # user 表 campus 索引（用于 JOIN 时按校区筛选）
+                try:
+                    cur.execute("""
+                        CREATE INDEX idx_user_campus ON user (campus)
+                    """)
+                    print("[upgrade] 索引 idx_user_campus 已创建或已存在")
+                except Exception as e:
+                    print(f"[upgrade] 索引创建失败（可忽略）: {e}")
 
     # ==================== CRUD ====================
     def add_goods(self, seller_uid, title, description, price, purchase_price=None):
@@ -89,6 +107,30 @@ class Goods(MySQL):
             return dict(zip(cols, row))
         return None
 
+    @staticmethod
+    def _build_goods_where(status, campus=None, category=None):
+        """构建商品列表查询的 WHERE 子句，返回 (where_clause, params)"""
+        conditions = ["g.status = %s"]
+        params = [status]
+        if campus is not None:
+            conditions.append("u.campus = %s")
+            params.append(campus)
+        if category is not None:
+            conditions.append("g.category = %s")
+            params.append(category)
+        return " AND ".join(conditions), params
+
+    @staticmethod
+    def _parse_embedding(d):
+        """将行字典中的 embedding 从 JSON 字符串解析为 Python 对象"""
+        emb = d.get('embedding')
+        if isinstance(emb, str):
+            try:
+                d['embedding'] = json.loads(emb)
+            except (json.JSONDecodeError, TypeError):
+                d['embedding'] = None
+        return d
+
     _SELECT_COLS = (
         "g.goods_id, g.seller_uid, u.username AS seller_name, u.campus, u.credit_score, "
         "g.title, g.description, g.price, g.purchase_price, "
@@ -111,17 +153,7 @@ class Goods(MySQL):
     def get_goods_list(self, status='on_sale', campus=None, category=None, limit=20, offset=0):
         with self.txn() as conn:
             with conn.cursor() as cur:
-                conditions = ["g.status = %s"]
-                params = [status]
-
-                if campus is not None:
-                    conditions.append("u.campus = %s")
-                    params.append(campus)
-                if category is not None:
-                    conditions.append("g.category = %s")
-                    params.append(category)
-
-                where_clause = " AND ".join(conditions)
+                where_clause, params = self._build_goods_where(status, campus, category)
                 cur.execute(
                     f"SELECT {self._SELECT_COLS} "
                     "FROM goods g "
@@ -137,17 +169,7 @@ class Goods(MySQL):
     def get_goods_count(self, status='on_sale', campus=None, category=None):
         with self.txn() as conn:
             with conn.cursor() as cur:
-                conditions = ["g.status = %s"]
-                params = [status]
-
-                if campus is not None:
-                    conditions.append("u.campus = %s")
-                    params.append(campus)
-                if category is not None:
-                    conditions.append("g.category = %s")
-                    params.append(category)
-
-                where_clause = " AND ".join(conditions)
+                where_clause, params = self._build_goods_where(status, campus, category)
                 cur.execute(
                     "SELECT COUNT(*) FROM goods g "
                     "JOIN user u ON g.seller_uid = u.uid "
@@ -289,7 +311,7 @@ class Goods(MySQL):
                     return json.loads(emb)
                 return emb
 
-    def get_all_on_sale_embeddings(self, exclude_uid=None):
+    def get_all_on_sale_embeddings(self, exclude_uid=None, limit=2000):
         with self.txn() as conn:
             with conn.cursor() as cur:
                 if exclude_uid is not None:
@@ -299,8 +321,10 @@ class Goods(MySQL):
                         "g.brand, g.condition_grade, g.colors, g.keywords, g.ai_summary, "
                         "u.username AS seller_name, u.campus, u.credit_score "
                         "FROM goods g JOIN user u ON g.seller_uid = u.uid "
-                        "WHERE g.status = 'on_sale' AND g.seller_uid != %s",
-                        (exclude_uid,)
+                        "WHERE g.status = 'on_sale' AND g.seller_uid != %s "
+                        "ORDER BY g.create_time DESC "
+                        "LIMIT %s",
+                        (exclude_uid, limit)
                     )
                 else:
                     cur.execute(
@@ -309,22 +333,13 @@ class Goods(MySQL):
                         "g.brand, g.condition_grade, g.colors, g.keywords, g.ai_summary, "
                         "u.username AS seller_name, u.campus, u.credit_score "
                         "FROM goods g JOIN user u ON g.seller_uid = u.uid "
-                        "WHERE g.status = 'on_sale'"
+                        "WHERE g.status = 'on_sale' "
+                        "ORDER BY g.create_time DESC "
+                        "LIMIT %s",
+                        (limit,)
                     )
-                rows = cur.fetchall()
-                result = []
-                for row in rows:
-                    d = self._row_to_dict(row, cur)
-                    if d is None:
-                        continue
-                    emb = d.get('embedding')
-                    if isinstance(emb, str):
-                        try:
-                            d['embedding'] = json.loads(emb)
-                        except (json.JSONDecodeError, TypeError):
-                            d['embedding'] = None
-                    result.append(d)
-                return result
+                return [self._parse_embedding(self._row_to_dict(row, cur))
+                        for row in cur.fetchall() if self._row_to_dict(row, cur) is not None]
 
     def get_user_wanted_goods_ids(self, uid):
         with self.txn() as conn:
@@ -523,14 +538,8 @@ class Goods(MySQL):
                         Goods._fulltext_available = True
                         result = []
                         for row in rows:
-                            d = self._row_to_dict(row, cur)
+                            d = self._parse_embedding(self._row_to_dict(row, cur))
                             d['title_match'] = bool(d.get('title_match', 0))
-                            emb = d.get('embedding')
-                            if isinstance(emb, str):
-                                try:
-                                    d['embedding'] = json.loads(emb)
-                                except (json.JSONDecodeError, TypeError):
-                                    d['embedding'] = None
                             result.append(d)
                         return result
             except Exception:
@@ -560,13 +569,7 @@ class Goods(MySQL):
                 rows = cur.fetchall()
                 result = []
                 for row in rows:
-                    d = self._row_to_dict(row, cur)
+                    d = self._parse_embedding(self._row_to_dict(row, cur))
                     d['title_match'] = bool(d.get('title_match', 0))
-                    emb = d.get('embedding')
-                    if isinstance(emb, str):
-                        try:
-                            d['embedding'] = json.loads(emb)
-                        except (json.JSONDecodeError, TypeError):
-                            d['embedding'] = None
                     result.append(d)
                 return result
