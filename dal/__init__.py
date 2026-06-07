@@ -1,5 +1,20 @@
 # Data Access Layer - SQL operations (migrated from SQL/)
 import os
+from pathlib import Path
+from dotenv import load_dotenv
+
+# ========== 新增：加载 .env 文件（支持多路径）==========
+possible_env_paths = [
+    Path(__file__).parent.parent / '.env',  # 项目根目录 (开发)
+    Path('/var/www/jfoot/.env'),            # 生产环境绝对路径
+]
+for env_path in possible_env_paths:
+    if env_path.exists():
+        load_dotenv(env_path)
+        break
+else:
+    load_dotenv()  # 兜底：从当前工作目录查找
+# ====================================================
 
 # ============================================================
 # 数据库访问模式
@@ -7,6 +22,13 @@ import os
 #   'direct' : 直连 MySQL（本地调试 / 生产部署）
 # ============================================================
 DATABASE_MODE = os.getenv('DATABASE_MODE', 'api')  # 默认 api
+
+# ========== 新增：自动检测生产环境并切换模式 ==========
+if DATABASE_MODE == 'api' and Path('/var/www/jfoot').exists():
+    DATABASE_MODE = 'direct'
+    os.environ['DATABASE_MODE'] = 'direct'
+    print("[DAL] 自动检测到生产环境，已切换为直连模式")
+# ====================================================
 
 # 根据模式选择正确的 MySQL 类
 if DATABASE_MODE == 'api':
