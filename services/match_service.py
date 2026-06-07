@@ -28,11 +28,10 @@ class MatchService:
     @staticmethod
     def _get_item_images(item_type, uid, item_id):
         """
-        获取物品的图片 URL 列表。
-        item_type: 'lost' 或 'found'。
-        uid: 物品所属用户 ID。
-        item_id: 物品 ID。
-        返回第一张图片的 URL（字符串），无图片返回 None。
+        获取物品的第一张图片 URL。无图片返回 None。
+
+        注意：此方法涉及文件系统访问（exists/listdir），在批量调用时请使用
+        _get_item_images_cached() 避免重复磁盘 IO。
         """
         base_dir = Path(__file__).resolve().parent.parent / "static" / "users"
         upload_dir = base_dir / str(uid) / "upload" / item_type / str(item_id)
@@ -43,137 +42,59 @@ class MatchService:
                     return f"/static/users/{uid}/upload/{item_type}/{item_id}/{quote(f.name)}"
         return None
 
+    @staticmethod
+    def _get_item_images_cached(cache, item_type, uid, item_id):
+        """带缓存的图片 URL 查找。cache 应为 dict，在同一请求内复用。"""
+        key = (str(uid), item_type, str(item_id))
+        if key not in cache:
+            cache[key] = MatchService._get_item_images(item_type, uid, item_id)
+        return cache[key]
+
     def get_paired_matches(self, uid):
         """
         获取当前用户所有寻物启事及其匹配到的招领启事的配对结果（一对多结构）。
 
-        配对来源（优先级）：
-          1. match_result 表（发布时预计算的高质量匹配）
-          2. try_match_lost_found 实时计算（向后兼容旧数据，无 match_result 时回退）
-
-        每条配对记录包含 is_new_match 字段：
-          - 对应的 found_item 的 create_time > 用户 last_match_view_time → True
-          - 用户从未查看过匹配页面（last_match_view_time IS NULL）→ True
-
-        返回格式（一对多：一个寻物 → 多个招领）：
-        {
-            "paired": [
-                {
-                    "lost": { "lost_id": 1, "title": "...", "location": "...", "time": "...",
-                              "image": "...", "is_new_match": true },
-                    "matches": [
-                        { "found_id": 3, "title": "黑色书包", "location": "食堂",
-                          "time": "...", "image": "...", "similarity": 0.92,
-                          "is_new_match": true },
-                        ...
-                    ],
-                    "top_similarity": 0.92
-                },
-                ...
-            ]
-        }
+        数据源：**仅**从 match_result 表 JOIN 读取，不使用实时计算。
+        性能优化：
+          - 单次 SQL JOIN 获取所有数据（不额外查 lost_item）
+          - 图片路径使用请求级缓存（避免重复磁盘 IO）
         """
+        import time as _time
+        _t0 = _time.time()
+
         last_view = self.user_db.get_last_match_view_time(uid)
-        lost_items = self.lost_db.get_user_lost_items(uid)
+        img_cache = {}  # 请求级缓存: (uid, type, id) → url
 
-        # 按 lost_id 分组：{ lost_id: { lost_info, matches: [...] } }
-        paired_map = {}  # lost_id -> { "lost": {...}, "matches": [...], "seen_found_ids": set() }
-
-        # ── 步骤 1：先从 match_result 表读取预计算的匹配 ──
+        # 从 match_result 表读取（JOIN 已包含 lost_item + found_item 全量字段）
+        paired_map = {}
         try:
             mr_rows = self.cross_db.get_all_match_results_for_user(uid)
-            if mr_rows:
-                for mr in mr_rows:
-                    lost_id = mr.get('lost_id', 0)
-                    found_id = mr.get('found_id', 0)
-                    score = mr.get('similarity_score', 0)
-
-                    # 检查 lost_item 是否在当前用户的列表中
-                    lost_row = None
-                    for li in lost_items:
-                        if li.get('lost_id') == lost_id:
-                            lost_row = li
-                            break
-                    if not lost_row:
-                        continue
-
-                    last_time = lost_row.get('last_seen_time', '')
-                    last_loc = lost_row.get('last_seen_location', '')
-                    desc = lost_row.get('description', '')
-                    create_time = lost_row.get('create_time', '')
-
-                    # 延迟初始化该 lost_item 的条目
-                    if lost_id not in paired_map:
-                        lost_is_new = (last_view is None or
-                                       (create_time and str(create_time) > str(last_view)))
-                        lost_image = self._get_item_images("lost", uid, lost_id)
-                        paired_map[lost_id] = {
-                            "lost": {
-                                "lost_id": lost_id,
-                                "title": desc[:30] if desc else "未命名物品",
-                                "location": last_loc or "未知",
-                                "time": str(last_time) if last_time else str(create_time) if create_time else "未知",
-                                "image": lost_image or "",
-                                "is_new_match": lost_is_new,
-                            },
-                            "matches": [],
-                            "seen_found_ids": set(),
-                        }
-
-                    entry = paired_map[lost_id]
-                    if found_id in entry["seen_found_ids"]:
-                        continue
-                    entry["seen_found_ids"].add(found_id)
-
-                    finder_uid = mr.get('finder_uid', '')
-                    found_image = self._get_item_images("found", finder_uid, found_id)
-
-                    found_time = mr.get('found_time', '')
-                    found_time_str = str(found_time) if found_time else ""
-                    found_is_new = (last_view is None or
-                                    (found_time_str and str(found_time_str) > str(last_view)))
-
-                    entry["matches"].append({
-                        "found_id": found_id,
-                        "finder_uid": finder_uid,
-                        "title": (mr.get('found_desc') or "未命名物品")[:30],
-                        "location": mr.get('found_location') or "未知",
-                        "time": found_time_str or "未知",
-                        "image": found_image or "",
-                        "similarity": round(float(score), 2),
-                        "is_new_match": found_is_new,
-                    })
         except Exception as e:
-            print(f"[get_paired_matches] 读取 match_result 失败（可能表未创建），回退实时计算: {e}")
+            print(f"[get_paired_matches] ❌ match_result 查询失败: {e}")
+            mr_rows = []
 
-        # ── 步骤 2：对 match_result 中没有匹配的 lost_item，回退实时计算 ──
-        for row in lost_items:
-            lost_id = row['lost_id']
-            last_time = row['last_seen_time']
-            last_loc = row['last_seen_location']
-            desc = row['description']
-            create_time = row['create_time']
+        for mr in (mr_rows or []):
+            lost_id = mr.get('lost_id', 0)
+            found_id = mr.get('found_id', 0)
+            similarity = mr.get('similarity', 0.0)
 
-            # 如果 match_result 中已有该 lost_item 的匹配，跳过实时计算
-            if lost_id in paired_map and paired_map[lost_id]["matches"]:
-                continue
-
-            # 实时计算（兼容旧数据）
-            matches = self.cross_db.try_match_lost_found(lost_id)
-            if not matches:
-                continue
-
-            # 延迟初始化该 lost_item 的条目
+            # ── 延迟初始化 lost 条目（数据直接来自 match_result JOIN） ──
             if lost_id not in paired_map:
+                lost_desc = mr.get('lost_desc', '')
+                lost_create_time = mr.get('lost_create_time', '')
+                lost_last_time = mr.get('last_seen_time', '')
+                lost_last_loc = mr.get('last_seen_location', '')
+
                 lost_is_new = (last_view is None or
-                               (create_time and str(create_time) > str(last_view)))
-                lost_image = self._get_item_images("lost", uid, lost_id)
+                               (lost_create_time and str(lost_create_time) > str(last_view)))
+                lost_image = self._get_item_images_cached(img_cache, "lost", uid, lost_id)
+
                 paired_map[lost_id] = {
                     "lost": {
                         "lost_id": lost_id,
-                        "title": desc[:30] if desc else "未命名物品",
-                        "location": last_loc or "未知",
-                        "time": str(last_time) if last_time else str(create_time) if create_time else "未知",
+                        "title": lost_desc[:30] if lost_desc else "未命名物品",
+                        "location": lost_last_loc or "未知",
+                        "time": str(lost_last_time) if lost_last_time else str(lost_create_time) if lost_create_time else "未知",
                         "image": lost_image or "",
                         "is_new_match": lost_is_new,
                     },
@@ -182,31 +103,30 @@ class MatchService:
                 }
 
             entry = paired_map[lost_id]
+            if found_id in entry["seen_found_ids"]:
+                continue
+            entry["seen_found_ids"].add(found_id)
 
-            for m in matches:
-                found_id = m.get("found_id")
-                if found_id in entry["seen_found_ids"]:
-                    continue
-                entry["seen_found_ids"].add(found_id)
+            # ── found 条目 ──
+            finder_uid = mr.get('finder_uid', '')
+            found_image = self._get_item_images_cached(img_cache, "found", finder_uid, found_id)
+            found_time = mr.get('found_time', '')
+            found_time_str = str(found_time) if found_time else ""
+            found_is_new = (last_view is None or
+                            (found_time_str and str(found_time_str) > str(last_view)))
 
-                found_image = self._get_item_images("found", m.get("finder_uid"), found_id)
+            entry["matches"].append({
+                "found_id": found_id,
+                "finder_uid": finder_uid,
+                "title": (mr.get('found_desc') or "未命名物品")[:30],
+                "location": mr.get('found_location') or "未知",
+                "time": found_time_str or "未知",
+                "image": found_image or "",
+                "similarity": round(float(similarity), 2),
+                "is_new_match": found_is_new,
+            })
 
-                found_time_str = m.get("found_time") or ""
-                found_is_new = (last_view is None or
-                                (found_time_str and str(found_time_str) > str(last_view)))
-
-                entry["matches"].append({
-                    "found_id": found_id,
-                    "finder_uid": m.get("finder_uid"),
-                    "title": (m.get("description") or "未命名物品")[:30],
-                    "location": m.get("found_location") or "未知",
-                    "time": m.get("found_time") or "未知",
-                    "image": found_image or "",
-                    "similarity": round(m.get("score", 0), 2),
-                    "is_new_match": found_is_new,
-                })
-
-        # 转换为列表并按 top_similarity 降序排列
+        # 转换为排序列表
         paired = []
         for lost_id, entry in paired_map.items():
             entry["matches"].sort(key=lambda x: x["similarity"], reverse=True)
@@ -219,29 +139,39 @@ class MatchService:
             })
 
         paired.sort(key=lambda x: x["top_similarity"], reverse=True)
+
+        _elapsed = (_time.time() - _t0) * 1000
+        print(f"[get_paired_matches] {_elapsed:.0f}ms, paired={len(paired)}条"
+              + (" ⚠️" if _elapsed > 500 else ""))
+
         return {"paired": paired}
 
     def get_unmatched_lost(self, uid):
         """
         获取当前用户尚未匹配到任何招领启事的寻物启事列表。
 
-        每条记录包含 is_new_match 字段：
-          - lost_item 的 create_time > 用户 last_match_view_time → True
-          - 用户从未查看过匹配页面（last_match_view_time IS NULL）→ True
-
-        status 过滤规则（宽松）：
-          - 接受：'searching'、None、空字符串（视作"寻找中"）
-          - 排除：'found'（已找回）、'deleted'（已删除）、'claimed'（已认领）
+        判断逻辑（批量查询，避免 N+1）：
+          1. 批量获取所有已有 match_result 的 lost_id（单次查询）
+          2. 遍历用户 lost_items，排除已匹配/已认领/终止状态
         """
+        import time as _time
+        _t0 = _time.time()
+
         last_view = self.user_db.get_last_match_view_time(uid)
         lost_items = self.lost_db.get_user_lost_items(uid)
         unmatched = []
+        img_cache = {}
 
-        # 终止状态：这些状态的物品不应出现在未匹配列表中
+        # ── 批量预取：一次性获取所有已匹配的 lost_id ──
+        try:
+            matched_ids = self.cross_db.get_all_matched_lost_ids(uid)
+        except Exception as e:
+            print(f"[get_unmatched_lost] 批量获取 matched_ids 失败: {e}")
+            matched_ids = set()
+
         EXCLUDED_STATUSES = {'found', 'deleted', 'claimed', 'cancelled'}
 
         for row in lost_items:
-            # 使用键名访问而非位置解包：API 网关可能按字母序重排列
             lost_id = row['lost_id']
             last_time = row['last_seen_time']
             last_loc = row['last_seen_location']
@@ -249,33 +179,23 @@ class MatchService:
             status = row['status']
             create_time = row['create_time']
 
-            # 宽松检查：仅排除明确的终止状态，searching/None/空字符串 均视为有效
+            # 排除终止状态
             if status and str(status).strip().lower() in EXCLUDED_STATUSES:
                 continue
 
+            # 已有 match_result → 排除（O(1) 集合查找）
+            if lost_id in matched_ids:
+                continue
+
+            # 已发起认领 → 排除
             if self.cross_db.has_claim_for_lost(lost_id):
                 continue
 
-            # ── 优先检查 match_result 表 ──
-            has_match = False
-            try:
-                has_match = self.cross_db.has_match_results_for_lost(lost_id)
-            except Exception as e:
-                print(f"[get_unmatched_lost] 读取 match_result 失败（可能表未创建）: {e}")
-
-            # ── 回退：实时计算 ──
-            if not has_match:
-                matches = self.cross_db.try_match_lost_found(lost_id)
-                if matches:
-                    continue
-            else:
-                continue
-
-            # 判断是否是"新"的物品
+            # 通过所有检查 → 确实未匹配
             is_new = (last_view is None or
                       (create_time and str(create_time) > str(last_view)))
 
-            image = self._get_item_images("lost", uid, lost_id)
+            image = self._get_item_images_cached(img_cache, "lost", uid, lost_id)
             unmatched.append({
                 "lost_id": lost_id,
                 "title": desc[:30] if desc else "未命名物品",
@@ -284,6 +204,11 @@ class MatchService:
                 "image": image or "",
                 "is_new_match": is_new,
             })
+
+        _elapsed = (_time.time() - _t0) * 1000
+        print(f"[get_unmatched_lost] {_elapsed:.0f}ms, unmatched={len(unmatched)}条"
+              + (" ⚠️" if _elapsed > 200 else ""))
+
         return {"unmatched": unmatched}
 
     # ==================== 红点通知 ====================

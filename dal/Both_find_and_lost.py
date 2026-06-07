@@ -974,32 +974,17 @@ class Both_find_and_lost(MySQL):
 
     # ==================== match_result 表操作 ====================
 
-    def save_match_result(self, lost_id, found_id, similarity_score, match_details=None):
-        """保存或更新一条匹配结果到 match_result 表。
+    def save_match_result(self, lost_id, found_id, score, match_details=None):
+        """保存或更新一条匹配结果到 match_result 表（使用 REPLACE INTO 保证原子性）。
 
-        使用 ON DUPLICATE KEY UPDATE 避免重复插入相同配对。
-
-        Args:
-            lost_id: 寻物物品 ID
-            found_id: 招领物品 ID
-            similarity_score: 相似度得分 (0~1)
-            match_details: 可选的匹配详情 JSON 字符串
-
-        Returns:
-            True 表示插入或更新成功
+        REPLACE INTO = DELETE (if exists) + INSERT，单条 SQL，兼容 API 网关模式。
         """
-        import json as _json
-        details_json = _json.dumps(match_details or {}, ensure_ascii=False)
         with self.txn() as conn:
             with conn.cursor() as cur:
                 cur.execute(
-                    "INSERT INTO match_result (lost_id, found_id, similarity_score, match_details) "
-                    "VALUES (%s, %s, %s, %s) "
-                    "ON DUPLICATE KEY UPDATE "
-                    "similarity_score = VALUES(similarity_score), "
-                    "match_details = VALUES(match_details), "
-                    "updated_at = NOW()",
-                    (lost_id, found_id, similarity_score, details_json)
+                    "REPLACE INTO match_result (lost_id, found_id, similarity) "
+                    "VALUES (%s, %s, %s)",
+                    (lost_id, found_id, score)
                 )
                 return True
 
@@ -1015,7 +1000,7 @@ class Both_find_and_lost(MySQL):
                 self.save_match_result(
                     lost_id=lost_id,
                     found_id=m.get("found_id") or m.get("id"),
-                    similarity_score=m.get("score", 0),
+                    score=m.get("score", 0),
                     match_details=m.get("details"),
                 )
             except Exception as e:
@@ -1033,7 +1018,7 @@ class Both_find_and_lost(MySQL):
                 self.save_match_result(
                     lost_id=m.get("lost_id") or m.get("id"),
                     found_id=found_id,
-                    similarity_score=m.get("score", 0),
+                    score=m.get("score", 0),
                     match_details=m.get("details"),
                 )
             except Exception as e:
@@ -1043,20 +1028,20 @@ class Both_find_and_lost(MySQL):
         """获取指定 lost_item 的所有匹配结果（含 found_item 详情）。
 
         Returns:
-            list of dict，按 similarity_score 降序排列
+            list of dict，按 score 降序排列
         """
         with self.txn() as conn:
             with conn.cursor() as cur:
                 cur.execute(
-                    "SELECT mr.id, mr.lost_id, mr.found_id, mr.similarity_score, "
-                    "mr.match_details, mr.created_at, mr.updated_at, "
+                    "SELECT mr.id, mr.lost_id, mr.found_id, mr.similarity, "
+                    "mr.create_time, "
                     "fi.finder_uid, fi.found_time, fi.found_location, fi.description, "
                     "fi.status, fi.create_time, u.username AS finder_name, u.campus "
                     "FROM match_result mr "
                     "JOIN found_item fi ON mr.found_id = fi.found_id "
                     "JOIN user u ON fi.finder_uid = u.uid "
                     "WHERE mr.lost_id = %s AND fi.status = 'pending' "
-                    "ORDER BY mr.similarity_score DESC",
+                    "ORDER BY mr.similarity DESC",
                     (lost_id,)
                 )
                 return cur.fetchall()
@@ -1066,15 +1051,15 @@ class Both_find_and_lost(MySQL):
         with self.txn() as conn:
             with conn.cursor() as cur:
                 cur.execute(
-                    "SELECT mr.id, mr.lost_id, mr.found_id, mr.similarity_score, "
-                    "mr.match_details, mr.created_at, mr.updated_at, "
+                    "SELECT mr.id, mr.lost_id, mr.found_id, mr.similarity, "
+                    "mr.create_time, "
                     "li.owner_uid, li.last_seen_time, li.last_seen_location, li.description, "
                     "li.status, li.create_time, u.username AS owner_name, u.campus "
                     "FROM match_result mr "
                     "JOIN lost_item li ON mr.lost_id = li.lost_id "
                     "JOIN user u ON li.owner_uid = u.uid "
                     "WHERE mr.found_id = %s AND li.status = 'searching' "
-                    "ORDER BY mr.similarity_score DESC",
+                    "ORDER BY mr.similarity DESC",
                     (found_id,)
                 )
                 return cur.fetchall()
@@ -1090,8 +1075,8 @@ class Both_find_and_lost(MySQL):
         with self.txn() as conn:
             with conn.cursor() as cur:
                 cur.execute(
-                    "SELECT mr.lost_id, mr.found_id, mr.similarity_score, mr.match_details, "
-                    "mr.created_at AS match_created_at, "
+                    "SELECT mr.lost_id, mr.found_id, mr.similarity, "
+                    "mr.create_time AS match_create_time, "
                     "li.owner_uid, li.last_seen_time, li.last_seen_location, "
                     "li.description AS lost_desc, li.status AS lost_status, "
                     "li.create_time AS lost_create_time, "
@@ -1106,7 +1091,7 @@ class Both_find_and_lost(MySQL):
                     "WHERE li.owner_uid = %s "
                     "AND li.status = 'searching' "
                     "AND fi.status = 'pending' "
-                    "ORDER BY mr.lost_id, mr.similarity_score DESC",
+                    "ORDER BY mr.lost_id, mr.similarity DESC",
                     (uid,)
                 )
                 return cur.fetchall()
@@ -1120,6 +1105,21 @@ class Both_find_and_lost(MySQL):
                     (lost_id,)
                 )
                 return cur.fetchone() is not None
+
+    def get_all_matched_lost_ids(self, uid):
+        """批量获取用户所有在 match_result 中有记录的 lost_id（单次查询）。
+
+        用于 get_unmatched_lost 避免 N+1 问题。
+        """
+        with self.txn() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT DISTINCT mr.lost_id FROM match_result mr "
+                    "JOIN lost_item li ON mr.lost_id = li.lost_id "
+                    "WHERE li.owner_uid = %s",
+                    (uid,)
+                )
+                return {row['lost_id'] for row in cur.fetchall()}
 
     def delete_match_results_for_lost(self, lost_id):
         """删除指定 lost_item 的所有匹配结果。"""

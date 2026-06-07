@@ -263,6 +263,22 @@ TABLES = {
             INDEX idx_search_history_created (created_at)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
     """,
+    "match_result": """
+        CREATE TABLE IF NOT EXISTS match_result(
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            lost_id INT NOT NULL COMMENT '寻物物品ID',
+            found_id INT NOT NULL COMMENT '招领物品ID',
+            similarity DECIMAL(5,4) NOT NULL DEFAULT 0 COMMENT '相似度得分(0~1)',
+            match_details JSON COMMENT '匹配详情',
+            create_time TIMESTAMP DEFAULT CURRENT_TIMESTAMP COMMENT '匹配创建时间',
+            UNIQUE KEY unique_lost_found (lost_id, found_id),
+            INDEX idx_lost_id (lost_id),
+            INDEX idx_found_id (found_id),
+            INDEX idx_create_time (create_time),
+            FOREIGN KEY (lost_id) REFERENCES lost_item(lost_id) ON DELETE CASCADE,
+            FOREIGN KEY (found_id) REFERENCES found_item(found_id) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+    """,
 }
 
 # ============================================================
