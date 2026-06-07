@@ -8,6 +8,11 @@ from dal.Find_SQL import Find_SQL
 from dal.Both_find_and_lost import Both_find_and_lost
 from utils.ai_tool import AITool
 from utils.file_utils import FindFileTool
+from utils.normalize import normalize_found_item
+from utils.similarity import (
+    calculate_similarity, is_match, parse_fields_from_description,
+    MATCH_THRESHOLD
+)
 
 
 class FindService:
@@ -62,14 +67,115 @@ class FindService:
             for f in os.listdir(temp_dir):
                 shutil.move(os.path.join(temp_dir, f), str(final_dir / f))
 
-            matches = self.cross_db.try_match_found_lost(found_id)
+            # ── 新 AI 相似度匹配流程 ──
+            # 1. 解析当前 found_item 的字段
+            found_fields = parse_fields_from_description(description)
+            found_item = {
+                "category": found_fields.get("category", ""),
+                "color": found_fields.get("color", ""),
+                "brand": found_fields.get("brand", ""),
+                "material": found_fields.get("material", ""),
+                "size": found_fields.get("size", ""),
+                "features": found_fields.get("features", ""),
+                "condition": found_fields.get("condition", ""),
+                "location": location or "",
+                "time": found_time or "",
+            }
+
+            # 2. 遍历同校区所有 searching 的 lost_item，计算相似度
+            from dal.Lost_SQL import Lost_SQL
+            lost_db = Lost_SQL()
+
+            # 获取当前用户所在校区
+            from dal.User_SQL import User_SQL
+            user_db = User_SQL()
+            campus = user_db.get_user_campus(uid)
+
+            # 查询所有 searching 状态的 lost_item（同校区）
+            all_lost = lost_db.get_lost_library(status='searching', campus=campus, limit=500, offset=0)
+
+            saved_matches = []
+            for lost_row in all_lost:
+                lost_id = lost_row.get('lost_id', 0) if hasattr(lost_row, 'get') else lost_row[0]
+                owner_uid = lost_row.get('owner_uid', '') if hasattr(lost_row, 'get') else lost_row[1]
+                lost_desc = lost_row.get('description', '') if hasattr(lost_row, 'get') else lost_row[4]
+                last_time = lost_row.get('last_seen_time', '') if hasattr(lost_row, 'get') else lost_row[2]
+                last_loc = lost_row.get('last_seen_location', '') if hasattr(lost_row, 'get') else lost_row[3]
+
+                # 排除自己的物品（除非测试开关开启）
+                if not Both_find_and_lost.ENABLE_SELF_MATCH and owner_uid == uid:
+                    continue
+
+                # 时间逻辑：found_time >= last_seen_time（招领时间应在丢失之后）
+                try:
+                    ft = found_time
+                    lt = last_time
+                    if hasattr(lt, 'strftime'):
+                        lt = lt.strftime('%Y-%m-%d %H:%M:%S')
+                    if lt and ft and str(ft) < str(lt):
+                        continue
+                except Exception:
+                    pass
+
+                # 解析 lost_item 的字段
+                lost_fields = parse_fields_from_description(lost_desc)
+                lost_item = {
+                    "category": lost_fields.get("category", ""),
+                    "color": lost_fields.get("color", ""),
+                    "brand": lost_fields.get("brand", ""),
+                    "material": lost_fields.get("material", ""),
+                    "size": lost_fields.get("size", ""),
+                    "features": lost_fields.get("features", ""),
+                    "condition": lost_fields.get("condition", ""),
+                    "location": last_loc or "",
+                    "time": str(lt) if lt else "",
+                }
+
+                # 计算相似度
+                score = calculate_similarity(lost_item, found_item)
+
+                if is_match(score, MATCH_THRESHOLD):
+                    # 保存到 match_result 表
+                    try:
+                        self.cross_db.save_match_result(
+                            lost_id=lost_id,
+                            found_id=found_id,
+                            similarity_score=score,
+                            match_details={
+                                "lost_fields": lost_fields,
+                                "found_fields": found_fields,
+                            }
+                        )
+                    except Exception as e:
+                        print(f"[find_service] save_match_result 失败 (lost={lost_id}, found={found_id}): {e}")
+
+                    owner_name = lost_row.get('username', '') if hasattr(lost_row, 'get') else ''
+                    saved_matches.append({
+                        "lost_id": lost_id,
+                        "owner_uid": owner_uid,
+                        "owner_name": owner_name,
+                        "last_seen_time": str(lt) if lt else None,
+                        "last_seen_location": last_loc,
+                        "description": lost_desc,
+                        "score": score,
+                    })
+
+            # 排序并取 TOP N
+            saved_matches.sort(key=lambda x: x["score"], reverse=True)
+            top_matches = saved_matches[:Both_find_and_lost.MAX_MATCHES]
+
+            if top_matches:
+                print(f"[find_service] found_id={found_id} 匹配到 {len(top_matches)} 个 lost_item")
+
             return {
                 'success': True,
                 'found_id': found_id,
-                'matches': matches,
+                'matches': top_matches,
                 'error': None
             }
         except Exception as e:
+            import traceback
+            traceback.print_exc()
             return {'success': False, 'error': str(e), 'found_id': None, 'matches': []}
         finally:
             shutil.rmtree(temp_dir, ignore_errors=True)

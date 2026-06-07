@@ -1,3 +1,4 @@
+import traceback
 from flask import Blueprint, request, render_template, redirect, session, url_for, flash, jsonify
 from services.match_service import MatchService
 from utils.auth_decorators import required_login
@@ -58,6 +59,8 @@ def api_paired():
         data = service.get_paired_matches(uid)
         return jsonify({"success": True, **data})
     except Exception as e:
+        print(f"[match/api/paired] 错误 (uid={uid}): {e}")
+        traceback.print_exc()
         return jsonify({"success": False, "message": str(e)}), 500
 
 
@@ -74,6 +77,8 @@ def api_unmatched():
         data = service.get_unmatched_lost(uid)
         return jsonify({"success": True, **data})
     except Exception as e:
+        print(f"[match/api/unmatched] 错误 (uid={uid}): {e}")
+        traceback.print_exc()
         return jsonify({"success": False, "message": str(e)}), 500
 
 
@@ -92,6 +97,8 @@ def api_has_new_matches():
         has_new = service.has_new_matches(uid)
         return jsonify({"success": True, "has_new": has_new})
     except Exception as e:
+        print(f"[match/api/has-new-matches] 错误 (uid={uid}): {e}")
+        traceback.print_exc()
         return jsonify({"success": False, "message": str(e)}), 500
 
 
@@ -108,6 +115,8 @@ def api_mark_as_read():
         service.mark_as_read(uid)
         return jsonify({"success": True, "message": "已标记为已读"})
     except Exception as e:
+        print(f"[match/api/mark-as-read] 错误 (uid={uid}): {e}")
+        traceback.print_exc()
         return jsonify({"success": False, "message": str(e)}), 500
 
 

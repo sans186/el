@@ -1,11 +1,12 @@
 """LLM 视觉模型客户端 —— 支持 OpenAI 兼容的多模态 API"""
 import base64
+import json
 import os
 import time
 from io import BytesIO
 
+import httpx
 from dotenv import load_dotenv
-from openai import OpenAI
 from PIL import Image, UnidentifiedImageError
 
 load_dotenv()
@@ -29,8 +30,26 @@ MAX_IMAGE_DIMENSION = 2048   # 最大边长（超过等比缩小）
 JPEG_QUALITY = 85             # JPEG 压缩质量
 
 
+class _FakeMessage:
+    """模拟 OpenAI SDK 的 message 对象"""
+    def __init__(self, content):
+        self.content = content
+
+
+class _FakeChoice:
+    """模拟 OpenAI SDK 的 choice 对象"""
+    def __init__(self, content):
+        self.message = _FakeMessage(content)
+
+
+class _FakeResponse:
+    """模拟 OpenAI SDK 的 ChatCompletion 响应对象"""
+    def __init__(self, content):
+        self.choices = [_FakeChoice(content)]
+
+
 class LLMClient:
-    """OpenAI 兼容的多模态 LLM 客户端"""
+    """多模态 LLM 客户端 —— 使用 httpx 直连 GLM API，避免 OpenAI SDK 版本兼容问题"""
 
     def __init__(self, model=None, api_key=None, base_url=None):
         self.model = model or os.environ.get("GLM_MODEL", "glm-4v-flash")
@@ -38,7 +57,6 @@ class LLMClient:
         self.base_url = base_url or os.environ.get("GLM_BASE_URL", "https://open.bigmodel.cn/api/paas/v4/")
         if not self.api_key:
             raise ValueError("GLM_API_KEY 未设置，请在 .env 文件中配置")
-        self.client = OpenAI(api_key=self.api_key, base_url=self.base_url)
 
     @staticmethod
     def _preprocess_image(img_data, max_dimension=MAX_IMAGE_DIMENSION, quality=JPEG_QUALITY):
@@ -69,22 +87,22 @@ class LLMClient:
         except (UnidentifiedImageError, OSError):
             return img_data, 'image/jpeg'
 
-    def image_resp(self, image_path, prompt=None, temperature=0.2, max_tokens=1200,
+    def image_resp(self, image_path, prompt=None, temperature=0.2, max_tokens=1024,
                    timeout=60, system_prompt=None, max_retries=2, **kwargs):
-        """发送图片到视觉模型进行识别分析
+        """发送图片到视觉模型进行识别分析（使用 httpx 直连，避免 OpenAI SDK v2 兼容问题）
 
         Args:
             image_path: 图片文件路径
             prompt: 自定义提示词，默认使用失物招领分析提示词
             temperature: 生成温度
-            max_tokens: 最大输出 token 数
+            max_tokens: 最大输出 token 数（默认 1024，GLM-4V-Flash 上限为 1024）
             timeout: 请求超时秒数
             system_prompt: 系统级提示词
             max_retries: 最大重试次数
-            **kwargs: 透传给 OpenAI API 的额外参数
+            **kwargs: 保留兼容，当前不使用（避免发送 GLM 不识别的参数）
 
         Returns:
-            openai.types.chat.chat_completion.ChatCompletion
+            _FakeResponse: 模拟 OpenAI ChatCompletion 对象，可通过 .choices[0].message.content 获取文本
         """
         if not os.path.exists(image_path):
             raise FileNotFoundError(f"图片文件不存在: {image_path}")
@@ -118,24 +136,81 @@ class LLMClient:
             ],
         })
 
+        # 仅发送 GLM API 识别的参数（temperature, max_tokens），
+        # 避免透传 **kwargs 中可能存在的 GLM 不认识的字段
+        # GLM-4V-Flash 限制：max_tokens ≤ 1024
+        payload = {
+            "model": self.model,
+            "messages": messages,
+            "temperature": temperature,
+            "max_tokens": max_tokens,
+        }
+
+        url = self.base_url.rstrip("/") + "/chat/completions"
+        headers = {
+            "Authorization": f"Bearer {self.api_key}",
+            "Content-Type": "application/json",
+        }
+
+        # 调试日志（不打印 base64 图片内容）
+        _dbg_payload = {
+            "model": payload["model"],
+            "messages": [
+                {"role": m["role"], "content": [
+                    {**c, "image_url": {"url": c["image_url"]["url"][:80] + "..."}}
+                    if c.get("type") == "image_url" else c
+                    for c in m["content"]
+                ]} if isinstance(m.get("content"), list) else m
+                for m in payload["messages"]
+            ],
+            "temperature": payload["temperature"],
+            "max_tokens": payload["max_tokens"],
+        }
+        print(f"[llm_client] 请求 GLM API: {json.dumps(_dbg_payload, ensure_ascii=False)[:800]}")
+
         last_error = None
         for attempt in range(max_retries + 1):
             try:
-                return self.client.chat.completions.create(
-                    model=self.model,
-                    messages=messages,
-                    temperature=temperature,
-                    max_tokens=max_tokens,
-                    timeout=timeout,
-                    **kwargs,
+                resp = httpx.post(
+                    url,
+                    headers=headers,
+                    json=payload,
+                    timeout=httpx.Timeout(timeout),
                 )
-            except Exception as e:
+
+                # 检查 HTTP 状态码
+                if resp.status_code >= 400:
+                    try:
+                        err_detail = resp.json()
+                    except Exception:
+                        err_detail = resp.text[:500]
+                    error_msg = f"Error code: {resp.status_code} - {err_detail}"
+                    raise RuntimeError(error_msg)
+
+                try:
+                    data = resp.json()
+                except Exception:
+                    raise RuntimeError(f"GLM 返回非 JSON 响应 (HTTP {resp.status_code}): {resp.text[:500]}")
+
+                content = data.get("choices", [{}])[0].get("message", {}).get("content", "")
+                if not content:
+                    raise RuntimeError(f"GLM 返回空内容，完整响应: {json.dumps(data, ensure_ascii=False)[:500]}")
+
+                return _FakeResponse(content)
+
+            except (httpx.RequestError, httpx.HTTPStatusError) as e:
+                # 网络层错误（超时、连接失败等）：可重试
                 last_error = e
                 if attempt < max_retries:
                     wait = (attempt + 1) * 1.5
-                    print(f"[llm_client] 请求失败，{wait:.1f}s 后重试 ({attempt + 1}/{max_retries}): {e}")
+                    print(f"[llm_client] 网络请求失败，{wait:.1f}s 后重试 ({attempt + 1}/{max_retries}): {e}")
                     time.sleep(wait)
-        raise last_error
+            except RuntimeError as e:
+                # 业务层错误（非 2xx、空响应、非 JSON）：不重试，直接抛出
+                raise
+
+        # 所有重试耗尽
+        raise RuntimeError(f"GLM API 请求失败（已重试 {max_retries} 次）: {last_error}")
 
 
 # 全局视觉模型单例

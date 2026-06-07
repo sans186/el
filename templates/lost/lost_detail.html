@@ -663,38 +663,6 @@ function toggleClaim() {
 function showContactHint() {
   alert('联系招领人功能即将上线，敬请期待！\n\n招领人：' + (_itemData.finderName || '未知'));
 }
-}
-
-// ── 调用认领/取消认领 API ──
-function callClaimAPI(url) {
-  return fetch(url, { method: 'POST' })
-    .then(function(resp) { return resp.json(); })
-    .then(function(json) {
-      if (json.code === 0) {
-        return true;
-      } else {
-        alert(json.message || '操作失败');
-        return false;
-      }
-    })
-    .catch(function(err) {
-      console.error('[claim] API 调用失败:', err);
-      alert('网络错误，请重试');
-      return false;
-    });
-}
-
-function goNavigate() {
-  var lat = _itemData.latitude, lng = _itemData.longitude;
-  var addr = _itemData.location || '';
-  var p = [];
-  if (lat != null) p.push('lat=' + encodeURIComponent(lat));
-  if (lng != null) p.push('lng=' + encodeURIComponent(lng));
-  if (addr) p.push('address=' + encodeURIComponent(addr));
-  var url = MAP_PAGE + (p.length ? '?' + p.join('&') : '');
-  alert('即将打开导航：\n目的地：' + addr + '\n坐标：' + lat + ', ' + lng + '\n\n修改 MAP_PAGE 变量可更换目标文件。');
-  window.location.href = url;
-}
 
 init();
 </script>

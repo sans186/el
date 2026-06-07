@@ -45,25 +45,29 @@ class MatchService:
 
     def get_paired_matches(self, uid):
         """
-        获取当前用户所有寻物启事及其匹配到的招领启事的配对结果。
+        获取当前用户所有寻物启事及其匹配到的招领启事的配对结果（一对多结构）。
 
-        配对来源有二：
-          1. AI 匹配建议（try_match_lost_found 实时计算）
-          2. 已发起认领请求的配对（claim_request 表）
+        配对来源（优先级）：
+          1. match_result 表（发布时预计算的高质量匹配）
+          2. try_match_lost_found 实时计算（向后兼容旧数据，无 match_result 时回退）
 
         每条配对记录包含 is_new_match 字段：
           - 对应的 found_item 的 create_time > 用户 last_match_view_time → True
           - 用户从未查看过匹配页面（last_match_view_time IS NULL）→ True
 
-        返回格式：
+        返回格式（一对多：一个寻物 → 多个招领）：
         {
             "paired": [
                 {
                     "lost": { "lost_id": 1, "title": "...", "location": "...", "time": "...",
                               "image": "...", "is_new_match": true },
-                    "found": { "found_id": 3, "title": "...", "location": "...", "time": "...",
-                               "image": "...", "is_new_match": true },
-                    "similarity": 0.92
+                    "matches": [
+                        { "found_id": 3, "title": "黑色书包", "location": "食堂",
+                          "time": "...", "image": "...", "similarity": 0.92,
+                          "is_new_match": true },
+                        ...
+                    ],
+                    "top_similarity": 0.92
                 },
                 ...
             ]
@@ -71,54 +75,150 @@ class MatchService:
         """
         last_view = self.user_db.get_last_match_view_time(uid)
         lost_items = self.lost_db.get_user_lost_items(uid)
-        paired = []
-        seen_pairs = set()
 
-        # 预取所有 found_item 的 create_time（用于判断 is_new_match）
-        # 通过 get_found_item_time 逐条查询
+        # 按 lost_id 分组：{ lost_id: { lost_info, matches: [...] } }
+        paired_map = {}  # lost_id -> { "lost": {...}, "matches": [...], "seen_found_ids": set() }
 
-        for row in lost_items:
-            lost_id, last_time, last_loc, desc, status, create_time = row
-            matches = self.cross_db.try_match_lost_found(lost_id)
-            if matches:
-                for m in matches:
-                    pair_key = (lost_id, m.get("found_id"))
-                    if pair_key in seen_pairs:
+        # ── 步骤 1：先从 match_result 表读取预计算的匹配 ──
+        try:
+            mr_rows = self.cross_db.get_all_match_results_for_user(uid)
+            if mr_rows:
+                for mr in mr_rows:
+                    lost_id = mr.get('lost_id', 0)
+                    found_id = mr.get('found_id', 0)
+                    score = mr.get('similarity_score', 0)
+
+                    # 检查 lost_item 是否在当前用户的列表中
+                    lost_row = None
+                    for li in lost_items:
+                        if li.get('lost_id') == lost_id:
+                            lost_row = li
+                            break
+                    if not lost_row:
                         continue
-                    seen_pairs.add(pair_key)
 
-                    lost_image = self._get_item_images("lost", uid, lost_id)
-                    found_image = self._get_item_images("found", m.get("finder_uid"), m.get("found_id"))
+                    last_time = lost_row.get('last_seen_time', '')
+                    last_loc = lost_row.get('last_seen_location', '')
+                    desc = lost_row.get('description', '')
+                    create_time = lost_row.get('create_time', '')
 
-                    # 判断 found_item 是否是"新"的（比较 found_time 和 last_view）
-                    found_time_str = m.get("found_time") or ""
+                    # 延迟初始化该 lost_item 的条目
+                    if lost_id not in paired_map:
+                        lost_is_new = (last_view is None or
+                                       (create_time and str(create_time) > str(last_view)))
+                        lost_image = self._get_item_images("lost", uid, lost_id)
+                        paired_map[lost_id] = {
+                            "lost": {
+                                "lost_id": lost_id,
+                                "title": desc[:30] if desc else "未命名物品",
+                                "location": last_loc or "未知",
+                                "time": str(last_time) if last_time else str(create_time) if create_time else "未知",
+                                "image": lost_image or "",
+                                "is_new_match": lost_is_new,
+                            },
+                            "matches": [],
+                            "seen_found_ids": set(),
+                        }
+
+                    entry = paired_map[lost_id]
+                    if found_id in entry["seen_found_ids"]:
+                        continue
+                    entry["seen_found_ids"].add(found_id)
+
+                    finder_uid = mr.get('finder_uid', '')
+                    found_image = self._get_item_images("found", finder_uid, found_id)
+
+                    found_time = mr.get('found_time', '')
+                    found_time_str = str(found_time) if found_time else ""
                     found_is_new = (last_view is None or
                                     (found_time_str and str(found_time_str) > str(last_view)))
-                    # 判断 lost_item 是否是"新"的
-                    lost_is_new = (last_view is None or
-                                   (create_time and str(create_time) > str(last_view)))
 
-                    paired.append({
-                        "lost": {
-                            "lost_id": lost_id,
-                            "title": desc[:30] if desc else "未命名物品",
-                            "location": last_loc or "未知",
-                            "time": str(last_time) if last_time else str(create_time) if create_time else "未知",
-                            "image": lost_image or "",
-                            "is_new_match": lost_is_new,
-                        },
-                        "found": {
-                            "found_id": m.get("found_id"),
-                            "title": (m.get("description") or "未命名物品")[:30],
-                            "location": m.get("found_location") or "未知",
-                            "time": m.get("found_time") or "未知",
-                            "image": found_image or "",
-                            "is_new_match": found_is_new,
-                        },
-                        "similarity": round(m.get("score", 0), 2),
+                    entry["matches"].append({
+                        "found_id": found_id,
+                        "finder_uid": finder_uid,
+                        "title": (mr.get('found_desc') or "未命名物品")[:30],
+                        "location": mr.get('found_location') or "未知",
+                        "time": found_time_str or "未知",
+                        "image": found_image or "",
+                        "similarity": round(float(score), 2),
+                        "is_new_match": found_is_new,
                     })
+        except Exception as e:
+            print(f"[get_paired_matches] 读取 match_result 失败（可能表未创建），回退实时计算: {e}")
 
-        paired.sort(key=lambda x: x["similarity"], reverse=True)
+        # ── 步骤 2：对 match_result 中没有匹配的 lost_item，回退实时计算 ──
+        for row in lost_items:
+            lost_id = row['lost_id']
+            last_time = row['last_seen_time']
+            last_loc = row['last_seen_location']
+            desc = row['description']
+            create_time = row['create_time']
+
+            # 如果 match_result 中已有该 lost_item 的匹配，跳过实时计算
+            if lost_id in paired_map and paired_map[lost_id]["matches"]:
+                continue
+
+            # 实时计算（兼容旧数据）
+            matches = self.cross_db.try_match_lost_found(lost_id)
+            if not matches:
+                continue
+
+            # 延迟初始化该 lost_item 的条目
+            if lost_id not in paired_map:
+                lost_is_new = (last_view is None or
+                               (create_time and str(create_time) > str(last_view)))
+                lost_image = self._get_item_images("lost", uid, lost_id)
+                paired_map[lost_id] = {
+                    "lost": {
+                        "lost_id": lost_id,
+                        "title": desc[:30] if desc else "未命名物品",
+                        "location": last_loc or "未知",
+                        "time": str(last_time) if last_time else str(create_time) if create_time else "未知",
+                        "image": lost_image or "",
+                        "is_new_match": lost_is_new,
+                    },
+                    "matches": [],
+                    "seen_found_ids": set(),
+                }
+
+            entry = paired_map[lost_id]
+
+            for m in matches:
+                found_id = m.get("found_id")
+                if found_id in entry["seen_found_ids"]:
+                    continue
+                entry["seen_found_ids"].add(found_id)
+
+                found_image = self._get_item_images("found", m.get("finder_uid"), found_id)
+
+                found_time_str = m.get("found_time") or ""
+                found_is_new = (last_view is None or
+                                (found_time_str and str(found_time_str) > str(last_view)))
+
+                entry["matches"].append({
+                    "found_id": found_id,
+                    "finder_uid": m.get("finder_uid"),
+                    "title": (m.get("description") or "未命名物品")[:30],
+                    "location": m.get("found_location") or "未知",
+                    "time": m.get("found_time") or "未知",
+                    "image": found_image or "",
+                    "similarity": round(m.get("score", 0), 2),
+                    "is_new_match": found_is_new,
+                })
+
+        # 转换为列表并按 top_similarity 降序排列
+        paired = []
+        for lost_id, entry in paired_map.items():
+            entry["matches"].sort(key=lambda x: x["similarity"], reverse=True)
+            top_sim = entry["matches"][0]["similarity"] if entry["matches"] else 0
+            del entry["seen_found_ids"]
+            paired.append({
+                "lost": entry["lost"],
+                "matches": entry["matches"],
+                "top_similarity": top_sim,
+            })
+
+        paired.sort(key=lambda x: x["top_similarity"], reverse=True)
         return {"paired": paired}
 
     def get_unmatched_lost(self, uid):
@@ -128,18 +228,47 @@ class MatchService:
         每条记录包含 is_new_match 字段：
           - lost_item 的 create_time > 用户 last_match_view_time → True
           - 用户从未查看过匹配页面（last_match_view_time IS NULL）→ True
+
+        status 过滤规则（宽松）：
+          - 接受：'searching'、None、空字符串（视作"寻找中"）
+          - 排除：'found'（已找回）、'deleted'（已删除）、'claimed'（已认领）
         """
         last_view = self.user_db.get_last_match_view_time(uid)
         lost_items = self.lost_db.get_user_lost_items(uid)
         unmatched = []
+
+        # 终止状态：这些状态的物品不应出现在未匹配列表中
+        EXCLUDED_STATUSES = {'found', 'deleted', 'claimed', 'cancelled'}
+
         for row in lost_items:
-            lost_id, last_time, last_loc, desc, status, create_time = row
-            if status != "searching":
+            # 使用键名访问而非位置解包：API 网关可能按字母序重排列
+            lost_id = row['lost_id']
+            last_time = row['last_seen_time']
+            last_loc = row['last_seen_location']
+            desc = row['description']
+            status = row['status']
+            create_time = row['create_time']
+
+            # 宽松检查：仅排除明确的终止状态，searching/None/空字符串 均视为有效
+            if status and str(status).strip().lower() in EXCLUDED_STATUSES:
                 continue
+
             if self.cross_db.has_claim_for_lost(lost_id):
                 continue
-            matches = self.cross_db.try_match_lost_found(lost_id)
-            if matches:
+
+            # ── 优先检查 match_result 表 ──
+            has_match = False
+            try:
+                has_match = self.cross_db.has_match_results_for_lost(lost_id)
+            except Exception as e:
+                print(f"[get_unmatched_lost] 读取 match_result 失败（可能表未创建）: {e}")
+
+            # ── 回退：实时计算 ──
+            if not has_match:
+                matches = self.cross_db.try_match_lost_found(lost_id)
+                if matches:
+                    continue
+            else:
                 continue
 
             # 判断是否是"新"的物品

@@ -172,30 +172,48 @@ class AITool:
 
     @staticmethod
     def analyze_image_structured(image_path, llm=None):
-        """分析单张图片，返回结构化的 JSON 字典"""
+        """分析单张图片，返回结构化的 JSON 字典。
+        如果 AI 调用本身失败（网络、鉴权等），向上抛出异常以保留真实错误信息。
+        如果 AI 返回了内容但无法解析为 JSON，返回 None 由上层处理。"""
         if llm is None:
             llm = AITool._get_llm()
         try:
             response = llm.image_resp(str(image_path), prompt=AITool.STRUCTURED_PROMPT)
             content = response.choices[0].message.content.strip()
-            return AITool._parse_json_response(content)
+            result = AITool._parse_json_response(content)
+            if not result:
+                print(f"[ai_tool] AI 返回内容无法解析为 JSON: {content[:200]}...")
+            return result
         except Exception as e:
-            print(f"AI 结构化分析失败 ({image_path}): {e}")
-            return None
+            # 向上抛出，让上层获取真实错误信息（如 API 密钥无效、网络不通等）
+            print(f"[ai_tool] AI 结构化分析失败 ({image_path}): {e}")
+            raise
 
     @staticmethod
     def analyze_images_structured(image_paths, llm=None):
-        """逐张分析多张图片并迭代优化，返回最终的结构化 JSON 字典"""
+        """逐张分析多张图片并迭代优化，返回最终的结构化 JSON 字典。
+        首张图片的 AI 调用异常会向上传播，以便上层获取真实错误信息；
+        后续图片（迭代优化）的异常则记录日志后继续。"""
         if not image_paths:
             return None
         if llm is None:
             llm = AITool._get_llm()
 
         result = None
+        errors = []
         for i, path in enumerate(image_paths):
             if i == 0:
-                result = AITool.analyze_image_structured(path, llm)
+                try:
+                    result = AITool.analyze_image_structured(path, llm)
+                except Exception as e:
+                    # 首张图片失败：记录错误并向上传播
+                    errors.append(f"第{i+1}张图片分析失败: {e}")
+                    print(f"[ai_tool] {errors[-1]}")
+                    raise
             else:
+                if not result:
+                    # 如果前序图片都没有成功解析，跳过迭代优化
+                    continue
                 prev_json = json.dumps(result, ensure_ascii=False, indent=2) if result else "无"
                 refinement_prompt = AITool.REFINEMENT_PROMPT.replace("{previous_result}", prev_json)
                 try:
@@ -205,9 +223,10 @@ class AITool:
                     if refined:
                         result = refined
                 except Exception as e:
-                    print(f"AI 迭代优化失败 ({path}): {e}")
+                    errors.append(f"第{i+1}张图片优化失败: {e}")
+                    print(f"[ai_tool] {errors[-1]}")
             if result:
-                print(f"AI 分析第 {i+1}/{len(image_paths)} 张: {result.get('category', '未知')}")
+                print(f"[ai_tool] AI 分析第 {i+1}/{len(image_paths)} 张: {result.get('category', '未知')}")
         return result
 
     # ---------- 二手商品分析 ----------
