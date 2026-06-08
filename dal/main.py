@@ -1,4 +1,5 @@
 import pymysql
+import pymysql.cursors
 import threading
 import queue
 from contextlib import contextmanager
@@ -8,6 +9,70 @@ from dotenv import load_dotenv
 load_dotenv()
 
 from .SQL_config import CONNECTION_INFO, TABLES, UPGRADE_STATEMENTS
+
+
+# ============================================================
+# Row 与 DictCursor —— 让 pymysql 返回同时支持 row[0] 和 row['key'] 的行对象
+# 与 API 模式 remote_mysql.Row 保持接口兼容
+# ============================================================
+class Row:
+    """结果行 —— 同时支持整数索引 row[0] 和字符串键 row['col'] 访问。"""
+    __slots__ = ('_keys', '_values', '_map')
+
+    def __init__(self, keys, values):
+        self._keys = tuple(keys)
+        self._values = tuple(values)
+        self._map = dict(zip(keys, values))
+
+    def __getitem__(self, key):
+        if isinstance(key, int):
+            return self._values[key]
+        if isinstance(key, str):
+            return self._map[key]
+        raise TypeError(f"Row 索引必须为 int 或 str，不能为 {type(key).__name__}")
+
+    def __iter__(self):
+        return iter(self._values)
+
+    def __len__(self):
+        return len(self._values)
+
+    def __repr__(self):
+        return f"Row({self._map})"
+
+    def get(self, key, default=None):
+        return self._map.get(key, default)
+
+    def keys(self):
+        return self._keys
+
+    def values(self):
+        return self._values
+
+    def items(self):
+        return tuple(self._map.items())
+
+
+class DictCursor(pymysql.cursors.Cursor):
+    """自定义 Cursor —— fetchone/fetchall 返回 Row 对象（同时支持索引和键访问）。"""
+
+    def _wrap_row(self, row):
+        if row is None:
+            return None
+        cols = [d[0] for d in self.description]
+        return Row(cols, row)
+
+    def fetchone(self):
+        row = super().fetchone()
+        return self._wrap_row(row)
+
+    def fetchall(self):
+        rows = super().fetchall()
+        return [self._wrap_row(r) for r in rows]
+
+    def fetchmany(self, size=None):
+        rows = super().fetchmany(size)
+        return [self._wrap_row(r) for r in rows]
 
 # ============================================================
 # 连接池配置（可通过环境变量覆盖）
@@ -69,6 +134,7 @@ class ConnectionPool:
             'read_timeout': 30,
             'write_timeout': 30,
             'autocommit': False,
+            'cursorclass': DictCursor,
             'init_command': "SET time_zone='+08:00', sql_mode='STRICT_TRANS_TABLES,NO_ENGINE_SUBSTITUTION'",
         }
         # API 网关模式下跳过预创建，连接在 get() 时按需创建
