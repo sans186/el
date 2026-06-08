@@ -8,3 +8,4 @@ openai
 Pillow
 resend
 redis
+httpx

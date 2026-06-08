@@ -50,14 +50,14 @@ class UserService:
     def update_profile(self, uid, data):
         allowed = ['username', 'age', 'gender', 'campus', 'phone_number']
         errors = []
+        print(f"[update_profile] uid={uid}, received data keys={list(data.keys())}, phone_number={repr(data.get('phone_number'))}")
         for field in allowed:
             if field not in data:
                 continue
             value = data[field]
             if field == 'username':
-                if not value or not value.strip():
-                    errors.append('用户名不能为空')
-                    continue
+                if value is None or (isinstance(value, str) and value.strip() == ''):
+                    continue  # 允许用户名为空（仅更新其他字段时）
                 value = value.strip()
             elif field == 'age':
                 if value is None or (isinstance(value, str) and value.strip() == ''):
@@ -94,16 +94,21 @@ class UserService:
                 else:
                     value = 0
             elif field == 'phone_number':
+                print(f"[update_profile] processing phone_number: type={type(value).__name__}, value={repr(value)}")
                 if isinstance(value, str):
                     value = value.strip()
                 if not value:
+                    print(f"[update_profile] phone_number empty after strip, skipping")
                     continue  # 手机号为空则跳过
                 if not re.match(r"^1[3-9]\d{9}$", str(value)):
+                    print(f"[update_profile] phone_number regex failed for: {repr(str(value))}")
                     errors.append('手机号格式错误')
                     continue
                 try:
                     self.account_db.update_phone(uid, str(value))
+                    print(f"[update_profile] phone_number update_phone call succeeded")
                 except Exception as e:
+                    print(f"[update_profile] phone_number update_phone failed: {e}")
                     errors.append(f'手机号保存失败: {e}')
                 continue
             try:

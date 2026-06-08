@@ -52,7 +52,7 @@
             <label class="input-label">新密码</label>
             <div class="input-wrap">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#B8A09A" stroke-width="2" style="position:absolute;left:14px;top:50%;transform:translateY(-50%);z-index:1"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-              <input class="input-field" type="password" name="password" id="mResetPwd" placeholder="6-20位字母或数字" style="padding-left:42px" required pattern="^[a-zA-Z0-9]{6,20}$" title="密码必须为6-20位字母或数字" oninvalid="this.setCustomValidity('请填写新密码')" oninput="this.setCustomValidity('')">
+              <input class="input-field" type="password" name="password" id="mResetPwd" placeholder="6-128位密码" style="padding-left:42px" required minlength="6" maxlength="128" title="密码长度需为6-128位" oninvalid="this.setCustomValidity('请填写新密码')" oninput="this.setCustomValidity('')">
             </div>
           </div>
           <div class="input-group">

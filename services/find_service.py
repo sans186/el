@@ -105,6 +105,16 @@ class FindService:
                 shutil.move(os.path.join(temp_dir, f), str(final_dir / f))
 
             # ── 新 AI 相似度匹配流程 ──
+            # 0. 先清除 found_id 的旧匹配，确保不会残留过期记录
+            try:
+                deleted = self.cross_db.delete_match_results_for_found(found_id)
+                if deleted:
+                    print(f"[find_service] 已清除 found_id={found_id} 的 {deleted} 条旧匹配")
+            except Exception as e:
+                import traceback
+                print(f"[find_service] ⚠️ 清除旧匹配失败 found_id={found_id}: {e}")
+                traceback.print_exc()
+
             # 1. 解析当前 found_item 的字段
             found_fields = parse_fields_from_description(description)
             found_item = {
@@ -190,8 +200,10 @@ class FindService:
                                 "found_fields": found_fields,
                             }
                         )
-                    except Exception as e:
-                        print(f"[find_service] save_match_result 失败 (lost={lost_id}, found={found_id}): {e}")
+                    except Exception:
+                        import traceback
+                        print(f"[find_service] ❌ save_match_result 失败 (lost={lost_id}, found={found_id}):")
+                        traceback.print_exc()
 
                     owner_name = lost_row.get('username', '') if hasattr(lost_row, 'get') else ''
                     saved_matches.append({

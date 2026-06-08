@@ -25,7 +25,7 @@ def is_valid_email(email: str) -> bool:
     return re.match(r"^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$", email) is not None
 
 def is_valid_password(password: str) -> bool:
-    return re.match(r"^\S{6,20}$", password) is not None
+    return 6 <= len(password) <= 128
 
 
 # ─── 公共校验（页面级）────────────────────────────
@@ -34,7 +34,7 @@ def validate_registration_form(email, password, password_again):
     if not is_valid_email(email):
         return False, "邮箱格式错误"
     if not is_valid_password(password):
-        return False, "密码格式错误（6-20位，不能包含空格）"
+        return False, "密码长度需为6-128位"
     if password != password_again:
         return False, "两次密码不一致"
     return True, ""
@@ -183,7 +183,7 @@ def reset_pwd():
 
         # 密码校验（复用与注册相同的逻辑）
         if not is_valid_password(password):
-            flash("密码格式错误（6-20位，不能包含空格）", "error")
+            flash("密码长度需为6-128位", "error")
             return render_template("auth/reset_pwd.html")
         if password != password_again:
             flash("两次密码不一致", "error")

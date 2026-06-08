@@ -162,6 +162,7 @@ class HomeService:
 
         # 拼接描述
         desc_parts = []
+        if category: desc_parts.append(f"【物品名称】{category}")
         if category: desc_parts.append(f"【类别】{category}")
         if colors: desc_parts.append(f"【颜色】{colors}")
         if brand_or_text and brand_or_text != 'null': desc_parts.append(f"【品牌/标识】{brand_or_text}")
@@ -204,10 +205,14 @@ class HomeService:
             try:
                 self.cross_db.save_match_results_for_found(found_id, matches)
                 print(f"[publish_found] ✅ found_id={found_id} 的 {len(matches)} 条匹配已保存到 match_result")
-            except Exception as e:
-                print(f"[publish_found] ❌ 保存 match_result 失败: {e}")
+            except Exception:
+                import traceback
+                print(f"[publish_found] ❌ 保存 match_result 失败 found_id={found_id}:")
+                traceback.print_exc()
                 print("[publish_found] ⚠️ 匹配仅在内存中返回，不会被 paired API 查到!")
                 print("[publish_found] 请确认 match_result 表已创建（见 dal/SQL_config.py）")
+        else:
+            print(f"[publish_found] ⚠️ found_id={found_id} 零匹配（阈值={self.cross_db.SIMILARITY_THRESHOLD}）")
         return {'found_id': found_id, 'matches': matches}
 
     # ---------- 发布寻物启事 ----------
@@ -260,6 +265,9 @@ class HomeService:
         lost_brand = desc_fields.get('品牌/标识', '')
         lost_feature = desc_fields.get('特征', '') or desc_fields.get('描述', '') or item_desc
 
+        print(f"[publish_lost] lost_id={lost_id} desc_fields keys={sorted(desc_fields.keys())} "
+              f"color={lost_color!r} brand={lost_brand!r} feature={lost_feature[:30] if lost_feature else ''!r}")
+
         # 生成规范化文本用于匹配（统一句式，提升 AI 匹配准确性）
         normalized_text = normalize_lost_item(
             title=item_name if item_name else '',
@@ -274,12 +282,16 @@ class HomeService:
         # 持久化到 match_result 表（供后续 paired API 直接读取，避免实时重算）
         if matches:
             try:
-                self.cross_db.save_match_results_batch(lost_id, matches)
+                self.cross_db.save_match_results_for_lost(lost_id, matches)
                 print(f"[publish_lost] ✅ lost_id={lost_id} 的 {len(matches)} 条匹配已保存到 match_result")
-            except Exception as e:
-                print(f"[publish_lost] ❌ 保存 match_result 失败: {e}")
+            except Exception:
+                import traceback
+                print(f"[publish_lost] ❌ 保存 match_result 失败 lost_id={lost_id}:")
+                traceback.print_exc()
                 print("[publish_lost] ⚠️ 匹配仅在内存中返回，不会被 paired API 查到!")
                 print("[publish_lost] 请确认 match_result 表已创建（见 dal/SQL_config.py）")
+        else:
+            print(f"[publish_lost] ⚠️ lost_id={lost_id} 零匹配（阈值={self.cross_db.SIMILARITY_THRESHOLD}）")
         return {'lost_id': lost_id, 'matches': matches}
 
     # ---------- 匹配决策 ----------

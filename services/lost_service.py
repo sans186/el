@@ -34,6 +34,16 @@ class LostService:
             )
 
             # ── 新 AI 相似度匹配流程 ──
+            # 0. 先清除 lost_id 的旧匹配，确保不会残留过期记录
+            try:
+                deleted = self.cross_db.delete_match_results_for_lost(lost_id)
+                if deleted:
+                    print(f"[lost_service] 已清除 lost_id={lost_id} 的 {deleted} 条旧匹配")
+            except Exception as e:
+                import traceback
+                print(f"[lost_service] ⚠️ 清除旧匹配失败 lost_id={lost_id}: {e}")
+                traceback.print_exc()
+
             # 1. 解析当前 lost_item 的字段
             lost_fields = parse_fields_from_description(description)
             lost_item = {
@@ -111,8 +121,10 @@ class LostService:
                                 "found_fields": found_fields,
                             }
                         )
-                    except Exception as e:
-                        print(f"[lost_service] save_match_result 失败 (lost={lost_id}, found={found_id}): {e}")
+                    except Exception:
+                        import traceback
+                        print(f"[lost_service] ❌ save_match_result 失败 (lost={lost_id}, found={found_id}):")
+                        traceback.print_exc()
 
                     finder_name = found_row.get('username', '') if hasattr(found_row, 'get') else ''
                     saved_matches.append({

@@ -176,3 +176,112 @@ class User_SQL(MySQL):
                     )
                 return cur.fetchone() is not None
 
+    # -------------------- 单卡片已读状态（独立红点逻辑） --------------------
+
+    def mark_card_read(self, uid, item_type, item_id):
+        """标记用户已读单个卡片（寻物或招领）。
+
+        插入一条已读记录到 user_card_read_status 表。
+        如果表不存在或记录已存在，安全跳过。
+
+        Args:
+            uid: 用户 ID
+            item_type: 'lost' 或 'found'
+            item_id: 物品 ID
+        """
+        try:
+            with self.txn() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        "INSERT IGNORE INTO user_card_read_status "
+                        "(uid, item_type, item_id) VALUES (%s, %s, %s)",
+                        (uid, item_type, int(item_id))
+                    )
+                    if cur.rowcount > 0:
+                        print(f"[User_SQL] 用户 {uid} 标记 {item_type}={item_id} 为已读")
+        except Exception as e:
+            print(f"[User_SQL] mark_card_read 失败（可能表未创建）: {e}")
+
+    def get_read_card_ids(self, uid):
+        """批量获取用户所有已读卡片 ID 集合。
+
+        用于 is_new_match 判断：卡片在已读集合中 → 不显示红点。
+
+        Returns:
+            {'lost': {id1, id2, ...}, 'found': {id3, id4, ...}}
+            表不存在时返回空字典（所有卡片均视为未读）
+        """
+        try:
+            with self.txn() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        "SELECT item_type, item_id FROM user_card_read_status "
+                        "WHERE uid = %s",
+                        (uid,)
+                    )
+                    rows = cur.fetchall()
+                    result = {'lost': set(), 'found': set()}
+                    for row in rows:
+                        itype = row['item_type'] if hasattr(row, 'keys') else row[0]
+                        iid = row['item_id'] if hasattr(row, 'keys') else row[1]
+                        if itype in result:
+                            result[itype].add(int(iid))
+                    return result
+        except Exception as e:
+            print(f"[User_SQL] get_read_card_ids 失败（可能表未创建）: {e}")
+            return {'lost': set(), 'found': set()}
+
+    def has_any_unread_match(self, uid):
+        """检查用户是否有任何未读的匹配卡片。
+
+        用于铃铛红点：比对 match_result 中的卡片是否都在 user_card_read_status 中。
+
+        逻辑：
+        1. 获取用户所有 match_result（lost_id + found_id）
+        2. 获取用户所有已读卡片 ID
+        3. 如果存在未读卡片 → 返回 True
+
+        Returns: bool
+        """
+        try:
+            with self.txn() as conn:
+                with conn.cursor() as cur:
+                    # 获取用户在 match_result 中所有 lost_id + found_id
+                    cur.execute(
+                        "SELECT DISTINCT mr.lost_id, mr.found_id "
+                        "FROM match_result mr "
+                        "JOIN lost_item li ON mr.lost_id = li.lost_id "
+                        "WHERE li.owner_uid = %s AND li.status = 'searching'",
+                        (uid,)
+                    )
+                    match_rows = cur.fetchall()
+
+                    if not match_rows:
+                        return False
+
+                    # 获取已读集合
+                    read_ids = self.get_read_card_ids(uid)
+                    read_lost = read_ids.get('lost', set())
+                    read_found = read_ids.get('found', set())
+
+                    for row in match_rows:
+                        lid = row['lost_id'] if hasattr(row, 'keys') else row[0]
+                        fid = row['found_id'] if hasattr(row, 'keys') else row[1]
+                        # 该匹配对中有任何未读卡片即视为有未读
+                        if int(lid) not in read_lost or int(fid) not in read_found:
+                            return True
+                    return False
+        except Exception as e:
+            print(f"[User_SQL] has_any_unread_match 失败（可能表未创建）: {e}")
+            # 降级：回退到 last_match_view_time 逻辑
+            return self._has_new_by_view_time(uid)
+
+    def _has_new_by_view_time(self, uid):
+        """降级方案：使用 last_match_view_time 检查是否有新匹配。"""
+        last_view = self.get_last_match_view_time(uid)
+        if self.has_new_found_items_since(uid, last_view):
+            return True
+        if self.has_new_lost_items_for_matching(uid, last_view):
+            return True
+        return False
+
