@@ -11,7 +11,6 @@ class Account:
         self.answer = answer
         self.email = email
 
-
 class Account_SQL(MySQL):
     def __init__(self):
         super().__init__()

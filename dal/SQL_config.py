@@ -330,7 +330,10 @@ TABLES = {
             updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
             FOREIGN KEY (lost_id) REFERENCES lost_item(lost_id) ON DELETE CASCADE,
             FOREIGN KEY (found_id) REFERENCES found_item(found_id) ON DELETE CASCADE,
-            UNIQUE KEY uk_lost_found (lost_id, found_id)
+            UNIQUE KEY uk_lost_found (lost_id, found_id),
+            INDEX idx_lost_id (lost_id),
+            INDEX idx_found_id (found_id),
+            INDEX idx_create_time (created_at)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
     """,
     "recommend_log": """

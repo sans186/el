@@ -105,7 +105,7 @@ class LostService:
                         self.cross_db.save_match_result(
                             lost_id=lost_id,
                             found_id=found_id,
-                            similarity_score=score,
+                            score=score,
                             match_details={
                                 "lost_fields": lost_fields,
                                 "found_fields": found_fields,

@@ -29,10 +29,13 @@
     MARK_READ: '/match/api/mark-as-read',  // 标记已读（清除红点）
   };
 
-  /** 详情页路由 */
+  /** 详情页路由（注意：命名与实际模板功能交叉）
+   *   /find/detail?id= → find_detail.html → 查询 ?type=seeking → 用于查看寻物(lost)详情
+   *   /lost/detail?id= → lost_detail.html → 查询 ?type=found   → 用于查看招领(found)详情
+   */
   var ROUTES = {
-    LOST_DETAIL: '/lost/detail',     // 寻物详情页 /lost/detail?id={lost_id}
-    FOUND_DETAIL: '/found/detail',   // 招领详情页 /found/detail?id={found_id}
+    LOST_DETAIL: '/find/detail',   // 寻物卡片 → /find/detail?id={lost_id}
+    FOUND_DETAIL: '/lost/detail',  // 招领卡片 → /lost/detail?id={found_id}
   };
 
   // ==================== DOM 引用缓存 ====================
@@ -493,10 +496,24 @@
     var id = card.getAttribute('data-id');
     if (!type || !id) return;
 
+    // 点击卡片时立即清除所有红点 + 标记已读（确保返回时不再显示旧红点）
+    clearAllRedDots();
+    markAsRead();
+
     if (type === 'lost') {
       window.location.href = ROUTES.LOST_DETAIL + '?id=' + id;
     } else if (type === 'found') {
       window.location.href = ROUTES.FOUND_DETAIL + '?id=' + id;
+    }
+  }
+
+  /**
+   * 立即清除页面中所有红点 DOM（即时视觉反馈）
+   */
+  function clearAllRedDots() {
+    var dots = document.querySelectorAll('.card-new-dot');
+    for (var i = 0; i < dots.length; i++) {
+      dots[i].remove();
     }
   }
 

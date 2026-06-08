@@ -14,7 +14,7 @@ from utils.ai_tool import AITool
 from utils.user_tool import User_tool
 from utils.file_utils import GoodsFileTool
 from utils.recommend import RecommendEngine, RECOMMEND_CONFIG
-from utils.normalize import normalize_found_item, normalize_lost_item
+from utils.normalize import normalize_found_item, normalize_lost_item, _parse_structured_desc
 
 
 def _parse_datetime(value):
@@ -196,6 +196,15 @@ class HomeService:
             found_time=found_time if found_time else '',
         )
         matches = self.cross_db.try_match_found_lost(found_id, normalized_text=normalized_text)
+        # 持久化到 match_result 表（供后续 paired API 直接读取，避免实时重算）
+        if matches:
+            try:
+                self.cross_db.save_match_results_for_found(found_id, matches)
+                print(f"[publish_found] ✅ found_id={found_id} 的 {len(matches)} 条匹配已保存到 match_result")
+            except Exception as e:
+                print(f"[publish_found] ❌ 保存 match_result 失败: {e}")
+                print("[publish_found] ⚠️ 匹配仅在内存中返回，不会被 paired API 查到!")
+                print("[publish_found] 请确认 match_result 表已创建（见 dal/SQL_config.py）")
         return {'found_id': found_id, 'matches': matches}
 
     # ---------- 发布寻物启事 ----------
@@ -242,17 +251,32 @@ class HomeService:
 
         lost_id = self.lost_db.report_lost_item(uid, lost_time, lost_place, description, valid_images)
 
+        # 从 item_desc 中提取结构化字段（颜色、品牌、材质等），避免 norm 中全是"无"
+        desc_fields = _parse_structured_desc(item_desc) if item_desc else {}
+        lost_color = desc_fields.get('颜色', '')
+        lost_brand = desc_fields.get('品牌/标识', '')
+        lost_feature = desc_fields.get('特征', '') or desc_fields.get('描述', '') or item_desc
+
         # 生成规范化文本用于匹配（统一句式，提升 AI 匹配准确性）
         normalized_text = normalize_lost_item(
             title=item_name if item_name else '',
             category=item_category if item_category else '',
-            description=item_desc if item_desc else '',
-            color='',
-            brand='',
+            description=lost_feature if lost_feature else '',
+            color=lost_color,
+            brand=lost_brand,
             location=lost_place if lost_place else '',
             lost_time=lost_time if lost_time else '',
         )
         matches = self.cross_db.try_match_lost_found(lost_id, normalized_text=normalized_text)
+        # 持久化到 match_result 表（供后续 paired API 直接读取，避免实时重算）
+        if matches:
+            try:
+                self.cross_db.save_match_results_batch(lost_id, matches)
+                print(f"[publish_lost] ✅ lost_id={lost_id} 的 {len(matches)} 条匹配已保存到 match_result")
+            except Exception as e:
+                print(f"[publish_lost] ❌ 保存 match_result 失败: {e}")
+                print("[publish_lost] ⚠️ 匹配仅在内存中返回，不会被 paired API 查到!")
+                print("[publish_lost] 请确认 match_result 表已创建（见 dal/SQL_config.py）")
         return {'lost_id': lost_id, 'matches': matches}
 
     # ---------- 匹配决策 ----------
