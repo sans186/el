@@ -114,6 +114,7 @@ class GoodsService:
                 raise ValueError("商品价格不能为负数")
         except ValueError:
             raise ValueError("商品价格格式不正确")
+        price = str(price_val)  # 规范化为数值字符串，防止日期等异常值进入 DB
 
         valid_images = [img for img in images if img.filename]
         max_images = self._get_max_images()

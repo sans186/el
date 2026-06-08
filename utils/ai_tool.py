@@ -17,6 +17,8 @@ class AITool:
     STRUCTURED_PROMPT = (
         "请严格按以下 JSON 格式输出这张失物照片的分析结果，不要包含任何额外解释或标记：\n"
         "{\n"
+        '  "is_item": true,\n'
+        '  "not_item_reason": "非物品原因，is_item为true时填null",\n'
         '  "category": "物品类别（中文）",\n'
         '  "colors": ["主色1", "主色2"],\n'
         '  "brand_or_text": "可见的品牌、Logo或文字，若无则填 null",\n'
@@ -25,8 +27,14 @@ class AITool:
         '  "unique_details": "特殊标识、划痕、贴纸等细节",\n'
         '  "condition": "全新/轻度使用/明显磨损/破损",\n'
         '  "summary": "一句话总结，包含类别、颜色和最独特细节"\n'
-        "}\n"
-        "如果某项信息无法从图片中识别，对应字段值填写 null。确保输出是合法的 JSON。"
+        "}\n\n"
+        "【重要】先判断照片中是否确实包含一个真实的、可拾取的实体物品。"
+        "以下情况 is_item 必须为 false：人物自拍/合影、纯风景/天空/地面、"
+        "手机截图/聊天记录/文档、表情包/网络图片/二次元、宠物/动物/食物、"
+        "纯文字/二维码、虚拟物品/游戏道具、不雅内容。"
+        "当 is_item 为 false 时，not_item_reason 用中文简要说明原因，"
+        "其余字段填写 null。如果某项信息无法从图片中识别，对应字段值填写 null。"
+        "确保输出是合法的 JSON。"
     )
 
     REFINEMENT_PROMPT = (
@@ -161,6 +169,38 @@ class AITool:
             except json.JSONDecodeError:
                 pass
         return None
+
+    # ---------- 失物图片合法性校验 ----------
+
+    @staticmethod
+    def _get_lost_ai_strictness() -> int:
+        """获取失物 AI 严格程度 (0:宽松, 1:默认, 2:严格)"""
+        try:
+            val = int(os.environ.get("LOST_AI_STRICTNESS", "1"))
+            return max(0, min(val, 2))
+        except ValueError:
+            return 1
+
+    @staticmethod
+    def validate_lost_ai_result(result: dict) -> tuple:
+        """验证 AI 分析结果是否为真实失物照片
+        返回 (is_valid, reason)
+        """
+        if not result:
+            return False, "AI 分析失败，请重试"
+        strictness = AITool._get_lost_ai_strictness()
+        if strictness == 0:
+            return True, None
+        is_item = result.get("is_item")
+        not_item_reason = result.get("not_item_reason") or "照片内容似乎不是真实物品"
+        if strictness >= 1 and is_item is False:
+            return False, f"照片未识别为真实物品：{not_item_reason}，请重新拍摄上传"
+        if strictness >= 2:
+            if is_item is None:
+                return False, "AI 无法确定照片是否为真实物品，请重新拍摄上传"
+            if result.get("category") is None:
+                return False, "无法识别物品类别，请上传更清晰的照片"
+        return True, None
 
     # ---------- 通用图片分析 ----------
 

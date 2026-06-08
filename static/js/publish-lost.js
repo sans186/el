@@ -124,7 +124,7 @@
         // 返回按钮：跳转回主页
         if (DOM.btnBack) {
             DOM.btnBack.addEventListener('click', function () {
-                window.location.href = HOME_PAGE_URL;
+                goBack(HOME_PAGE_URL);
             });
         }
 

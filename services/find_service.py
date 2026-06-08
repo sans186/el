@@ -78,7 +78,12 @@ class FindService:
                     img.save(p)
                     saved_paths.append(p)
 
-            ai_description = AITool.analyze_images(saved_paths)
+            # 先做结构化分析，校验是否为真实物品
+            structured_result = AITool.analyze_images_structured(saved_paths)
+            valid, reason = AITool.validate_lost_ai_result(structured_result)
+            if not valid:
+                raise ValueError(reason)
+            ai_description = structured_result.get("summary", "") if structured_result else ""
 
             if not description:
                 description = ai_description or "无"

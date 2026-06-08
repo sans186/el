@@ -335,6 +335,12 @@ class MySQL:
 
         self._api_call('/api/execute', sql, (delta, uid))
 
+    def _insert_credit_log(self, uid, points, action, title, related_id=None, conn=None):
+        """插入积分变动日志。API 模式下 conn 参数被忽略。"""
+        sql = ("INSERT INTO credit_log (uid, points, action, title, related_id) "
+               "VALUES (%s, %s, %s, %s, %s)")
+        self._api_call('/api/execute', sql, (uid, points, action, title, related_id))
+
     def _increment_user_stat(self, uid, field, conn=None):
         """+1 快捷方法，保留向后兼容。"""
         self._change_user_stat(uid, field, 1, conn)

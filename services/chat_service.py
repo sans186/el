@@ -61,18 +61,37 @@ class ChatService:
 
     # ==================== 发起会话 ====================
 
-    def start_conversation(self, uid: int, item_id: int):
+    def start_conversation(self, uid: int, item_id: int, item_type: str = None):
         """根据物品 ID 发起聊天。
 
-        依次查找 lost_item → found_item → goods 的所有者，
-        创建/获取会话。
+        根据 item_type 优先查找对应表的所有者，避免 lost_item / found_item
+        独立自增 ID 碰撞导致连接到错误用户。
+
+        item_type: 'seeking' (寻物/lost_item) | 'found' (招领/found_item) | 'goods' | None
 
         Returns:
             {'success': True, 'conv_id': int} | {'success': False, 'error': str}
         """
-        owner_uid = self.chat_db.get_lost_item_owner(item_id)
-        if owner_uid is None:
+        owner_uid = None
+        if item_type == 'seeking':
+            owner_uid = self.chat_db.get_lost_item_owner(item_id)
+            if owner_uid is None:
+                owner_uid = self.chat_db.get_found_item_owner(item_id)
+        elif item_type == 'found':
             owner_uid = self.chat_db.get_found_item_owner(item_id)
+            if owner_uid is None:
+                owner_uid = self.chat_db.get_lost_item_owner(item_id)
+        elif item_type == 'goods':
+            owner_uid = self.chat_db.get_goods_owner(item_id)
+            if owner_uid is None:
+                owner_uid = self.chat_db.get_lost_item_owner(item_id)
+                if owner_uid is None:
+                    owner_uid = self.chat_db.get_found_item_owner(item_id)
+        else:
+            # 向后兼容：未指定类型时依次查找
+            owner_uid = self.chat_db.get_lost_item_owner(item_id)
+            if owner_uid is None:
+                owner_uid = self.chat_db.get_found_item_owner(item_id)
         if owner_uid is None:
             owner_uid = self.chat_db.get_goods_owner(item_id)
 

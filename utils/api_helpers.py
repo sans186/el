@@ -1,6 +1,9 @@
 # utils/api_helpers.py
+import logging
 from functools import wraps
-from flask import session, request, jsonify
+from flask import session, request, jsonify, current_app
+
+logger = logging.getLogger(__name__)
 
 # ---------- 装饰器 ----------
 def api_error_handler(f):
@@ -10,7 +13,7 @@ def api_error_handler(f):
         try:
             return f(*args, **kwargs)
         except Exception as e:
-            # 线上环境可以用 current_app.logger.exception(e)
+            current_app.logger.exception(f"[API] {request.path}: {e}")
             return jsonify({"code": -1, "message": str(e)})
     return wrapper
 

@@ -125,9 +125,12 @@ class HomeService:
             result = AITool.analyze_images_structured(saved_paths)
             if not result:
                 raise RuntimeError("AI 分析失败：模型未能返回有效结果，请重试")
+            valid, reason = AITool.validate_lost_ai_result(result)
+            if not valid:
+                raise ValueError(reason)
             return result
-        except RuntimeError:
-            # RuntimeError 已包含明确的错误信息，直接向上抛出
+        except (ValueError, RuntimeError):
+            # ValueError（参数/业务校验失败）和 RuntimeError（AI 调用失败）直接向上抛出
             raise
         except Exception as e:
             # 其他意外错误（如文件保存失败），包装后抛出

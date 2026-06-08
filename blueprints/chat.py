@@ -85,7 +85,8 @@ def delete_conversation(conversation_id):
 @chat_bp.route("/start/<int:item_id>")
 def start_conversation(item_id):
     uid = session.get("uid")
-    result = chat_service.start_conversation(uid, item_id)
+    item_type = request.args.get("type")  # 'seeking' | 'found' | 'goods'
+    result = chat_service.start_conversation(uid, item_id, item_type=item_type)
 
     if not result["success"]:
         flash(result["error"], "error")
@@ -104,7 +105,8 @@ def start_conversation(item_id):
 @chat_bp.route("/api/start/<int:item_id>")
 def api_start_conversation(item_id):
     uid = session.get("uid")
-    result = chat_service.start_conversation(uid, item_id)
+    item_type = request.args.get("type")  # 'seeking' | 'found' | 'goods'
+    result = chat_service.start_conversation(uid, item_id, item_type=item_type)
     if result["success"]:
         return jsonify({"success": True, "conv_id": result["conv_id"]})
     status = 404 if "不存在" in result["error"] else 400

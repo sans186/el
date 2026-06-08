@@ -1,0 +1,40 @@
+<!-- Station manager sidebar — shared across all station pages -->
+<nav class="st-sidebar">
+  <div class="st-sidebar-header">
+    <div class="st-name">{{ station.name }}</div>
+    <div class="st-addr">📍 {{ station.address }}</div>
+  </div>
+
+  <div class="st-nav">
+    <a href="/station/{{ station.id }}"
+       class="st-nav-item {% if active_page == 'dashboard' %}active{% endif %}">
+      <span class="st-nav-icon">📊</span> 仪表盘
+    </a>
+    <a href="/station/{{ station.id }}/items"
+       class="st-nav-item {% if active_page == 'items' %}active{% endif %}">
+      <span class="st-nav-icon">📦</span> 物品列表
+    </a>
+    <a href="/station/{{ station.id }}/register"
+       class="st-nav-item {% if active_page == 'register' %}active{% endif %}">
+      <span class="st-nav-icon">➕</span> 登记物品
+    </a>
+
+    <div class="st-nav-section-label">其他</div>
+    <a href="/station/{{ station.id }}/items?status=pending_review"
+       class="st-nav-item {% if active_page == 'pending' %}active{% endif %}">
+      <span class="st-nav-icon">⏳</span> 待审核
+      <span style="margin-left:auto;font-size:11px;color:inherit;opacity:0.7;" id="sidebarPendingCount">-</span>
+    </a>
+    <a href="/station/{{ station.id }}/items?status=available"
+       class="st-nav-item {% if active_page == 'available' %}active{% endif %}">
+      <span class="st-nav-icon">✅</span> 可领取
+    </a>
+  </div>
+
+  <div class="st-sidebar-footer">
+    <a href="/station" class="st-back-home">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 18 9 12 15 6"/></svg>
+      切换站点
+    </a>
+  </div>
+</nav>

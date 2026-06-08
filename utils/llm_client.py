@@ -87,7 +87,7 @@ class LLMClient:
         except (UnidentifiedImageError, OSError):
             return img_data, 'image/jpeg'
 
-    def image_resp(self, image_path, prompt=None, temperature=0.1, max_tokens=2048,
+    def image_resp(self, image_path, prompt=None, temperature=0.1, max_tokens=1024,
                    timeout=60, system_prompt=None, max_retries=2, **kwargs):
         """发送图片到视觉模型进行识别分析（使用 httpx 直连，避免 OpenAI SDK v2 兼容问题）
 
@@ -95,7 +95,7 @@ class LLMClient:
             image_path: 图片文件路径
             prompt: 自定义提示词，默认使用失物招领分析提示词
             temperature: 生成温度（默认0.1，结构化输出需要低温度）
-            max_tokens: 最大输出 token 数（默认 2048，商品结构化 JSON 字段多）
+            max_tokens: 最大输出 token 数（默认 1024，glm-4v-flash 上限为 1024）
             timeout: 请求超时秒数
             system_prompt: 系统级提示词
             max_retries: 最大重试次数

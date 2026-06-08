@@ -1,36 +1,59 @@
-{% extends "layouts/base.html" %}
-{% block title %}站点管理 — 404 Has Found{% endblock %}
-{% block extra_css %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/station/station.css') }}">
-{% endblock %}
-{% block fab %}{% endblock %}
-{% block tabbar %}{% endblock %}
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>站点管理 — 404 Has Found</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/station/station_desktop.css') }}">
+</head>
+<body>
 
-{% block content %}
-<div class="station-select-page">
-  <div class="station-header">
-    <button type="button" class="btn-back" onclick="location.href='{{ url_for('index') }}'">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="15 18 9 12 15 6"/></svg>
-      <span>返回</span>
-    </button>
-    <h1 class="station-title">站点管理</h1>
-    <div style="width:50px"></div>
-  </div>
+<div class="st-desktop-layout">
+  <!-- Sidebar (lite version for select page) -->
+  <nav class="st-sidebar">
+    <div class="st-sidebar-header">
+      <div class="st-name">站点管理</div>
+      <div class="st-addr">{{ stations|length }} 个站点</div>
+    </div>
+    <div class="st-nav">
+      <div class="st-nav-section-label">所有站点</div>
+      {% for s in stations %}
+      <a href="/station/{{ s.id }}" class="st-nav-item" style="font-size:13px;">
+        <span class="st-nav-icon">📍</span> {{ s.name }}
+      </a>
+      {% endfor %}
+    </div>
+    <div class="st-sidebar-footer">
+      <a href="/" class="st-back-home">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 18 9 12 15 6"/></svg>
+        返回首页
+      </a>
+    </div>
+  </nav>
 
-  <h2>选择要管理的站点</h2>
-
-  {% for s in stations %}
-  <a href="/station/{{ s.id }}" class="station-select-card">
-    <div class="ssc-name">{{ s.name }}</div>
-    <div class="ssc-addr">📍 {{ s.address }}</div>
-  </a>
-  {% endfor %}
-
-  {% if not stations %}
-  <div class="station-empty">
-    <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="#ccc" stroke-width="1.5"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/></svg>
-    <p>暂无管理的站点</p>
-  </div>
-  {% endif %}
+  <main class="st-main">
+    <div class="st-main-header">
+      <h1>选择要管理的站点</h1>
+    </div>
+    <div class="st-main-body">
+      {% if stations %}
+      <div class="st-select-grid">
+        {% for s in stations %}
+        <a href="/station/{{ s.id }}" class="st-select-card">
+          <div class="ssc-name">{{ s.name }}</div>
+          <div class="ssc-addr">📍 {{ s.address }}</div>
+        </a>
+        {% endfor %}
+      </div>
+      {% else %}
+      <div class="st-empty">
+        <p style="font-size:16px;">暂无管理的站点</p>
+        <p style="font-size:13px;margin-top:4px;">请联系管理员分配站点管理权限</p>
+      </div>
+      {% endif %}
+    </div>
+  </main>
 </div>
-{% endblock %}
+
+</body>
+</html>

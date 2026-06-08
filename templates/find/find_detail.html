@@ -253,7 +253,7 @@
   <!-- ===== Top Bar ===== -->
   <header class="topbar">
     <div class="topbar-inner">
-      <a class="btn-back" href="javascript:history.back()">
+      <a class="btn-back" onclick="goBack('/lost/page'); return false;" href="#">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><polyline points="15 18 9 12 15 6"/></svg>
         返回
       </a>
@@ -355,6 +355,9 @@ function fetchFindItemDetail(id) {
           ownerNote: pf['备注'] || '',
           ownerName: d.username || '匿名',
           ownerUid: d.owner_uid || null,
+          claimedByMe: d.is_claimed_by_me || false,
+          activeClaimCount: d.active_claim_count || 0,
+          activeClaimants: d.active_claimants || [],
         }
       };
     });
@@ -566,6 +569,22 @@ function init() {
       + '<div class="info-card"><div class="info-card-title">物品详情</div>' + fieldsHtml + '</div>'
       + '</div>';
 
+    // 根据后端返回的认领状态设置按钮初始状态
+    _itemData = d;
+    _activeClaimCount = d.active_claim_count || 0;
+    if (d.claimedByMe) {
+      _isClaimed = true;
+      var nb = document.getElementById('btnContact');
+      if (nb) nb.style.display = '';
+      updateClaimButtonState();
+    } else if (d.active_claim_count >= 2) {
+      document.getElementById('btnClaim').disabled = true;
+      document.getElementById('btnClaim').style.opacity = '0.5';
+      document.getElementById('btnClaimText').textContent = '已有两人认领，正在协调中';
+    } else if (d.active_claim_count === 1) {
+      document.getElementById('btnClaimText').textContent = '已有1人认领，我仍要认领';
+    }
+
     claimSection.style.display = 'block';
 
   }).catch(function (err) {
@@ -584,6 +603,7 @@ function init() {
 
 var _itemData = {};
 var _isClaimed = false;
+var _activeClaimCount = 0;
 var _itemType = 'lost';  // 寻物启事
 
 function callClaimAPI(endpoint, body) {
@@ -611,31 +631,76 @@ function callClaimAPI(endpoint, body) {
   });
 })();
 
+function updateClaimButtonState() {
+  var btn = document.getElementById('btnClaim');
+  var btnText = document.getElementById('btnClaimText');
+  var nb = document.getElementById('btnContact');
+
+  btn.disabled = false;
+  btn.style.opacity = '1';
+
+  if (_isClaimed) {
+    if (_activeClaimCount >= 2) {
+      btnText.textContent = '我看错了，取消认领（将释放名额给下一位）';
+    } else {
+      btnText.textContent = '我看错了，不是这个失物';
+    }
+    btn.classList.add('claimed');
+    if (nb) nb.style.display = '';
+  } else if (_activeClaimCount >= 2) {
+    btn.disabled = true;
+    btn.style.opacity = '0.5';
+    btnText.textContent = '已有两人认领，正在协调中';
+    btn.classList.remove('claimed');
+  } else if (_activeClaimCount === 1) {
+    btnText.textContent = '已有1人认领，我仍要认领';
+    btn.classList.remove('claimed');
+    if (nb) nb.style.display = 'none';
+  } else {
+    btnText.textContent = '找到了他/她的失物';
+    btn.classList.remove('claimed');
+  }
+}
+
 function toggleClaim() {
   var body = { item_type: _itemType, item_id: parseInt(itemId) };
   if (_isClaimed) {
     callClaimAPI('/lost/api/unclaim', body).then(function(data) {
+      if (!data.unclaimed) {
+        alert(data.message || '取消认领失败');
+        return;
+      }
       _isClaimed = false;
-      document.getElementById('btnClaimText').textContent = '找到了他/她的失物';
-      document.getElementById('btnClaim').classList.remove('claimed');
-      var nb = document.getElementById('btnContact');
-      if (nb) nb.style.display = 'none';
+      _activeClaimCount = data.remaining_count;
+      updateClaimButtonState();
+
+      if (data.slot_opened) {
+        alert('已取消认领，现在其他人可以重新认领该物品。');
+      }
     }).catch(function(err) {
-      alert('取消失败：' + err.message);
+      alert('取消认领失败：' + err.message);
     });
   } else {
     callClaimAPI('/lost/api/claim', body).then(function(data) {
       if (data.claimed) {
         _isClaimed = true;
-        document.getElementById('btnClaimText').textContent = '我看错了，不是这个失物';
-        document.getElementById('btnClaim').classList.add('claimed');
-        var nb = document.getElementById('btnContact');
-        if (nb) nb.style.display = '';
+        _activeClaimCount = data.claim_count;
+        updateClaimButtonState();
+
+        if (data.chat_conv_id) {
+          alert('认领成功！由于已有另一人也认领了此物品，正在为您跳转到协调聊天…');
+          window.location.href = '/chat/' + data.chat_conv_id;
+          return;
+        }
       } else {
-        alert(data.message || '操作失败');
+        if (data.reason === 'blocked') {
+          _activeClaimCount = data.claim_count;
+          updateClaimButtonState();
+        }
+        alert(data.message || '认领失败');
       }
     }).catch(function(err) {
-      alert('操作失败：' + err.message);
+      alert('认领失败：' + err.message);
     });
   }
 }

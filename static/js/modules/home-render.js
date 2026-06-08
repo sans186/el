@@ -90,7 +90,7 @@ function renderHome() {
             ? '<img src="' + item.first_image + '" alt="' + item.title + '" loading="lazy" onerror="this.parentElement.innerHTML=\'<span style=font-size:32px>📦</span>\'">'
             : '<span style="font-size:32px;">📦</span>';
           var desc = item.description || '';
-          return '<div class="market-preview-card" style="animation-delay:' + (idx * 0.08) + 's" onclick="window.location.href=\'/goods/page?goods_id=' + item.goods_id + '\'">' +
+          return '<div class="market-preview-card" style="animation-delay:' + (idx * 0.08) + 's" onclick="window.location.href=\'/goods/page#detail/' + item.goods_id + '\'">' +
             '<div class="market-preview-img">' + imgHtml + '</div>' +
             '<div class="market-preview-body">' +
               '<div class="market-preview-title">' + item.title + '</div>' +

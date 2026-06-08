@@ -1,110 +1,127 @@
-{% extends "layouts/base.html" %}
-{% block title %}{{ station.name }} — 站点管理 — 404 Has Found{% endblock %}
-{% block extra_css %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/station/station.css') }}">
-{% endblock %}
-{% block fab %}{% endblock %}
-{% block tabbar %}{% endblock %}
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{{ station.name }} — 仪表盘 — 404 Has Found</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/station/station_desktop.css') }}">
+</head>
+<body>
 
-{% block content %}
-<div class="station-page">
-  <!-- Header -->
-  <div class="station-header">
-    <button type="button" class="btn-back" onclick="location.href='/station'">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="15 18 9 12 15 6"/></svg>
-      <span>返回</span>
-    </button>
-    <h1 class="station-title">{{ station.name }}</h1>
-    <div style="width:40px"></div>
-  </div>
+<div class="st-desktop-layout">
+  {% set active_page = 'dashboard' %}
+  {% include 'station/_sidebar.html' %}
 
-  <!-- Stats -->
-  <div class="stats-row">
-    <div class="stat-card accent-pending">
-      <div class="stat-num" id="statPending">{{ stats.pending_review }}</div>
-      <div class="stat-label">待审核</div>
+  <main class="st-main">
+    <div class="st-main-header">
+      <h1>仪表盘</h1>
+      <span style="font-size:12px;color:#9C8E84;" id="lastUpdate"></span>
     </div>
-    <div class="stat-card accent-available">
-      <div class="stat-num" id="statAvailable">{{ stats.available }}</div>
-      <div class="stat-label">可领取</div>
-    </div>
-    <div class="stat-card accent-claimed">
-      <div class="stat-num" id="statClaimed">{{ stats.claimed }}</div>
-      <div class="stat-label">已领取</div>
-    </div>
-  </div>
+    <div class="st-main-body">
 
-  <!-- Actions -->
-  <div class="station-actions-row">
-    <a href="/station/{{ station.id }}/register" class="btn-station primary">
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-      登记物品
-    </a>
-    <a href="/station/{{ station.id }}/items" class="btn-station secondary">
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-      全部物品
-    </a>
-  </div>
-
-  <!-- Pending Items -->
-  <div class="station-section">
-    <h3>待审核物品</h3>
-    <div id="pendingItems">
-      {% if pending_items %}
-        {% for item in pending_items %}
-        <a href="/station/{{ station.id }}/items/{{ item.found_id }}" class="station-item-card">
-          <div class="sic-header">
-            <span class="sic-desc">{{ item.description }}</span>
-            <span class="sic-status status-pending_review">待审核</span>
-          </div>
-          <div class="sic-meta">
-            <span>📍 {{ item.found_location }}</span>
-            <span>👤 {{ item.finder_name }}</span>
-            <span>🕐 {{ item.create_time[:16] if item.create_time else '' }}</span>
-          </div>
-          <div class="sic-actions">
-            <button class="btn-sm confirm" onclick="event.preventDefault();handleReceive({{ item.found_id }}, this)">确认接收</button>
-            <button class="btn-sm reject" onclick="event.preventDefault();handleReject({{ item.found_id }}, this)">退回</button>
-          </div>
-        </a>
-        {% endfor %}
-      {% else %}
-        <div class="station-empty"><p>暂无待审核物品</p></div>
-      {% endif %}
-    </div>
-  </div>
-
-  <!-- Recent Logs -->
-  <div class="station-section">
-    <h3>最近操作</h3>
-    <div class="log-list" id="recentLogs">
-      {% if recent_logs %}
-        {% for log in recent_logs %}
-        <div class="log-item">
-          <div class="log-dot {{ log.action }}"></div>
-          <div class="log-info">
-            {{ log.operator_name }} ·
-            {% if log.action == 'received' %}确认接收
-            {% elif log.action == 'released' %}确认领取
-            {% elif log.action == 'rejected' %}退回
-            {% elif log.action == 'remarked' %}添加备注
-            {% else %}{{ log.action }}
-            {% endif %}
-            {% if log.detail %}<span style="color:#999"> — {{ log.detail[:30] }}</span>{% endif %}
-          </div>
-          <div class="log-time">{{ log.created_at[:16] if log.created_at else '' }}</div>
+      <!-- Stats -->
+      <div class="st-stats" id="statsRow">
+        <div class="st-stat-card pending">
+          <div class="st-stat-num" id="statPending">{{ stats.pending_review }}</div>
+          <div class="st-stat-lbl">待审核</div>
         </div>
-        {% endfor %}
-      {% else %}
-        <div class="station-empty"><p>暂无操作记录</p></div>
-      {% endif %}
+        <div class="st-stat-card available">
+          <div class="st-stat-num" id="statAvailable">{{ stats.available }}</div>
+          <div class="st-stat-lbl">可领取</div>
+        </div>
+        <div class="st-stat-card claimed">
+          <div class="st-stat-num" id="statClaimed">{{ stats.claimed }}</div>
+          <div class="st-stat-lbl">已领取</div>
+        </div>
+      </div>
+
+      <!-- Actions -->
+      <div class="st-actions">
+        <a href="/station/{{ station.id }}/register" class="st-btn primary">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          登记物品
+        </a>
+        <a href="/station/{{ station.id }}/items" class="st-btn secondary">全部物品</a>
+      </div>
+
+      <!-- Pending Items -->
+      <div class="st-section">
+        <h3>待审核物品</h3>
+        <div id="pendingItems">
+          {% if pending_items %}
+            {% for item in pending_items %}
+            <a href="/station/{{ station.id }}/items/{{ item.found_id }}" class="st-item-card">
+              <div class="st-item-header">
+                <span class="st-item-desc">{{ item.description }}</span>
+                <span class="st-badge pending_review">待审核</span>
+              </div>
+              <div class="st-item-meta">
+                <span>📍 {{ item.found_location }}</span>
+                <span>👤 {{ item.finder_name }}</span>
+                <span>🕐 {{ item.create_time[:16] if item.create_time else '' }}</span>
+              </div>
+              <div class="st-item-actions">
+                <button class="st-btn sm success" onclick="event.preventDefault();ST.handleReceive({{ item.found_id }}, this)">确认接收</button>
+                <button class="st-btn sm danger" onclick="event.preventDefault();ST.handleReject({{ item.found_id }}, this)">退回</button>
+              </div>
+            </a>
+            {% endfor %}
+          {% else %}
+            <div class="st-empty"><p>暂无待审核物品</p></div>
+          {% endif %}
+        </div>
+      </div>
+
+      <!-- Recent Logs -->
+      <div class="st-section">
+        <h3>最近操作</h3>
+        <div id="recentLogs">
+          {% if recent_logs %}
+            {% for log in recent_logs %}
+            <div class="st-log-item">
+              <div class="st-log-dot {{ log.action }}"></div>
+              <div class="st-log-info">
+                {{ log.operator_name }} ·
+                {% if log.action == 'received' %}确认接收
+                {% elif log.action == 'released' %}确认领取
+                {% elif log.action == 'rejected' %}退回
+                {% elif log.action == 'remarked' %}添加备注
+                {% else %}{{ log.action }}{% endif %}
+                {% if log.detail %}<span style="color:#9C8E84"> — {{ log.detail[:40] }}</span>{% endif %}
+              </div>
+              <div class="st-log-time">{{ log.created_at[:16] if log.created_at else '' }}</div>
+            </div>
+            {% endfor %}
+          {% else %}
+            <div class="st-empty"><p>暂无操作记录</p></div>
+          {% endif %}
+        </div>
+      </div>
+
+    </div>
+  </main>
+</div>
+
+<!-- Toast -->
+<div class="st-toast" id="stToast"></div>
+
+<!-- Confirm Modal -->
+<div class="st-modal-overlay" id="stModal">
+  <div class="st-modal">
+    <h3 id="stModalTitle">确认操作</h3>
+    <p id="stModalMsg"></p>
+    <textarea id="stModalInput" placeholder="原因（可选）" style="display:none;"></textarea>
+    <div class="st-modal-actions">
+      <button class="st-btn secondary" onclick="ST.closeModal()">取消</button>
+      <button class="st-btn primary" id="stModalConfirm">确认</button>
     </div>
   </div>
-
-  <div class="station-bottom-spacer"></div>
 </div>
-{% endblock %}
 
-{% block extra_js %}
-<script src="{{ url_for('static', filename='js/station/dashboard.js') }}"></script>
-{% endblock %}
+<script>
+  var STATION_ID = {{ station.id }};
+  var API_BASE = '/station/api/' + STATION_ID;
+</script>
+<script src="{{ url_for('static', filename='js/station/station_manager.js') }}"></script>
+</body>
+</html>

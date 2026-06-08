@@ -416,8 +416,22 @@ function bindPublishEvents() {
             const json = await resp.json();
             if (json.code !== 0) throw new Error(json.message);
             const ai = json.data;
-            if (ai.category) document.getElementById('goodsTitle').value = ai.category + (ai.brand_or_text ? ' ' + ai.brand_or_text : '');
-            if (ai.summary) document.getElementById('goodsDesc').value = ai.summary;
+            var titleParts = [];
+            if (ai.brand && ai.brand !== '无品牌') titleParts.push(ai.brand);
+            if (ai.model) titleParts.push(ai.model);
+            if (ai.category) titleParts.push(ai.category);
+            if (titleParts.length > 0) {
+                document.getElementById('goodsTitle').value = titleParts.join(' ');
+            } else if (ai.category) {
+                document.getElementById('goodsTitle').value = ai.category;
+            }
+            var descParts = [];
+            if (ai.condition_grade && ai.condition_grade !== '无法判断') descParts.push('【成色】' + ai.condition_grade);
+            if (ai.condition_detail) descParts.push('【细节】' + ai.condition_detail);
+            if (ai.colors && ai.colors.length > 0) descParts.push('【颜色】' + ai.colors.join('、'));
+            if (ai.keywords && ai.keywords.length > 0) descParts.push('【标签】' + ai.keywords.join('、'));
+            if (ai.ai_summary) descParts.push('【简介】' + ai.ai_summary);
+            document.getElementById('goodsDesc').value = descParts.join('\n');
             document.getElementById('aiResultHint').textContent = '✅ AI 识别完成，请核对并修改';
         } catch (err) {
             showToast('AI 识别失败: ' + err.message, 'error');

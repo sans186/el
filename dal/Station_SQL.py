@@ -1,7 +1,10 @@
 """
 Station_SQL.py — 线下站点与管理者数据库操作层
 """
+import logging
 from . import MySQL
+
+logger = logging.getLogger(__name__)
 
 
 class Station_SQL(MySQL):
@@ -11,10 +14,29 @@ class Station_SQL(MySQL):
     # 角色管理
     # ------------------------------------------------------------------
 
+    def _ensure_roles_seeded(self, conn):
+        """确保 roles 表至少包含默认角色（幂等）"""
+        try:
+            with conn.cursor() as cur:
+                cur.execute("SELECT COUNT(*) FROM roles")
+                count = cur.fetchone()[0]
+                if count == 0:
+                    cur.execute(
+                        "INSERT INTO roles (name, description) VALUES "
+                        "('user', '普通用户'), "
+                        "('station_manager', '站点管理者'), "
+                        "('admin', '系统管理员')")
+                    logger.info("Auto-seeded default roles (user, station_manager, admin)")
+                    return True
+        except Exception as e:
+            logger.warning(f"Failed to seed roles: {e}")
+        return False
+
     def get_user_roles(self, uid):
         """获取用户所有角色名称列表"""
         try:
             with self.txn() as conn:
+                self._ensure_roles_seeded(conn)
                 with conn.cursor() as cur:
                     cur.execute(
                         "SELECT r.name FROM user_roles ur "
@@ -22,13 +44,14 @@ class Station_SQL(MySQL):
                         "WHERE ur.uid = %s", (uid,))
                     return [row[0] for row in cur.fetchall()]
         except Exception as e:
-            print(f"查询用户角色失败: {e}")
+            logger.warning(f"查询用户角色失败 (uid={uid}): {e}")
             return []
 
     def has_role(self, uid, role_name):
         """检查用户是否拥有指定角色"""
         try:
             with self.txn() as conn:
+                self._ensure_roles_seeded(conn)
                 with conn.cursor() as cur:
                     cur.execute(
                         "SELECT 1 FROM user_roles ur "
@@ -36,7 +59,7 @@ class Station_SQL(MySQL):
                         "WHERE ur.uid = %s AND r.name = %s", (uid, role_name))
                     return cur.fetchone() is not None
         except Exception as e:
-            print(f"检查角色失败: {e}")
+            logger.warning(f"检查角色失败 (uid={uid}, role={role_name}): {e}")
             return False
 
     def assign_role(self, uid, role_name):
@@ -249,6 +272,57 @@ class Station_SQL(MySQL):
                     return row[0] if row else 0
         except Exception as e:
             print(f"查询物品数量失败: {e}")
+            return 0
+
+    def search_station_items(self, station_id, keyword="", status=None, limit=20, offset=0):
+        """搜索站点物品（关键词匹配描述）"""
+        try:
+            with self.txn() as conn:
+                with conn.cursor() as cur:
+                    base = ("SELECT f.found_id, f.finder_uid, u.username AS finder_name, "
+                            "f.found_time, f.found_location, f.description, "
+                            "f.status, f.station_status, f.handover_action, "
+                            "f.station_received_at, f.create_time "
+                            "FROM found_item f "
+                            "JOIN user u ON f.finder_uid = u.uid "
+                            "WHERE f.station_id = %s")
+                    params = [station_id]
+                    if status:
+                        base += " AND f.station_status = %s"
+                        params.append(status)
+                    if keyword:
+                        base += " AND f.description LIKE %s"
+                        params.append(f"%{keyword}%")
+                    base += " ORDER BY f.create_time DESC LIMIT %s OFFSET %s"
+                    params.extend([limit, offset])
+                    cur.execute(base, params)
+                    rows = cur.fetchall()
+                    cols = ['found_id', 'finder_uid', 'finder_name', 'found_time',
+                            'found_location', 'description', 'status', 'station_status',
+                            'handover_action', 'station_received_at', 'create_time']
+                    return [dict(zip(cols, row)) for row in rows]
+        except Exception as e:
+            print(f"搜索站点物品失败: {e}")
+            return []
+
+    def search_station_items_count(self, station_id, keyword="", status=None):
+        """搜索站点物品数量"""
+        try:
+            with self.txn() as conn:
+                with conn.cursor() as cur:
+                    base = "SELECT COUNT(*) FROM found_item WHERE station_id = %s"
+                    params = [station_id]
+                    if status:
+                        base += " AND station_status = %s"
+                        params.append(status)
+                    if keyword:
+                        base += " AND description LIKE %s"
+                        params.append(f"%{keyword}%")
+                    cur.execute(base, params)
+                    row = cur.fetchone()
+                    return row[0] if row else 0
+        except Exception as e:
+            print(f"搜索物品数量失败: {e}")
             return 0
 
     def get_station_item_detail(self, found_id):

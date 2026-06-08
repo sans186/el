@@ -1,4 +1,4 @@
-from flask import Blueprint, request, render_template, redirect, session, url_for, flash
+from flask import Blueprint, request, render_template, redirect, session, url_for, flash, jsonify
 from services.find_service import FindService
 from GaoDe_Map.views import get_nearby_stations
 from utils.auth_decorators import required_login          # ← 改
@@ -24,9 +24,12 @@ def report_found_item():
         uid = session.get("uid")
         lat = request.form.get('lat', '')
         lng = request.form.get('lng', '')
+        wants_json = request.headers.get('Accept', '') == 'application/json'
 
         result = service.upload_found_item(uid, request.form, request.files)
         if not result['success']:
+            if wants_json:
+                return jsonify({'success': False, 'message': result.get('error', '发布失败')}), 400
             flash(result.get('error', '发布失败'), 'error')
             return render_template('find/upload.html')
 
@@ -39,14 +42,30 @@ def report_found_item():
         action = request.form.get('action', 'keep_in_place')
         if action == 'take_to_station':
             if not lat or not lng:
+                if wants_json:
+                    return jsonify({'success': False, 'message': '请允许浏览器获取位置后重试，或将物品留在原地'}), 400
                 flash('请允许浏览器获取位置后重试，或将物品留在原地', 'warning')
                 return redirect(url_for('match.result'))
             session['nav_item_id'] = result['found_id']
             session['nav_lat'] = float(lat)
             session['nav_lng'] = float(lng)
+            if wants_json:
+                return jsonify({
+                    'success': True,
+                    'found_id': result['found_id'],
+                    'redirect': url_for('find.navigate'),
+                    'message': '物品已入库，请选择附近招领点进行导航'
+                })
             flash('物品已入库，请选择附近招领点进行导航', 'success')
             return redirect(url_for('find.navigate'))
 
+        if wants_json:
+            return jsonify({
+                'success': True,
+                'found_id': result['found_id'],
+                'redirect': url_for('match.result'),
+                'message': '发布成功'
+            })
         flash('发布成功', 'success')
         return redirect(url_for('match.result'))
     return render_template('find/upload.html')

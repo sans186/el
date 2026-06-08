@@ -304,6 +304,51 @@ def api_stats(station_id):
     return jsonify({"code": 0, "data": stats})
 
 
+@station_bp.route("/api/<int:station_id>/search")
+@required_station_access
+def api_search_items(station_id):
+    """搜索站点物品（关键词搜索描述）"""
+    keyword = request.args.get("q", "").strip()
+    status = request.args.get("status")
+    page = request.args.get("page", 1, type=int)
+    limit = request.args.get("limit", 20, type=int)
+    offset = (page - 1) * limit
+
+    items = station_db.search_station_items(station_id, keyword=keyword, status=status,
+                                             limit=limit, offset=offset)
+    total = station_db.search_station_items_count(station_id, keyword=keyword, status=status)
+    for item in items:
+        for key in ('found_time', 'station_received_at', 'create_time'):
+            if item.get(key):
+                item[key] = str(item[key])
+
+    return jsonify({
+        "code": 0,
+        "data": {"items": items, "total": total, "page": page, "limit": limit}
+    })
+
+
+@station_bp.route("/api/<int:station_id>/batch-receive", methods=["POST"])
+@required_station_access
+def api_batch_receive(station_id):
+    """批量确认接收物品"""
+    uid = session.get("uid")
+    data = request.get_json() or {}
+    found_ids = data.get("found_ids", [])
+    if not found_ids:
+        return jsonify({"code": -1, "message": "请选择物品"}), 400
+    success = 0
+    errors = []
+    for fid in found_ids:
+        try:
+            station_db.receive_item(int(fid), station_id, uid)
+            success += 1
+        except Exception as e:
+            errors.append(f"#{fid}: {e}")
+    return jsonify({"code": 0, "message": f"已接收 {success} 件物品" + (f"，{len(errors)} 失败" if errors else ""),
+                    "data": {"success": success, "errors": errors}})
+
+
 @station_bp.route("/api/<int:station_id>/logs")
 @required_station_access
 def api_logs(station_id):

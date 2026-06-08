@@ -102,7 +102,15 @@ def login():
         # 查询角色（安全降级：如果查询失败，角色置为 False）
         try:
             station_sql = Station_SQL()
-            session["is_station_manager"] = station_sql.has_role(account.uid, "station_manager")
+            is_station_mgr = station_sql.has_role(account.uid, "station_manager")
+            if not is_station_mgr:
+                # 回退检查：如果用户管理至少一个站点，自动授予角色
+                managed = station_sql.get_managed_stations(account.uid)
+                if managed:
+                    station_sql.assign_role(account.uid, "station_manager")
+                    is_station_mgr = True
+                    current_app.logger.info(f"Auto-assigned station_manager role to uid={account.uid}")
+            session["is_station_manager"] = is_station_mgr
             session["is_admin"] = station_sql.has_role(account.uid, "admin")
         except Exception as e:
             current_app.logger.warning(f"Failed to query roles for uid={account.uid}: {e}")

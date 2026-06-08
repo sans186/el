@@ -1,210 +1,349 @@
-{% extends "layouts/base.html" %}
-{% block title %}开发者工具 — 管理后台 — 404 Has Found{% endblock %}
-{% block extra_css %}
-<link rel="stylesheet" href="{{ url_for('static', filename='css/admin/admin.css') }}">
-{% endblock %}
-{% block fab %}{% endblock %}
-{% block tabbar %}{% endblock %}
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>开发者工具 — 404 Has Found</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/admin/dev_tools_desktop.css') }}">
+</head>
+<body>
 
-{% block content %}
-<div class="admin-page">
-  <div class="admin-header">
-    <button type="button" class="btn-back" onclick="location.href='/admin'">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="15 18 9 12 15 6"/></svg>
-      <span>返回</span>
-    </button>
-    <h1 class="admin-title">开发者工具</h1>
-    <div style="width:40px"></div>
-  </div>
+<div class="dev-desktop-layout">
 
-  <!-- 系统概览 -->
-  <div class="admin-stats" id="devStats">
-    <div class="admin-stat-card"><div class="stat-num" id="statUsers">-</div><div class="stat-label">用户</div></div>
-    <div class="admin-stat-card"><div class="stat-num" id="statGoods">-</div><div class="stat-label">在售商品</div></div>
-    <div class="admin-stat-card"><div class="stat-num" id="statEmb">-</div><div class="stat-label">有嵌入</div></div>
-    <div class="admin-stat-card"><div class="stat-num" id="statNoEmb">-</div><div class="stat-label">缺嵌入</div></div>
-    <div class="admin-stat-card"><div class="stat-num" id="statWants">-</div><div class="stat-label">想要记录</div></div>
-    <div class="admin-stat-card"><div class="stat-num" id="statSupport">-</div><div class="stat-label">客服会话</div></div>
-  </div>
-
-  <!-- 商品管理 -->
-  <div class="dev-section-title">商品管理</div>
-
-  <div class="dev-tool-card">
-    <div class="tool-title">删除所有商品</div>
-    <div class="tool-desc">清除所有商品数据、图片、推荐日志，并重置用户统计。此操作不可恢复。</div>
-    <div class="tool-row">
-      <button class="btn-admin danger" onclick="devAction('delete-all-goods', true)">执行删除</button>
+  <!-- ═══════════ SIDEBAR ═══════════ -->
+  <nav class="dev-sidebar">
+    <div class="dev-sidebar-header">
+      <div class="dev-logo">Dev Tools</div>
+      <div class="dev-ver">404 Has Found</div>
     </div>
-    <div class="tool-result" id="result-delete-all-goods"></div>
-  </div>
-
-  <div class="dev-tool-card">
-    <div class="tool-title">修复商品状态</div>
-    <div class="tool-desc">将所有非已售商品设为"在售"，并重新统计用户商品数量。</div>
-    <div class="tool-row">
-      <button class="btn-admin primary" onclick="devAction('fix-goods-status')">执行修复</button>
+    <a class="dev-back-link" href="/admin">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 18 9 12 15 6"/></svg>
+      返回管理后台
+    </a>
+    <div class="dev-nav-section">
+      <div class="dev-nav-label">工具</div>
+      <button class="dev-nav-item active" data-tab="dashboard">
+        <span class="dev-nav-icon">📊</span> Dashboard
+      </button>
+      <button class="dev-nav-item" data-tab="api-console">
+        <span class="dev-nav-icon">🔌</span> API 控制台
+      </button>
+      <button class="dev-nav-item" data-tab="log-viewer">
+        <span class="dev-nav-icon">📋</span> 日志查看
+      </button>
+      <button class="dev-nav-item" data-tab="system-info">
+        <span class="dev-nav-icon">🖥</span> 系统信息
+      </button>
     </div>
-    <div class="tool-result" id="result-fix-goods-status"></div>
-  </div>
-
-  <div class="dev-tool-card">
-    <div class="tool-title">导出商品数据</div>
-    <div class="tool-desc">将所有商品数据导出为 JSON 文件，保存在 data/ 目录下。</div>
-    <div class="tool-row">
-      <button class="btn-admin primary" onclick="devAction('export-data')">导出数据</button>
+    <div class="dev-nav-section">
+      <div class="dev-nav-label">浏览</div>
+      <button class="dev-nav-item" data-tab="routes">
+        <span class="dev-nav-icon">🗺</span> 路由列表
+      </button>
+      <button class="dev-nav-item" data-tab="config">
+        <span class="dev-nav-icon">⚙️</span> 配置查看
+      </button>
+      <button class="dev-nav-item" data-tab="db-browser">
+        <span class="dev-nav-icon">🗄</span> 数据库浏览
+      </button>
     </div>
-    <div class="tool-result" id="result-export-data"></div>
-  </div>
+    <div class="dev-sidebar-footer">Flask Admin Panel</div>
+  </nav>
 
-  <!-- 推荐系统 -->
-  <div class="dev-section-title">推荐系统</div>
-
-  <div class="dev-tool-card">
-    <div class="tool-title">重置推荐数据</div>
-    <div class="tool-desc">清空所有用户想要记录、推荐日志、相似度表，重置点赞数。</div>
-    <div class="tool-row">
-      <button class="btn-admin danger" onclick="devAction('reset-recommend', true)">执行重置</button>
+  <!-- ═══════════ MAIN ═══════════ -->
+  <main class="dev-main">
+    <div class="dev-main-header">
+      <h1 id="panelTitle">Dashboard</h1>
+      <div style="font-size:12px;color:#9CA3AF;" id="headerInfo"></div>
     </div>
-    <div class="tool-result" id="result-reset-recommend"></div>
-  </div>
 
-  <div class="dev-tool-card">
-    <div class="tool-title">添加测试行为</div>
-    <div class="tool-desc">为指定用户随机添加"想要"记录，用于测试推荐系统。</div>
-    <div class="tool-row">
-      <label>用户ID:</label>
-      <input type="number" class="tool-input" id="testUid" value="3" min="1" style="width:70px">
-      <label>数量:</label>
-      <input type="number" class="tool-input" id="testNum" value="10" min="1" max="100" style="width:70px">
-      <button class="btn-admin primary" onclick="devAction('add-test-behaviors')">添加</button>
+    <div class="dev-main-body">
+
+      <!-- ═══ Stats Bar ═══ -->
+      <div class="dev-stats-bar" id="devStats">
+        <div class="dev-stat-card"><div class="stat-val" id="statUsers">-</div><div class="stat-lbl">用户</div></div>
+        <div class="dev-stat-card"><div class="stat-val" id="statGoods">-</div><div class="stat-lbl">在售商品</div></div>
+        <div class="dev-stat-card"><div class="stat-val" id="statEmb">-</div><div class="stat-lbl">有嵌入</div></div>
+        <div class="dev-stat-card"><div class="stat-val" id="statNoEmb">-</div><div class="stat-lbl">缺嵌入</div></div>
+        <div class="dev-stat-card"><div class="stat-val" id="statWants">-</div><div class="stat-lbl">想要记录</div></div>
+        <div class="dev-stat-card"><div class="stat-val" id="statSupport">-</div><div class="stat-lbl">客服会话</div></div>
+      </div>
+
+      <!-- ═══════ PANEL: Dashboard ═══════ -->
+      <div class="dev-tab-panel active" id="panel-dashboard">
+        <!-- Health Check -->
+        <div class="dev-section">
+          <div class="dev-section-title">系统健康 <button class="dev-btn sm primary" onclick="DevTools.loadHealth()" style="margin-left:12px;">检查</button></div>
+          <div class="health-grid" id="healthGrid">
+            <div class="health-card"><div style="color:#9CA3AF;font-size:13px;">点击"检查"查看系统状态</div></div>
+          </div>
+        </div>
+
+        <div class="dev-section">
+          <div class="dev-section-title">商品管理</div>
+          <div class="dev-tool-card">
+            <div class="tool-title">删除所有商品</div>
+            <div class="tool-desc">清除所有商品数据、图片、推荐日志，并重置用户统计。此操作不可恢复。</div>
+            <div class="tool-row">
+              <button class="dev-btn danger" onclick="DevTools.devAction('delete-all-goods', true)">执行删除</button>
+            </div>
+            <div class="tool-result" id="result-delete-all-goods"></div>
+          </div>
+          <div class="dev-tool-card">
+            <div class="tool-title">修复商品状态</div>
+            <div class="tool-desc">将所有非已售商品设为"在售"，并重新统计用户商品数量。</div>
+            <div class="tool-row">
+              <button class="dev-btn primary" onclick="DevTools.devAction('fix-goods-status', true)">执行修复</button>
+            </div>
+            <div class="tool-result" id="result-fix-goods-status"></div>
+          </div>
+          <div class="dev-tool-card">
+            <div class="tool-title">导出商品数据</div>
+            <div class="tool-desc">将所有商品数据导出为 JSON 文件，保存在 data/ 目录下。</div>
+            <div class="tool-row">
+              <button class="dev-btn primary" onclick="DevTools.devAction('export-data')">导出数据</button>
+            </div>
+            <div class="tool-result" id="result-export-data"></div>
+          </div>
+        </div>
+
+        <div class="dev-section">
+          <div class="dev-section-title">推荐系统</div>
+          <div class="dev-tool-card">
+            <div class="tool-title">重置推荐数据</div>
+            <div class="tool-desc">清空所有用户想要记录、推荐日志、相似度表，重置点赞数。</div>
+            <div class="tool-row">
+              <button class="dev-btn danger" onclick="DevTools.devAction('reset-recommend', true)">执行重置</button>
+            </div>
+            <div class="tool-result" id="result-reset-recommend"></div>
+          </div>
+          <div class="dev-tool-card">
+            <div class="tool-title">添加测试行为</div>
+            <div class="tool-desc">为指定用户随机添加"想要"记录，用于测试推荐系统。</div>
+            <div class="tool-row">
+              <label style="font-size:13px;">用户ID:</label>
+              <input type="number" class="dev-input sm" id="testUid" value="3" min="1">
+              <label style="font-size:13px;">数量:</label>
+              <input type="number" class="dev-input sm" id="testNum" value="10" min="1" max="100">
+              <button class="dev-btn primary" onclick="DevTools.devAction('add-test-behaviors')">添加</button>
+            </div>
+            <div class="tool-result" id="result-add-test-behaviors"></div>
+          </div>
+          <div class="dev-tool-card">
+            <div class="tool-title">预计算商品相似度</div>
+            <div class="tool-desc">计算所有在售商品之间的余弦相似度并写入相似度表。数据量大时耗时较长。</div>
+            <div class="tool-row">
+              <button class="dev-btn primary" onclick="DevTools.devAction('precompute-similarity', true)">开始计算</button>
+            </div>
+            <div class="tool-result" id="result-precompute-similarity"></div>
+          </div>
+        </div>
+
+        <div class="dev-section">
+          <div class="dev-section-title">Embedding 管理</div>
+          <div class="dev-tool-card">
+            <div class="tool-title">检查 Embedding 质量</div>
+            <div class="tool-desc">抽样检查同品类和不同品类商品的嵌入向量相似度，评估质量。</div>
+            <div class="tool-row">
+              <button class="dev-btn primary" onclick="DevTools.devAction('check-embedding-quality')">检查质量</button>
+            </div>
+            <div class="tool-result" id="result-check-embedding-quality"></div>
+          </div>
+          <div class="dev-tool-card">
+            <div class="tool-title">备份 Embedding</div>
+            <div class="tool-desc">将所有商品的嵌入向量导出为 JSON 备份文件。</div>
+            <div class="tool-row">
+              <button class="dev-btn primary" onclick="DevTools.devAction('backup-embeddings')">备份</button>
+            </div>
+            <div class="tool-result" id="result-backup-embeddings"></div>
+          </div>
+          <div class="dev-tool-card">
+            <div class="tool-title">恢复 Embedding</div>
+            <div class="tool-desc">从备份文件恢复嵌入向量到数据库。</div>
+            <div class="tool-row">
+              <input type="text" class="dev-input" id="restoreFile" placeholder="备份文件路径" style="width:280px">
+              <button class="dev-btn primary" onclick="DevTools.devAction('restore-embeddings', true)">恢复</button>
+            </div>
+            <div class="tool-result" id="result-restore-embeddings"></div>
+          </div>
+          <div class="dev-tool-card">
+            <div class="tool-title">批量补充 Embedding</div>
+            <div class="tool-desc">为所有缺少嵌入向量的商品生成基于品类的合成向量。</div>
+            <div class="tool-row">
+              <button class="dev-btn primary" onclick="DevTools.devAction('batch-embeddings', true)">批量补充</button>
+            </div>
+            <div class="tool-result" id="result-batch-embeddings"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ═══════ PANEL: API Console ═══════ -->
+      <div class="dev-tab-panel" id="panel-api-console">
+        <div class="api-console">
+          <div class="api-console-left">
+            <div class="api-bar">
+              <select id="apiMethod">
+                <option>GET</option>
+                <option>POST</option>
+                <option>PUT</option>
+                <option>DELETE</option>
+                <option>PATCH</option>
+              </select>
+              <input type="text" class="api-url" id="apiUrl" placeholder="/admin/api/stats" value="/admin/api/stats">
+              <button class="dev-btn primary" onclick="DevTools.runApiConsole()">发送</button>
+            </div>
+            <label style="font-size:11px;font-weight:600;color:#9CA3AF;">Headers (JSON)</label>
+            <textarea class="api-body-input" id="apiHeaders" rows="2">{"Content-Type": "application/json"}</textarea>
+            <label style="font-size:11px;font-weight:600;color:#9CA3AF;">Request Body (JSON)</label>
+            <textarea class="api-body-input" id="apiBody" rows="4" placeholder='{"key": "value"}'></textarea>
+            <div class="api-presets" id="apiPresets">
+              <button class="api-preset" data-method="GET" data-url="/admin/api/stats">统计</button>
+              <button class="api-preset" data-method="GET" data-url="/admin/api/dev-tools/stats">扩展统计</button>
+              <button class="api-preset" data-method="GET" data-url="/admin/api/dev-tools/routes">路由</button>
+              <button class="api-preset" data-method="GET" data-url="/admin/api/config">配置</button>
+              <button class="api-preset" data-method="GET" data-url="/admin/api/users?page=1">用户列表</button>
+              <button class="api-preset" data-method="GET" data-url="/goods/list?page=1">商品列表</button>
+              <button class="api-preset" data-method="GET" data-url="/lost/api/list?page=1">失物列表</button>
+              <button class="api-preset" data-method="GET" data-url="/admin/api/feedbacks">反馈列表</button>
+            </div>
+          </div>
+          <div class="api-console-right">
+            <div class="resp-meta" id="respMeta" style="display:none;">
+              <span>Status: <span class="resp-status" id="respStatus"></span></span>
+              <span>Time: <span id="respTime"></span></span>
+              <span>Size: <span id="respSize"></span></span>
+            </div>
+            <div class="terminal" id="apiResponse">点击"发送"执行请求...</div>
+          </div>
+          <div class="api-history">
+            <div class="history-header">
+              <span>历史记录</span>
+              <button class="history-clear" onclick="DevTools.clearApiHistory()" title="清除历史">✕</button>
+            </div>
+            <div class="history-list" id="apiHistory"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ═══════ PANEL: Log Viewer ═══════ -->
+      <div class="dev-tab-panel" id="panel-log-viewer">
+        <div class="log-controls">
+          <button class="dev-btn primary" onclick="DevTools.loadLogs()">刷新</button>
+          <label style="font-size:13px;">行数:</label>
+          <select id="logLines" class="dev-input sm" style="width:80px">
+            <option value="100">100</option>
+            <option value="200" selected>200</option>
+            <option value="500">500</option>
+            <option value="1000">1000</option>
+          </select>
+          <label style="font-size:13px;">级别:</label>
+          <select id="logLevel" class="dev-input sm" style="width:90px" onchange="DevTools.filterLogs()">
+            <option value="">全部</option>
+            <option value="ERROR">ERROR</option>
+            <option value="WARNING">WARNING</option>
+            <option value="INFO">INFO</option>
+            <option value="DEBUG">DEBUG</option>
+          </select>
+          <input type="text" class="dev-input" id="logSearch" placeholder="搜索关键词..." style="width:180px;font-size:12px;" oninput="DevTools.filterLogs()">
+          <label style="display:flex;align-items:center;gap:6px;font-size:13px;">
+            <input type="checkbox" id="logAutoRefresh" onchange="DevTools.toggleLogAutoRefresh()"> 自动刷新 (5s)
+          </label>
+          <span style="font-size:12px;color:#9CA3AF;" id="logInfo"></span>
+          <span style="font-size:12px;color:#9CA3AF;" id="logFilterInfo"></span>
+        </div>
+        <div class="log-terminal" id="logOutput">点击"刷新"加载日志...</div>
+      </div>
+
+      <!-- ═══════ PANEL: System Info ═══════ -->
+      <div class="dev-tab-panel" id="panel-system-info">
+        <button class="dev-btn primary" onclick="DevTools.loadSystemInfo()" style="margin-bottom:14px;">刷新系统信息</button>
+        <div id="sysInfoContent">
+          <div class="terminal">点击"刷新系统信息"获取数据...</div>
+        </div>
+      </div>
+
+      <!-- ═══════ PANEL: Routes ═══════ -->
+      <div class="dev-tab-panel" id="panel-routes">
+        <div style="margin-bottom:12px;">
+          <input type="text" class="route-search" id="routeSearch" placeholder="搜索路由路径..." oninput="DevTools.filterRoutes()">
+          <span style="font-size:13px;color:#9CA3AF;" id="routeCount"></span>
+        </div>
+        <div style="overflow-x:auto;">
+          <table class="route-table" id="routeTable">
+            <thead>
+              <tr>
+                <th onclick="DevTools.sortRoutes('methods')" style="width:100px">Methods ↕</th>
+                <th onclick="DevTools.sortRoutes('path')">Path ↕</th>
+                <th onclick="DevTools.sortRoutes('endpoint')">Endpoint ↕</th>
+                <th onclick="DevTools.sortRoutes('blueprint')" style="width:100px">Blueprint ↕</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td colspan="4" style="text-align:center;padding:40px;color:#9CA3AF;">加载中...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- ═══════ PANEL: Config ═══════ -->
+      <div class="dev-tab-panel" id="panel-config">
+        <button class="dev-btn primary" onclick="DevTools.loadConfig()" style="margin-bottom:14px;">刷新配置</button>
+        <div id="configContent">
+          <div class="terminal">点击"刷新配置"获取数据...</div>
+        </div>
+      </div>
+
+      <!-- ═══════ PANEL: DB Browser ═══════ -->
+      <div class="dev-tab-panel" id="panel-db-browser">
+        <!-- SQL Console -->
+        <div class="sql-console" id="sqlConsole">
+          <div class="sql-console-bar">
+            <span style="font-weight:700;font-size:13px;color:#374151;">SQL 查询 (只读)</span>
+            <span style="font-size:11px;color:#9CA3AF;">仅允许 SELECT，自动添加 LIMIT 200</span>
+          </div>
+          <div style="display:flex;gap:8px;">
+            <textarea class="sql-input" id="sqlInput" placeholder="SELECT * FROM found_item WHERE station_status = 'pending_review'&#10;-- 快捷插入表名: 在左侧表列表点击表名" rows="3"></textarea>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center;">
+            <button class="dev-btn primary" onclick="DevTools.runSqlQuery()">执行查询</button>
+            <button class="dev-btn" style="background:#F3F4F6;color:#6B7280;" onclick="document.getElementById('sqlInput').value=''">清空</button>
+            <span style="font-size:12px;color:#9CA3AF;" id="sqlResultInfo"></span>
+          </div>
+          <div class="sql-result" id="sqlResult" style="display:none;"></div>
+        </div>
+
+        <button class="dev-btn primary" onclick="DevTools.loadDbTables()" style="margin-bottom:14px;margin-top:16px;">刷新表列表</button>
+        <div class="db-layout">
+          <div class="db-table-list" id="dbTableList">
+            <div style="padding:20px;color:#9CA3AF;text-align:center;">点击"刷新表列表"</div>
+          </div>
+          <div class="db-table-data" id="dbTableData">
+            <div class="db-placeholder">← 选择一个表查看数据</div>
+          </div>
+        </div>
+      </div>
+
+    </div><!-- /dev-main-body -->
+  </main>
+
+</div><!-- /dev-desktop-layout -->
+
+<!-- Danger Confirm Modal -->
+<div class="dev-modal-overlay" id="devModal">
+  <div class="dev-modal">
+    <h3 id="devModalTitle">确认操作</h3>
+    <p id="devModalMsg">确定要执行此操作吗？</p>
+    <input type="text" class="modal-input" id="devModalInput" placeholder='输入 "yes" 确认' style="display:none;">
+    <div class="modal-actions">
+      <button class="dev-btn" onclick="DevTools.closeModal()" style="background:#F3F4F6;color:#6B7280;">取消</button>
+      <button class="dev-btn danger" id="devModalConfirm">确认</button>
     </div>
-    <div class="tool-result" id="result-add-test-behaviors"></div>
   </div>
-
-  <div class="dev-tool-card">
-    <div class="tool-title">预计算商品相似度</div>
-    <div class="tool-desc">计算所有在售商品之间的余弦相似度并写入相似度表。数据量大时耗时较长。</div>
-    <div class="tool-row">
-      <button class="btn-admin primary" onclick="devAction('precompute-similarity')">开始计算</button>
-    </div>
-    <div class="tool-result" id="result-precompute-similarity"></div>
-  </div>
-
-  <!-- Embedding 管理 -->
-  <div class="dev-section-title">Embedding 管理</div>
-
-  <div class="dev-tool-card">
-    <div class="tool-title">检查 Embedding 质量</div>
-    <div class="tool-desc">抽样检查同品类和不同品类商品的嵌入向量相似度，评估质量。</div>
-    <div class="tool-row">
-      <button class="btn-admin primary" onclick="devAction('check-embedding-quality')">检查质量</button>
-    </div>
-    <div class="tool-result" id="result-check-embedding-quality"></div>
-  </div>
-
-  <div class="dev-tool-card">
-    <div class="tool-title">备份 Embedding</div>
-    <div class="tool-desc">将所有商品的嵌入向量导出为 JSON 备份文件。</div>
-    <div class="tool-row">
-      <button class="btn-admin primary" onclick="devAction('backup-embeddings')">备份</button>
-    </div>
-    <div class="tool-result" id="result-backup-embeddings"></div>
-  </div>
-
-  <div class="dev-tool-card">
-    <div class="tool-title">恢复 Embedding</div>
-    <div class="tool-desc">从备份文件恢复嵌入向量到数据库。</div>
-    <div class="tool-row">
-      <input type="text" class="tool-input" id="restoreFile" placeholder="备份文件路径" style="width:260px">
-      <button class="btn-admin primary" onclick="devAction('restore-embeddings')">恢复</button>
-    </div>
-    <div class="tool-result" id="result-restore-embeddings"></div>
-  </div>
-
-  <div class="dev-tool-card">
-    <div class="tool-title">批量补充 Embedding</div>
-    <div class="tool-desc">为所有缺少嵌入向量的商品生成基于品类的合成向量。</div>
-    <div class="tool-row">
-      <button class="btn-admin primary" onclick="devAction('batch-embeddings')">批量补充</button>
-    </div>
-    <div class="tool-result" id="result-batch-embeddings"></div>
-  </div>
-
-  <div class="admin-bottom-spacer"></div>
 </div>
-{% endblock %}
 
-{% block extra_js %}
-<script>
-  // 加载统计数据
-  async function loadStats() {
-    try {
-      var resp = await fetch('/admin/api/dev-tools/stats');
-      var data = await resp.json();
-      if (data.code === 0) {
-        var s = data.data;
-        document.getElementById('statUsers').textContent = s.total_users || 0;
-        document.getElementById('statGoods').textContent = s.total_goods || 0;
-        document.getElementById('statEmb').textContent = s.goods_with_emb || 0;
-        document.getElementById('statNoEmb').textContent = s.goods_without_emb || 0;
-        document.getElementById('statWants').textContent = s.total_wants || 0;
-        document.getElementById('statSupport').textContent = s.total_support_convs || 0;
-      }
-    } catch(e) { console.error(e); }
-  }
+<!-- Toast -->
+<div class="dev-toast" id="devToast"></div>
 
-  function showResult(id, msg, ok) {
-    var el = document.getElementById('result-' + id);
-    el.textContent = msg;
-    el.className = 'tool-result show ' + (ok ? 'success' : 'error');
-  }
-
-  async function devAction(action, needConfirm) {
-    if (needConfirm) {
-      if (!confirm('⚠️  确定要执行此操作吗？此操作不可恢复。')) return;
-      var again = prompt('请输入 "yes" 确认:');
-      if (again !== 'yes') { showResult(action, '操作已取消', false); return; }
-    }
-
-    var resultEl = document.getElementById('result-' + action);
-    resultEl.textContent = '执行中...';
-    resultEl.className = 'tool-result show';
-
-    var body = {};
-    if (needConfirm) body.confirm = true;
-    if (action === 'add-test-behaviors') {
-      body.uid = parseInt(document.getElementById('testUid').value) || 3;
-      body.num_wants = parseInt(document.getElementById('testNum').value) || 10;
-    }
-    if (action === 'restore-embeddings') {
-      body.backup_file = document.getElementById('restoreFile').value.trim();
-      if (!body.backup_file) { showResult(action, '请输入备份文件路径', false); return; }
-    }
-
-    try {
-      var resp = await fetch('/admin/api/dev-tools/' + action, {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify(body)
-      });
-      var data = await resp.json();
-      if (data.code === 0) {
-        showResult(action, data.message + (data.data && data.data.output ? '\n\n' + data.data.output : ''), true);
-      } else {
-        showResult(action, data.message, false);
-      }
-    } catch(e) {
-      showResult(action, '网络错误: ' + e.message, false);
-    }
-
-    // 刷新统计数据
-    if (action === 'delete-all-goods' || action === 'fix-goods-status' ||
-        action === 'reset-recommend' || action === 'batch-embeddings') {
-      loadStats();
-    }
-  }
-
-  loadStats();
-</script>
-{% endblock %}
+<script src="{{ url_for('static', filename='js/admin/dev_tools.js') }}"></script>
+</body>
+</html>

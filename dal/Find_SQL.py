@@ -172,7 +172,7 @@ class Find_SQL(MySQL):
                 return cur.fetchall()
 
     def get_found_library(self, status='pending', campus=None, limit=50, offset=0,
-                          claim_status=None):
+                          claim_status=None, hide_claimed_days=None):
         """获取发现者失物库（所有 found_item），可按状态/校区/认领状态筛选。
 
         Args:
@@ -180,6 +180,7 @@ class Find_SQL(MySQL):
             campus: 校区筛选，None 表示不筛选
             claim_status: 认领状态筛选 — 'claimed' / 'unclaimed' / None（全部）
                          使用 LEFT JOIN claim_request 而非不存在的 claimed_by_uid 列
+            hide_claimed_days: 隐藏已被认领超过N天的物品（None=不过滤）
         """
         with self.txn() as conn:
             with conn.cursor() as cur:
@@ -195,6 +196,12 @@ class Find_SQL(MySQL):
                     conditions.append("cr.owner_uid IS NOT NULL")
                 elif claim_status == 'unclaimed':
                     conditions.append("cr.owner_uid IS NULL")
+                if hide_claimed_days is not None:
+                    conditions.append(
+                        "NOT (fi.status = 'claimed' AND ucf.earliest_claim IS NOT NULL "
+                        "AND ucf.earliest_claim < NOW() - INTERVAL %s DAY)"
+                    )
+                    params.append(hide_claimed_days)
                 where = " AND ".join(conditions) if conditions else "1=1"
                 cur.execute(
                     f"SELECT fi.found_id, fi.finder_uid, fi.found_time, fi.found_location, "
@@ -203,6 +210,12 @@ class Find_SQL(MySQL):
                     f"FROM found_item fi "
                     f"JOIN user u ON fi.finder_uid = u.uid "
                     f"LEFT JOIN claim_request cr ON fi.found_id = cr.found_id AND cr.status = 'confirmed' "
+                    f"LEFT JOIN ("
+                    f"  SELECT found_id, MIN(updated_at) AS earliest_claim "
+                    f"  FROM user_claim_found "
+                    f"  WHERE status = 'active' "
+                    f"  GROUP BY found_id"
+                    f") ucf ON fi.found_id = ucf.found_id "
                     f"WHERE {where} "
                     f"ORDER BY fi.create_time DESC "
                     f"LIMIT %s OFFSET %s",
@@ -211,13 +224,14 @@ class Find_SQL(MySQL):
                 return cur.fetchall()
 
     def search_found_items(self, keyword, status='pending', campus=None, limit=100, offset=0,
-                           claim_status=None):
+                           claim_status=None, hide_claimed_days=None):
         """按关键词搜索招领启事（发现物库），使用 LIKE 模糊匹配 location + description。
 
         Args:
             keyword: 搜索关键词
             status: 物品处理状态筛选，None 表示不筛选
             claim_status: 认领状态筛选 — 'claimed' / 'unclaimed' / None（全部）
+            hide_claimed_days: 隐藏已被认领超过N天的物品（None=不过滤）
         """
         like = f"%{keyword}%"
         with self.txn() as conn:
@@ -234,6 +248,12 @@ class Find_SQL(MySQL):
                     conditions.append("cr.owner_uid IS NOT NULL")
                 elif claim_status == 'unclaimed':
                     conditions.append("cr.owner_uid IS NULL")
+                if hide_claimed_days is not None:
+                    conditions.append(
+                        "NOT (fi.status = 'claimed' AND ucf.earliest_claim IS NOT NULL "
+                        "AND ucf.earliest_claim < NOW() - INTERVAL %s DAY)"
+                    )
+                    params.append(hide_claimed_days)
                 where = " AND ".join(conditions)
                 cur.execute(
                     f"SELECT fi.found_id, fi.finder_uid, fi.found_time, fi.found_location, "
@@ -242,6 +262,12 @@ class Find_SQL(MySQL):
                     f"FROM found_item fi "
                     f"JOIN user u ON fi.finder_uid = u.uid "
                     f"LEFT JOIN claim_request cr ON fi.found_id = cr.found_id AND cr.status = 'confirmed' "
+                    f"LEFT JOIN ("
+                    f"  SELECT found_id, MIN(updated_at) AS earliest_claim "
+                    f"  FROM user_claim_found "
+                    f"  WHERE status = 'active' "
+                    f"  GROUP BY found_id"
+                    f") ucf ON fi.found_id = ucf.found_id "
                     f"WHERE {where} "
                     f"ORDER BY fi.create_time DESC "
                     f"LIMIT %s OFFSET %s",

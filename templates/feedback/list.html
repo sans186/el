@@ -114,7 +114,7 @@
 {% block content %}
 <div class="fb-list-page">
     <div class="view-header">
-        <button type="button" class="btn-back" onclick="location.href='{{ url_for('user.user_profile', uid=session.get('uid', 0)) }}'">
+        <button type="button" class="btn-back" onclick="goBack('{{ url_for('user.user_profile', uid=session.get('uid', 0)) }}')">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="15 18 9 12 15 6"/></svg>
             <span>返回</span>
         </button>

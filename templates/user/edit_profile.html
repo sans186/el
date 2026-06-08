@@ -147,7 +147,7 @@
 {% block content %}
 <div class="edit-container">
   <div class="edit-header">
-    <button class="btn-back" onclick="location.href='{{ url_for('user.settings') }}'">
+    <button class="btn-back" onclick="goBack('{{ url_for('user.settings') }}')">
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="15 18 9 12 15 6"/></svg>
     </button>
     <h1>编辑个人资料</h1>

@@ -521,6 +521,351 @@ def api_export_data():
 
 
 # ------------------------------------------------------------------
+# 开发者工具扩展 API
+# ------------------------------------------------------------------
+
+@admin_bp.route("/api/dev-tools/logs")
+@required_admin_api
+def api_dev_logs():
+    """读取最近的应用日志"""
+    import os
+    lines = request.args.get("lines", 200, type=int)
+    lines = max(10, min(lines, 2000))
+    log_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), "logs", "app.log")
+    try:
+        if not os.path.exists(log_path):
+            return jsonify({"code": 0, "data": {"lines": [], "total_lines": 0, "file_size": "0", "message": "日志文件不存在"}})
+        file_size = os.path.getsize(log_path)
+        with open(log_path, "r", encoding="utf-8", errors="replace") as f:
+            all_lines = f.readlines()
+        total = len(all_lines)
+        recent = all_lines[-lines:] if total > lines else all_lines
+        return jsonify({"code": 0, "data": {
+            "lines": [l.rstrip("\n").rstrip("\r") for l in recent],
+            "total_lines": total,
+            "file_size": f"{file_size / 1024:.1f} KB" if file_size < 1024 * 1024 else f"{file_size / (1024 * 1024):.1f} MB"
+        }})
+    except Exception as e:
+        return jsonify({"code": -1, "message": str(e)}), 500
+
+
+@admin_bp.route("/api/dev-tools/system-info")
+@required_admin_api
+def api_system_info():
+    """返回系统诊断信息"""
+    import os, sys, platform, time
+    from flask import current_app
+
+    # 环境变量脱敏
+    sensitive_keys = {"KEY", "SECRET", "PASSWORD", "TOKEN", "PRIVATE"}
+    env_vars = {}
+    for k, v in sorted(os.environ.items()):
+        if any(s in k.upper() for s in sensitive_keys):
+            env_vars[k] = (v[:4] + "***") if len(v) > 4 else "***"
+        else:
+            env_vars[k] = v
+
+    # 包版本
+    packages = {}
+    try:
+        import importlib.metadata
+        for dist in sorted(importlib.metadata.distributions(), key=lambda d: d.metadata["Name"].lower()):
+            name = dist.metadata["Name"]
+            ver = dist.version
+            if any(kw in name.lower() for kw in ["flask", "jinja", "werkzeug", "sql", "mysql", "httpx", "pillow", "numpy", "scikit", "requests"]):
+                packages[name] = ver
+    except Exception:
+        packages = {"error": "无法获取包列表"}
+
+    # DB 信息
+    db_info = {}
+    try:
+        from dal.SQL_config import DB_CONFIG
+        db_info = {
+            "host": DB_CONFIG.get("host", "?"),
+            "port": DB_CONFIG.get("port", "?"),
+            "database": DB_CONFIG.get("database", "?"),
+            "user": DB_CONFIG.get("user", "?"),
+        }
+    except Exception:
+        db_info = {"error": "无法获取数据库配置"}
+
+    return jsonify({"code": 0, "data": {
+        "python": {"version": sys.version, "executable": sys.executable},
+        "platform": {"system": platform.system(), "node": platform.node(), "arch": platform.machine()},
+        "flask": {
+            "debug": current_app.config.get("DEBUG", False),
+            "testing": current_app.config.get("TESTING", False),
+            "secret_key_set": bool(current_app.config.get("SECRET_KEY")),
+            "config_keys": [k for k in current_app.config.keys() if not any(s in k.upper() for s in ("KEY", "SECRET"))][:50]
+        },
+        "database": db_info,
+        "env_vars": env_vars,
+        "packages": packages,
+        "process": {"pid": os.getpid(), "cwd": os.getcwd()}
+    }})
+
+
+@admin_bp.route("/api/dev-tools/routes")
+@required_admin_api
+def api_routes():
+    """返回所有已注册的 Flask 路由"""
+    from flask import current_app
+    routes = []
+    for rule in sorted(current_app.url_map.iter_rules(), key=lambda r: r.rule):
+        if rule.rule.startswith("/static"):
+            continue
+        blueprint = rule.endpoint.split(".")[0] if "." in rule.endpoint else "-"
+        routes.append({
+            "endpoint": rule.endpoint,
+            "methods": sorted([m for m in rule.methods if m not in ("HEAD", "OPTIONS")]),
+            "path": rule.rule,
+            "blueprint": blueprint
+        })
+    return jsonify({"code": 0, "data": {"routes": routes, "total": len(routes)}})
+
+
+@admin_bp.route("/api/dev-tools/db-tables")
+@required_admin_api
+def api_db_tables():
+    """返回数据库表列表及行数"""
+    from dal.Goods_SQL import Goods
+    goods_db = Goods()
+    try:
+        with goods_db.txn() as conn:
+            with conn.cursor() as cur:
+                cur.execute("""
+                    SELECT TABLE_NAME, TABLE_ROWS, ENGINE,
+                           ROUND(DATA_LENGTH / 1024 / 1024, 2) AS size_mb
+                    FROM INFORMATION_SCHEMA.TABLES
+                    WHERE TABLE_SCHEMA = DATABASE()
+                    ORDER BY TABLE_NAME
+                """)
+                tables = []
+                for row in cur.fetchall():
+                    tables.append({
+                        "name": row[0],
+                        "row_count": row[1] or 0,
+                        "engine": row[2] or "?",
+                        "size_mb": row[3] or 0
+                    })
+        return jsonify({"code": 0, "data": {"tables": tables}})
+    except Exception as e:
+        return jsonify({"code": -1, "message": str(e)}), 500
+
+
+@admin_bp.route("/api/dev-tools/db-table/<table_name>")
+@required_admin_api
+def api_db_table_browse(table_name):
+    """浏览指定表的数据（只读）"""
+    from dal.SQL_config import TABLES
+
+    # 白名单验证
+    if table_name not in TABLES:
+        return jsonify({"code": -1, "message": f"不允许访问表: {table_name}"}), 403
+
+    from dal.Goods_SQL import Goods
+    goods_db = Goods()
+    page = request.args.get("page", 1, type=int)
+    limit = request.args.get("limit", 50, type=int)
+    page = max(1, page)
+    limit = max(1, min(limit, 200))
+    offset = (page - 1) * limit
+
+    try:
+        safe_name = table_name  # 已通过白名单验证
+        with goods_db.txn() as conn:
+            with conn.cursor() as cur:
+                # 列信息
+                cur.execute(f"SHOW COLUMNS FROM `{safe_name}`")
+                columns = [{"field": r[0], "type": r[1], "null": r[2],
+                            "key": r[3], "default": str(r[4]) if r[4] is not None else None}
+                           for r in cur.fetchall()]
+
+                # 总行数
+                cur.execute(f"SELECT COUNT(*) FROM `{safe_name}`")
+                total_rows = cur.fetchone()[0]
+
+                # 数据
+                cur.execute(f"SELECT * FROM `{safe_name}` LIMIT {limit} OFFSET {offset}")
+                rows = cur.fetchall()
+                col_names = [c["field"] for c in columns]
+                data = []
+                for row in rows:
+                    item = {}
+                    for i, val in enumerate(row):
+                        # 二进制/大字段截断
+                        if isinstance(val, bytes):
+                            item[col_names[i]] = f"<binary {len(val)} bytes>"
+                        elif isinstance(val, str) and len(val) > 500:
+                            item[col_names[i]] = val[:500] + "..."
+                        else:
+                            item[col_names[i]] = val
+                    data.append(item)
+
+        return jsonify({"code": 0, "data": {
+            "table": table_name,
+            "columns": columns,
+            "rows": data,
+            "total_rows": total_rows,
+            "page": page,
+            "limit": limit,
+            "total_pages": max(1, (total_rows + limit - 1) // limit)
+        }})
+    except Exception as e:
+        return jsonify({"code": -1, "message": str(e)}), 500
+
+
+@admin_bp.route("/api/dev-tools/sql-query", methods=["POST"])
+@required_admin_api
+def api_sql_query():
+    """安全 SQL 查询控制台（仅允许 SELECT）"""
+    import re
+    from dal.SQL_config import TABLES
+
+    data = request.get_json() or {}
+    sql = data.get("sql", "").strip()
+    if not sql:
+        return jsonify({"code": -1, "message": "请输入 SQL 语句"}), 400
+
+    # 安全检查：只允许 SELECT
+    cleaned = re.sub(r'/\*.*?\*/', '', sql, flags=re.DOTALL)
+    cleaned = re.sub(r'--[^\n]*', '', cleaned)
+    first_word = cleaned.strip().upper().split()[0] if cleaned.strip().split() else ""
+    if first_word != "SELECT":
+        return jsonify({"code": -1, "message": "仅允许 SELECT 查询"}), 403
+
+    # 禁止危险关键字
+    dangerous = ["INTO OUTFILE", "INTO DUMPFILE", "FOR UPDATE", "LOCK IN SHARE MODE",
+                 "INFORMATION_SCHEMA", "SLEEP(", "BENCHMARK("]
+    upper_sql = cleaned.upper()
+    for kw in dangerous:
+        if kw in upper_sql:
+            return jsonify({"code": -1, "message": f"禁止使用: {kw}"}), 403
+
+    # 验证表名在白名单中
+    for table_name in TABLES:
+        if table_name.lower() in cleaned.lower():
+            break
+    else:
+        return jsonify({"code": -1, "message": "查询中未找到允许的表名"}), 403
+
+    # 强制 LIMIT
+    if "LIMIT" not in upper_sql:
+        sql = sql.rstrip(";").strip() + " LIMIT 200"
+
+    from dal.Goods_SQL import Goods
+    goods_db = Goods()
+    try:
+        with goods_db.txn() as conn:
+            with conn.cursor() as cur:
+                cur.execute(sql)
+                columns = [{"field": d[0], "type": str(d[1])} for d in cur.description] if cur.description else []
+                rows = cur.fetchall()
+                col_names = [c["field"] for c in columns]
+                data = []
+                for row in rows:
+                    item = {}
+                    for i, val in enumerate(row):
+                        if isinstance(val, bytes):
+                            item[col_names[i]] = f"<binary {len(val)} bytes>"
+                        elif isinstance(val, str) and len(val) > 500:
+                            item[col_names[i]] = val[:500] + "..."
+                        else:
+                            item[col_names[i]] = val
+                    data.append(item)
+        return jsonify({"code": 0, "data": {
+            "columns": columns,
+            "rows": data,
+            "row_count": len(data),
+            "sql": sql
+        }})
+    except Exception as e:
+        return jsonify({"code": -1, "message": str(e)}), 500
+
+
+@admin_bp.route("/api/dev-tools/health")
+@required_admin_api
+def api_health_check():
+    """系统健康检查"""
+    import os, sys, platform, time
+    from pathlib import Path
+
+    result = {
+        "time": time.strftime("%Y-%m-%d %H:%M:%S"),
+        "checks": []
+    }
+
+    # DB 连接检查
+    try:
+        from dal.Goods_SQL import Goods
+        db = Goods()
+        with db.txn() as conn:
+            with conn.cursor() as cur:
+                start = time.time()
+                cur.execute("SELECT 1")
+                elapsed = round((time.time() - start) * 1000, 1)
+        result["checks"].append({"name": "数据库连接", "ok": True, "detail": f"{elapsed}ms"})
+    except Exception as e:
+        result["checks"].append({"name": "数据库连接", "ok": False, "detail": str(e)[:60]})
+
+    # 磁盘检查
+    try:
+        base = Path(__file__).resolve().parent.parent
+        for label, subpath in [("项目根目录", "."), ("上传目录", "static/users"), ("日志目录", "logs")]:
+            p = base / subpath
+            exists = p.exists()
+            if exists:
+                try:
+                    stat = os.statvfs(str(p))
+                    free_gb = round((stat.f_frsize * stat.f_bavail) / (1024 ** 3), 1)
+                    total_gb = round((stat.f_frsize * stat.f_blocks) / (1024 ** 3), 1)
+                    detail = f"可用 {free_gb} GB / 共 {total_gb} GB"
+                except Exception:
+                    detail = "存在"
+            else:
+                detail = "不存在"
+                if subpath == "logs":
+                    try:
+                        p.mkdir(parents=True, exist_ok=True)
+                        detail = "已创建"
+                    except Exception:
+                        pass
+            result["checks"].append({
+                "name": label, "ok": exists or detail == "已创建",
+                "detail": detail
+            })
+    except Exception as e:
+        result["checks"].append({"name": "磁盘检查", "ok": False, "detail": str(e)[:60]})
+
+    # 进程信息
+    try:
+        import psutil
+        proc = psutil.Process(os.getpid())
+        mem_mb = round(proc.memory_info().rss / (1024 * 1024), 1)
+        cpu = proc.cpu_percent(interval=0.1)
+        uptime = time.time() - proc.create_time()
+        uptime_str = f"{int(uptime // 86400)}天 {int((uptime % 86400) // 3600)}小时 {int((uptime % 3600) // 60)}分钟"
+        result["checks"].append({"name": "进程", "ok": True,
+                                "detail": f"内存 {mem_mb}MB | CPU {cpu}% | 运行 {uptime_str}"})
+    except ImportError:
+        result["checks"].append({"name": "进程", "ok": True,
+                                "detail": f"PID {os.getpid()} (安装 psutil 可查看更多)"})
+    except Exception as e:
+        result["checks"].append({"name": "进程", "ok": True, "detail": str(e)[:60]})
+
+    # Python 版本
+    result["checks"].append({"name": "Python", "ok": True,
+                            "detail": f"{sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}"})
+
+    # 整体状态
+    all_ok = all(c["ok"] for c in result["checks"])
+    result["status"] = "healthy" if all_ok else "degraded"
+
+    return jsonify({"code": 0, "data": result})
+
+
+# ------------------------------------------------------------------
 # 客服聊天 API
 # ------------------------------------------------------------------
 

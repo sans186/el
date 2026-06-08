@@ -223,10 +223,12 @@ def api_list():
                 db_claim_status = claim_status if claim_status in ('claimed', 'unclaimed') else None
                 if keyword:
                     rows = db.search_found_items(keyword, status=db_status, campus=campus,
-                                                 claim_status=db_claim_status, limit=100, offset=0)
+                                                 claim_status=db_claim_status, limit=100, offset=0,
+                                                 hide_claimed_days=3)
                 else:
                     rows = db.get_found_library(status=db_status, campus=campus,
-                                                claim_status=db_claim_status, limit=100, offset=0)
+                                                claim_status=db_claim_status, limit=100, offset=0,
+                                                hide_claimed_days=3)
             except Exception as db_err:
                 import traceback
                 print('[lost.py] 招领数据库查询失败:')
@@ -320,7 +322,14 @@ def api_categories():
 def api_claim():
     """认领物品（需要登录）。
     Body JSON: {"item_type": "found"|"lost", "item_id": 123}
-    响应: {"code": 0, "message": "认领成功", "claimed": true}
+    响应: {
+        "code": 0/-1,
+        "claimed": true/false,
+        "claim_count": int,
+        "reason": "duplicate"|"blocked"|null,
+        "message": str,
+        "chat_conv_id": int|null  # 第二人认领时自动创建的聊天ID
+    }
     """
     uid = session.get('uid')
     if not uid:
@@ -335,11 +344,15 @@ def api_claim():
     try:
         from dal.Both_find_and_lost import Both_find_and_lost
         db = Both_find_and_lost()
-        ok = db.claim_item(item_type, item_id, uid)
-        if ok:
-            return jsonify({'code': 0, 'message': '认领成功', 'claimed': True})
-        else:
-            return jsonify({'code': 0, 'message': '该物品已被他人认领', 'claimed': False})
+        result = db.claim_item(item_type, item_id, uid)
+        return jsonify({
+            'code': 0,
+            'claimed': result['success'],
+            'claim_count': result['claim_count'],
+            'reason': result['reason'],
+            'message': result['message'],
+            'chat_conv_id': result['chat_conv_id'],
+        })
     except Exception as e:
         return jsonify({'code': -1, 'message': str(e)}), 500
 
@@ -348,6 +361,13 @@ def api_claim():
 def api_unclaim():
     """取消认领。
     Body JSON: {"item_type": "found"|"lost", "item_id": 123}
+    响应: {
+        "code": 0/-1,
+        "unclaimed": true/false,
+        "remaining_count": int,
+        "message": str,
+        "slot_opened": bool
+    }
     """
     uid = session.get('uid')
     if not uid:
@@ -362,8 +382,14 @@ def api_unclaim():
     try:
         from dal.Both_find_and_lost import Both_find_and_lost
         db = Both_find_and_lost()
-        ok = db.unclaim_item(item_type, item_id, uid)
-        return jsonify({'code': 0, 'message': '已取消认领' if ok else '没有可取消的认领', 'unclaimed': ok})
+        result = db.unclaim_item(item_type, item_id, uid)
+        return jsonify({
+            'code': 0,
+            'unclaimed': result['success'],
+            'remaining_count': result['remaining_count'],
+            'message': result['message'],
+            'slot_opened': result['slot_opened'],
+        })
     except Exception as e:
         return jsonify({'code': -1, 'message': str(e)}), 500
 
@@ -467,21 +493,66 @@ def api_detail(item_id):
                     'found' if item_type == 'found' else 'lost',
                     item_id, current_uid_for_claim
                 )
-                item['is_claimed_global'] = cross_db.is_item_claimed(
+                item['active_claim_count'] = cross_db.get_active_claim_count(
+                    'found' if item_type == 'found' else 'lost',
+                    item_id
+                )
+                item['active_claimants'] = cross_db.get_active_claimants(
                     'found' if item_type == 'found' else 'lost',
                     item_id
                 )
             else:
                 item['is_claimed_by_me'] = False
-                item['is_claimed_global'] = False
+                item['active_claim_count'] = 0
+                item['active_claimants'] = []
         except Exception:
             # 新表尚未创建时回退
             item['is_claimed_by_me'] = item.get('claimed_by_me', False)
-            item['is_claimed_global'] = item.get('is_claimed', False)
+            item['active_claim_count'] = 1 if item.get('is_claimed', False) else 0
+            item['active_claimants'] = []
 
         return jsonify({'code': 0, 'data': item})
     except Exception as e:
         return jsonify({'code': -1, 'message': str(e)})
+
+
+# ─── API: 获取物品认领状态（供详情页轮询） ──
+
+@lost_bp.route('/api/claim-status/<int:item_id>')
+def api_claim_status(item_id):
+    """获取物品的认领状态。
+    Query params:
+      type: 'found' | 'lost' (default: 'found')
+    响应: {
+        "code": 0,
+        "data": {
+            "active_claim_count": int,
+            "is_claimed_by_me": bool,
+            "active_claimants": [{"uid": int, "claimed_at": str}, ...]
+        }
+    }
+    """
+    item_type = request.args.get('type', 'found')
+    if item_type not in ('found', 'lost'):
+        return jsonify({'code': -1, 'message': '参数错误'}), 400
+
+    current_uid = session.get('uid')
+    try:
+        from dal.Both_find_and_lost import Both_find_and_lost
+        db = Both_find_and_lost()
+        claim_count = db.get_active_claim_count(item_type, item_id)
+        is_claimed_by_me = db.check_claimed_by_user(item_type, item_id, current_uid) if current_uid else False
+        claimants = db.get_active_claimants(item_type, item_id)
+        return jsonify({
+            'code': 0,
+            'data': {
+                'active_claim_count': claim_count,
+                'is_claimed_by_me': is_claimed_by_me,
+                'active_claimants': claimants,
+            }
+        })
+    except Exception as e:
+        return jsonify({'code': -1, 'message': str(e)}), 500
 
 
 # ─── API: 认领 / 取消认领（直接操作 found_item 的 claimed_by_uid / claimed_at） ──

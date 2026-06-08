@@ -251,7 +251,7 @@
 <div class="chat-room-page">
     <!-- 顶栏 -->
     <div class="chat-room-header">
-        <button class="chat-room-back" onclick="window.history.back()" aria-label="返回">
+        <button class="chat-room-back" onclick="goBack('/chat/list')" aria-label="返回">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="15 18 9 12 15 6"/></svg>
         </button>
         {% if other_uid %}
@@ -295,9 +295,15 @@
                     <div class="msg-divider">{{ msg_date }}</div>
                 {% endif %}
                 <div class="msg-row {% if m['sender_uid'] == current_uid %}mine{% else %}other{% endif %}">
-                    <div class="msg-avatar-sm {% if m['sender_uid'] == current_uid %}mine{% else %}other{% endif %}">
+                    {% if m['sender_uid'] == current_uid %}
+                    <div class="msg-avatar-sm mine">
                         {{ m.get('username', '?')[0] | upper if m.get('username') else '?' }}
                     </div>
+                    {% else %}
+                    <a href="{{ url_for('user.user_profile', uid=m['sender_uid']) }}" class="msg-avatar-sm other" style="text-decoration:none;cursor:pointer" title="查看{{ m.get('username', '对方') }}的主页">
+                        {{ m.get('username', '?')[0] | upper if m.get('username') else '?' }}
+                    </a>
+                    {% endif %}
                     <div>
                         <div class="msg-bubble">{{ m['content'] }}</div>
                         <div class="msg-time-text">{{ m.get('created_at', '')[-8:-3] if m.get('created_at') else '' }}</div>
@@ -412,10 +418,14 @@
         row.className = 'msg-row ' + (isMine ? 'mine' : 'other');
 
         var avatarLetter = (m.username || '?')[0].toUpperCase();
+        var avatarHtml;
+        if (isMine) {
+            avatarHtml = '<div class="msg-avatar-sm mine">' + escHtml(avatarLetter) + '</div>';
+        } else {
+            avatarHtml = '<a href="/user/' + m.sender_uid + '" class="msg-avatar-sm other" style="text-decoration:none;cursor:pointer" title="查看' + escHtml(m.username || '对方') + '的主页">' + escHtml(avatarLetter) + '</a>';
+        }
         row.innerHTML =
-            '<div class="msg-avatar-sm ' + (isMine ? 'mine' : 'other') + '">' +
-                escHtml(avatarLetter) +
-            '</div>' +
+            avatarHtml +
             '<div>' +
                 '<div class="msg-bubble">' + escHtml(m.content) + '</div>' +
                 '<div class="msg-time-text">' + escHtml((m.created_at || '').substring(11, 16)) + '</div>' +

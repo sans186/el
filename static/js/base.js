@@ -183,6 +183,21 @@ const Router = {
   }
 };
 
+// ─── goBack: 智能返回上一级页面 ────────────────────
+// 优先使用浏览器历史记录返回；若无同源历史则回退到指定 URL
+function goBack(fallbackUrl) {
+  try {
+    if (document.referrer) {
+      var refOrigin = new URL(document.referrer).origin;
+      if (refOrigin === window.location.origin && window.history.length > 1) {
+        window.history.back();
+        return;
+      }
+    }
+  } catch (e) {}
+  window.location.href = fallbackUrl;
+}
+
 // ─── Helpers ──────────────────────────────────────
 function tagHTML(status) {
   const map = {

@@ -2,96 +2,115 @@
 {% block title %}{{ profile_user.username or '用户' }} 的主页 — 404 Has Found{% endblock %}
 {% block extra_css %}
 <style>
+  :root {
+    --primary: #E8734A;
+    --primary-light: #f4a261;
+    --primary-soft: rgba(232,115,74,0.08);
+    --text-main: #222;
+    --text-secondary: #555;
+    --text-muted: #888;
+    --bg-card: #fff;
+    --radius-lg: 20px;
+    --radius-md: 16px;
+    --radius-sm: 12px;
+    --shadow-soft: 0 2px 12px rgba(0,0,0,0.04);
+    --transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
   .profile-screen { padding: 0; }
   .section-bottom-spacer { height: 90px; }
 
-  /* ========== Hero Card ========== */
+  /* ---------- Hero Card ---------- */
   .profile-hero-card {
     margin: 16px;
     background: linear-gradient(135deg, #FFF0EB 0%, #FFE8E0 35%, #FFFDF5 70%);
-    border-radius: 20px;
-    padding: 28px 20px 24px;
+    border-radius: var(--radius-lg);
+    padding: 32px 20px 28px;
     display: flex;
     flex-direction: column;
     align-items: center;
     text-align: center;
-    gap: 10px;
-    border: 1.5px solid rgba(232,115,74,0.08);
+    gap: 12px;
+    border: 1.5px solid var(--primary-soft);
     position: relative;
     overflow: hidden;
+    box-shadow: var(--shadow-soft);
   }
   .profile-hero-card::after {
     content: '';
     position: absolute;
     right: -30px; top: -30px;
     width: 140px; height: 140px;
-    background: radial-gradient(circle, rgba(232,115,74,0.05) 0%, transparent 70%);
+    background: radial-gradient(circle, rgba(232,115,74,0.06) 0%, transparent 70%);
     border-radius: 50%;
     pointer-events: none;
   }
 
   .profile-avatar {
-    width: 72px; height: 72px;
+    width: 76px; height: 76px;
     border-radius: 50%;
-    background: linear-gradient(135deg, #E8734A, #f4a261);
+    background: linear-gradient(135deg, var(--primary), var(--primary-light));
     display: flex;
     align-items: center;
     justify-content: center;
-    box-shadow: 0 4px 16px rgba(232,115,74,0.3);
+    box-shadow: 0 6px 20px rgba(232,115,74,0.35);
     position: relative;
     z-index: 1;
+    overflow: hidden;
   }
   .profile-name {
-    font-size: 20px;
+    font-size: 22px;
     font-weight: 700;
-    color: #222;
+    color: var(--text-main);
     position: relative;
     z-index: 1;
     margin: 0;
   }
   .profile-subtitle {
-    font-size: 12px;
-    color: #888;
+    font-size: 13px;
+    color: var(--text-muted);
     margin-top: 2px;
     position: relative;
     z-index: 1;
+    min-height: 16px;
   }
   .profile-badge {
     background: linear-gradient(135deg, #FFFBEB, #FEF3C7);
     color: #92400E;
     font-size: 12px;
     font-weight: 700;
-    padding: 4px 14px;
+    padding: 5px 16px;
     border-radius: 50px;
     border: 1px solid #FCD34D;
     display: inline-block;
     position: relative;
     z-index: 1;
+    box-shadow: 0 2px 6px rgba(252, 211, 77, 0.2);
   }
   .profile-score {
     position: relative;
     z-index: 1;
   }
   .score-num {
-    font-size: 40px;
+    font-size: 44px;
     font-weight: 800;
-    color: #E8734A;
+    color: var(--primary);
     letter-spacing: -1px;
   }
   .score-unit {
     font-size: 14px;
-    color: #999;
+    color: var(--text-muted);
     font-weight: 600;
     margin-left: 4px;
   }
 
-  /* ========== Settings gear & msg buttons ========== */
+  /* ---------- Top-right buttons ---------- */
   .btn-icon-topright {
     position: absolute;
-    top: 14px; right: 14px;
-    width: 36px; height: 36px;
+    top: 16px; right: 16px;
+    width: 38px; height: 38px;
     border-radius: 50%;
-    background: rgba(255,255,255,0.8);
+    background: rgba(255,255,255,0.9);
     border: 1.5px solid #eee;
     display: flex;
     align-items: center;
@@ -99,36 +118,36 @@
     cursor: pointer;
     z-index: 5;
     color: #666;
-    transition: all 0.2s;
+    transition: var(--transition);
     backdrop-filter: blur(6px);
   }
   .btn-icon-topright:active {
-    background: rgba(255,255,255,0.95);
+    background: rgba(255,255,255,1);
     transform: scale(0.92);
   }
 
   .btn-msg-visitor {
     position: absolute;
-    top: 14px; right: 14px;
-    height: 36px;
-    padding: 0 14px;
+    top: 16px; right: 16px;
+    height: 38px;
+    padding: 0 16px;
     border: none;
-    background: rgba(255,255,255,0.2);
+    background: rgba(255,255,255,0.25);
     backdrop-filter: blur(6px);
-    border-radius: 18px;
+    border-radius: 19px;
     display: flex;
     align-items: center;
     gap: 6px;
     cursor: pointer;
-    color: #E8734A;
+    color: var(--primary);
     font-size: 13px;
     font-weight: 600;
     z-index: 5;
-    transition: background 0.2s;
+    transition: var(--transition);
   }
-  .btn-msg-visitor:active { background: rgba(255,255,255,0.4); }
+  .btn-msg-visitor:active { background: rgba(255,255,255,0.45); }
 
-  /* ========== Display Mode – center all children ========== */
+  /* ---------- Display Mode ---------- */
   #profile-display {
     display: flex;
     flex-direction: column;
@@ -136,31 +155,29 @@
     width: 100%;
   }
 
-  /* ========== Avatar + Edit button wrapper ========== */
   .avatar-edit-wrapper {
     position: relative;
     display: inline-block;
     z-index: 1;
   }
 
-  /* ========== Edit button on avatar top-right ========== */
   .btn-edit-avatar {
     position: absolute;
-    top: -2px;
-    right: -2px;
-    width: 28px;
-    height: 28px;
+    top: 0;
+    right: 0;
+    width: 30px;
+    height: 30px;
     border-radius: 50%;
     background: #fff;
     border: 2px solid #fff;
-    box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+    box-shadow: 0 3px 10px rgba(0,0,0,0.18);
     display: flex;
     align-items: center;
     justify-content: center;
     cursor: pointer;
-    color: #E8734A;
+    color: var(--primary);
     z-index: 10;
-    transition: transform 0.15s, box-shadow 0.15s;
+    transition: var(--transition);
     padding: 0;
   }
   .btn-edit-avatar:active {
@@ -168,7 +185,7 @@
     box-shadow: 0 1px 4px rgba(0,0,0,0.1);
   }
 
-  /* ========== Edit Form (inline on profile) ========== */
+  /* ---------- Edit Form ---------- */
   #profile-edit {
     position: relative;
     z-index: 1;
@@ -177,104 +194,106 @@
   .profile-edit-form {
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: 14px;
     width: 100%;
     text-align: left;
   }
   .profile-edit-form label {
     font-size: 13px;
     font-weight: 600;
-    color: #555;
-    margin-bottom: -8px;
+    color: var(--text-secondary);
+    margin-bottom: -6px;
   }
   .profile-edit-form input,
   .profile-edit-form select {
     width: 100%;
-    padding: 10px 12px;
+    padding: 12px 14px;
     border: 1.5px solid #e5e7eb;
-    border-radius: 10px;
+    border-radius: 12px;
     font-size: 14px;
-    background: #fff;
+    background: var(--bg-card);
     box-sizing: border-box;
-    transition: border-color 0.2s;
+    transition: var(--transition);
     -webkit-appearance: none;
     appearance: none;
   }
   .profile-edit-form select {
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23999' stroke-width='2'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
     background-repeat: no-repeat;
-    background-position: right 10px center;
-    padding-right: 32px;
+    background-position: right 12px center;
+    padding-right: 36px;
   }
   .profile-edit-form input:focus,
   .profile-edit-form select:focus {
     outline: none;
-    border-color: #E8734A;
-    box-shadow: 0 0 0 2px rgba(232,115,74,0.08);
+    border-color: var(--primary);
+    box-shadow: 0 0 0 3px rgba(232,115,74,0.1);
   }
   .profile-edit-form button[type="submit"] {
     width: 100%;
-    padding: 12px;
-    background: linear-gradient(135deg, #E8734A, #f4a261);
+    padding: 14px;
+    background: linear-gradient(135deg, var(--primary), var(--primary-light));
     color: #fff;
     border: none;
-    border-radius: 12px;
+    border-radius: 14px;
     font-size: 15px;
     font-weight: 700;
     cursor: pointer;
-    transition: opacity 0.15s;
-    margin-top: 4px;
+    transition: opacity 0.2s;
+    margin-top: 6px;
+    box-shadow: 0 4px 12px rgba(232,115,74,0.25);
   }
   .profile-edit-form button[type="submit"]:active { opacity: 0.85; }
 
-  /* ========== Stats Bar ========== */
+  /* ---------- Stats Bar ---------- */
   .profile-stats-bar {
     display: flex;
     justify-content: space-around;
     margin: 0 16px;
-    padding: 16px 8px;
-    background: #fff;
-    border-radius: 14px;
-    box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+    padding: 20px 10px;
+    background: var(--bg-card);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-soft);
   }
-  .stat-item { text-align: center; flex: 1; }
+  .stat-item { text-align: center; flex: 1; min-width: 0; }
   .stat-num {
     display: block;
     font-size: 20px;
     font-weight: 700;
-    color: #333;
+    color: var(--text-main);
   }
   .stat-label {
     display: block;
     font-size: 11px;
-    color: #999;
-    margin-top: 2px;
+    color: var(--text-muted);
+    margin-top: 4px;
+    white-space: nowrap;
   }
 
-  /* ========== Menu List ========== */
+  /* ---------- Menu List ---------- */
   .profile-menu-list {
     margin: 16px;
-    background: #fff;
-    border-radius: 16px;
+    background: var(--bg-card);
+    border-radius: var(--radius-md);
     overflow: hidden;
-    box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+    box-shadow: var(--shadow-soft);
   }
   .profile-menu-item {
     display: flex;
     align-items: center;
     gap: 12px;
-    padding: 14px 16px;
+    padding: 16px;
     text-decoration: none;
     color: inherit;
-    border-bottom: 1px solid #f5f5f5;
-    transition: background 0.15s;
+    border-bottom: 1px solid #f8f8f8;
+    transition: var(--transition);
     cursor: pointer;
   }
   .profile-menu-item:last-child { border-bottom: none; }
-  .profile-menu-item:active { background: #fafafa; }
+  .profile-menu-item:active { background: #fafafa; transform: scale(0.99); }
   .pm-icon-sm {
-    width: 38px; height: 38px;
-    border-radius: 10px;
+    width: 40px; height: 40px;
+    border-radius: var(--radius-sm);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -282,7 +301,7 @@
   }
   .pm-badge-sm {
     background: #fff0eb;
-    color: #E8734A;
+    color: var(--primary);
     font-size: 11px;
     font-weight: 700;
     padding: 2px 8px;
@@ -291,43 +310,50 @@
   }
   .profile-menu-item span:first-of-type {
     flex: 1;
-    font-size: 14px;
+    font-size: 15px;
     font-weight: 600;
   }
 
-  /* ========== Section headings ========== */
+  /* ---------- Section headings ---------- */
   .section-heading {
-    font-size: 15px;
+    font-size: 16px;
     font-weight: 700;
-    color: #333;
-    margin: 0 16px 10px;
+    color: var(--text-main);
+    margin: 0 16px 12px;
   }
 
-  /* ========== Medal Scroll ========== */
+  /* ---------- Medal Scroll ---------- */
   .medal-scroll {
     display: flex;
-    gap: 10px;
+    gap: 12px;
     overflow-x: auto;
-    padding: 0 16px 4px;
+    padding: 0 16px 8px;
     -webkit-overflow-scrolling: touch;
   }
   .medal-scroll::-webkit-scrollbar { display: none; }
   .medal-item {
-    min-width: 80px;
-    padding: 14px 10px;
-    border-radius: 12px;
+    min-width: 86px;
+    padding: 16px 12px;
+    border-radius: var(--radius-sm);
     text-align: center;
     flex-shrink: 0;
+    background: var(--bg-card);
+    box-shadow: var(--shadow-soft);
   }
-  .medal-item-icon { font-size: 28px; margin-bottom: 4px; }
-  .medal-item-title { font-size: 13px; font-weight: 600; color: #333; }
-  .medal-item-desc { font-size: 11px; color: #999; margin-top: 2px; }
+  .medal-item-icon { font-size: 30px; margin-bottom: 6px; }
+  .medal-item-title { font-size: 13px; font-weight: 600; color: var(--text-main); }
+  .medal-item-desc { font-size: 11px; color: var(--text-muted); margin-top: 2px; }
+  .medal-empty { text-align: center; padding: 30px 0; color: var(--text-muted); font-size: 14px; width: 100%; display: flex; flex-direction: column; align-items: center; gap: 8px; }
 
-  /* ========== Timeline ========== */
+  /* ---------- Timeline ---------- */
   .timeline-log {
     display: flex;
     flex-direction: column;
     margin: 0 16px;
+    background: var(--bg-card);
+    border-radius: var(--radius-sm);
+    padding: 12px 16px;
+    box-shadow: var(--shadow-soft);
   }
   .log-item {
     display: flex;
@@ -335,74 +361,82 @@
     gap: 12px;
     padding: 12px 0;
     border-bottom: 1px solid #f5f5f5;
-    font-size: 13px;
-    color: #555;
+    font-size: 14px;
+    color: var(--text-secondary);
   }
   .log-item:last-child { border-bottom: none; }
   .log-dot {
     width: 8px; height: 8px;
     border-radius: 50%;
-    background: #E8734A;
+    background: var(--primary);
     flex-shrink: 0;
   }
-  .log-time { color: #999; font-size: 12px; flex-shrink: 0; margin-left: auto; }
+  .log-time { color: var(--text-muted); font-size: 12px; flex-shrink: 0; margin-left: auto; }
+  .timeline-empty { text-align: center; padding: 30px 0; color: var(--text-muted); font-size: 14px; display: flex; flex-direction: column; align-items: center; gap: 8px; }
 
-  /* ========== Visitor Goods Section ========== */
+  /* ---------- Goods Section ---------- */
   .user-goods-section {
     margin: 16px;
   }
   .goods-grid {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 12px;
   }
   .goods-card-sm {
     display: flex;
     align-items: center;
-    padding: 12px 14px;
-    background: #fff;
-    border-radius: 12px;
-    box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+    padding: 16px;
+    background: var(--bg-card);
+    border-radius: var(--radius-sm);
+    box-shadow: var(--shadow-soft);
     text-decoration: none;
     color: inherit;
-    transition: transform 0.15s;
+    transition: var(--transition);
   }
   .goods-card-sm:active { transform: scale(0.98); }
   .goods-card-sm .gcs-info { flex: 1; min-width: 0; }
   .goods-card-sm .gcs-title {
-    font-size: 14px;
+    font-size: 15px;
     font-weight: 600;
-    color: #333;
+    color: var(--text-main);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
   }
   .goods-card-sm .gcs-meta {
     font-size: 12px;
-    color: #999;
-    margin-top: 2px;
+    color: var(--text-muted);
+    margin-top: 4px;
   }
   .goods-card-sm .gcs-price {
-    font-size: 16px;
+    font-size: 17px;
     font-weight: 700;
-    color: #E8734A;
+    color: var(--primary);
     flex-shrink: 0;
     margin-left: 12px;
   }
   .goods-empty {
     text-align: center;
-    padding: 30px 0;
-    color: #999;
+    padding: 40px 0;
+    color: var(--text-muted);
     font-size: 14px;
+    background: var(--bg-card);
+    border-radius: var(--radius-sm);
+    box-shadow: var(--shadow-soft);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
   }
 
-  /* ========== Settings Panel Modal ========== */
+  /* ---------- Settings Modal ---------- */
   .settings-panel-modal {
     display: none;
     position: fixed;
     top: 0; left: 0;
     width: 100%; height: 100%;
-    background: rgba(0,0,0,0.45);
+    background: rgba(0,0,0,0.5);
     backdrop-filter: blur(4px);
     z-index: 1100;
     justify-content: center;
@@ -411,45 +445,49 @@
   .settings-panel-modal.active { display: flex; }
   .settings-panel-content {
     width: 85%;
-    max-width: 320px;
-    background: #fff;
-    border-radius: 20px;
+    max-width: 340px;
+    background: var(--bg-card);
+    border-radius: var(--radius-lg);
     overflow: hidden;
-    animation: fadeUp 0.2s ease;
+    animation: fadeUp 0.3s ease;
   }
   @keyframes fadeUp {
-    from { transform: translateY(20px); opacity: 0; }
+    from { transform: translateY(24px); opacity: 0; }
     to { transform: translateY(0); opacity: 1; }
   }
   .settings-panel-item {
     display: flex;
     align-items: center;
-    padding: 16px 20px;
+    padding: 18px 20px;
     border-bottom: 1px solid #f0f0f0;
     cursor: pointer;
-    transition: background 0.15s;
+    transition: var(--transition);
   }
   .settings-panel-item:active { background: #f5f5f5; }
   .settings-panel-item:last-child { border-bottom: none; }
   .settings-panel-icon { width: 28px; margin-right: 14px; text-align: center; font-size: 20px; }
-  .settings-panel-label { flex: 1; font-size: 16px; font-weight: 500; color: #333; }
-  .cancel-item { margin-top: 10px; background: #fff; border-radius: 20px; }
+  .settings-panel-label { flex: 1; font-size: 16px; font-weight: 500; color: var(--text-main); }
+  .cancel-item { margin-top: 12px; background: var(--bg-card); border-radius: var(--radius-lg); }
 </style>
 {% endblock %}
 
 {% block content %}
 <section class="screen profile-screen active" id="screen-personal">
   <div class="profile-hero-card">
-    <!-- ========== 展示模式 ========== -->
     <div id="profile-display">
       {% set avatar_url = url_for('static', filename='users/' ~ (profile_user.uid|string) ~ '/avatar.jpg') %}
       {% if is_self %}
+      <button class="btn-icon-topright" id="btn-open-settings" aria-label="设置">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+        </svg>
+      </button>
       <div class="avatar-edit-wrapper">
-        <div class="profile-avatar" style="overflow:hidden;position:relative;">
+        <div class="profile-avatar">
           <img src="{{ avatar_url }}" alt="" id="profileAvatarImg"
-               style="width:100%;height:100%;border-radius:50%;object-fit:cover;"
+               style="width:100%;height:100%;object-fit:cover;"
                onerror="this.style.display='none';document.getElementById('profileAvatarFallback').style.display='flex';">
-          <span id="profileAvatarFallback" style="display:none;position:absolute;top:0;left:0;width:100%;height:100%;align-items:center;justify-content:center;font-size:34px;color:#fff;font-weight:700;">{{ profile_user.username[0] if profile_user.username else '用' }}</span>
+          <span id="profileAvatarFallback" style="display:none;position:absolute;inset:0;align-items:center;justify-content:center;font-size:36px;color:#fff;font-weight:700;">{{ profile_user.username[0] if profile_user.username and profile_user.username|length > 0 else '用' }}</span>
         </div>
         <button class="btn-edit-avatar" id="btn-edit-profile" aria-label="编辑资料">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
@@ -465,41 +503,40 @@
         </svg>
         发消息
       </button>
-      <div class="profile-avatar" style="overflow:hidden;position:relative;">
+      <div class="profile-avatar">
         <img src="{{ avatar_url }}" alt="" id="profileAvatarImg"
-             style="width:100%;height:100%;border-radius:50%;object-fit:cover;"
+             style="width:100%;height:100%;object-fit:cover;"
              onerror="this.style.display='none';document.getElementById('profileAvatarFallback').style.display='flex';">
-        <span id="profileAvatarFallback" style="display:none;position:absolute;top:0;left:0;width:100%;height:100%;align-items:center;justify-content:center;font-size:34px;color:#fff;font-weight:700;">{{ profile_user.username[0] if profile_user.username else '用' }}</span>
+        <span id="profileAvatarFallback" style="display:none;position:absolute;inset:0;align-items:center;justify-content:center;font-size:36px;color:#fff;font-weight:700;">{{ profile_user.username[0] if profile_user.username and profile_user.username|length > 0 else '用' }}</span>
       </div>
       {% else %}
-      <div class="profile-avatar" style="overflow:hidden;position:relative;">
+      <div class="profile-avatar">
         <img src="{{ avatar_url }}" alt="" id="profileAvatarImg"
-             style="width:100%;height:100%;border-radius:50%;object-fit:cover;"
+             style="width:100%;height:100%;object-fit:cover;"
              onerror="this.style.display='none';document.getElementById('profileAvatarFallback').style.display='flex';">
-        <span id="profileAvatarFallback" style="display:none;position:absolute;top:0;left:0;width:100%;height:100%;align-items:center;justify-content:center;font-size:34px;color:#fff;font-weight:700;">{{ profile_user.username[0] if profile_user.username else '用' }}</span>
+        <span id="profileAvatarFallback" style="display:none;position:absolute;inset:0;align-items:center;justify-content:center;font-size:36px;color:#fff;font-weight:700;">{{ profile_user.username[0] if profile_user.username and profile_user.username|length > 0 else '用' }}</span>
       </div>
       {% endif %}
       <h2 class="profile-name" id="personalName">{{ profile_user.username or '未设置用户名' }}</h2>
-      <p class="profile-subtitle">
-        <span id="personalAgeGender">
-          {% if profile_user.age is not none and profile_user.age > 0 %}{{ profile_user.age }}岁{% endif %}
-          {% if profile_user.gender and profile_user.gender in ('男', '女', '其他') %}
-            {% if profile_user.age is not none and profile_user.age > 0 %} · {% endif %}{{ profile_user.gender }}
-          {% endif %}
-        </span>
-        <span id="personalCampus">{% if profile_user.campus and profile_user.campus in ('仙林', '鼓楼', '浦口', '苏州') %} · {{ profile_user.campus }}{% endif %}</span>
+
+      {# 个人信息：只展示性别和校区，不展示年龄 #}
+      {% set info_parts = [] %}
+      {% if profile_user.gender in ['男','女','其他'] %}{% set _ = info_parts.append(profile_user.gender) %}{% endif %}
+      {% if profile_user.campus in ['仙林','鼓楼','浦口','苏州'] %}{% set _ = info_parts.append(profile_user.campus ~ '校区') %}{% endif %}
+      <p class="profile-subtitle" id="personalInfo">
+        {{ info_parts|join(' · ') if info_parts else '暂无个人信息' }}
       </p>
+
       <span class="profile-badge">诚信之星</span>
       <div class="profile-score">
-        <span class="score-num" id="profileCreditScore">{{ profile_user.credit_score or 0 }}</span>
+        <span class="score-num" id="profileCreditScore">{{ profile_user.credit_score|int }}</span>
         <span class="score-unit">积分</span>
       </div>
     </div>
 
-    <!-- ========== 编辑模式（仅自己可见） ========== -->
     {% if is_self %}
     <div id="profile-edit" style="display:none;">
-      <button class="btn-icon-topright" id="btn-close-edit" aria-label="返回" style="color:#333;background:rgba(255,255,255,0.9);">
+      <button class="btn-icon-topright" id="btn-close-edit" aria-label="返回">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
         </svg>
@@ -507,10 +544,8 @@
       <form id="profile-edit-form" class="profile-edit-form">
         <label for="edit-username">用户名</label>
         <input type="text" id="edit-username" name="username" value="{{ profile_user.username or '' }}" required>
-
         <label for="edit-age">年龄</label>
         <input type="number" id="edit-age" name="age" value="{{ profile_user.age or '' }}" min="1" max="150">
-
         <label for="edit-gender">性别</label>
         <select id="edit-gender" name="gender">
           <option value="">请选择</option>
@@ -519,7 +554,6 @@
           <option value="其他" {% if profile_user.gender=='其他' %}selected{% endif %}>其他</option>
           <option value="保密" {% if profile_user.gender=='保密' %}selected{% endif %}>保密</option>
         </select>
-
         <label for="edit-campus">校区</label>
         <select id="edit-campus" name="campus">
           <option value="">未设置</option>
@@ -528,17 +562,14 @@
           <option value="浦口" {% if profile_user.campus=='浦口' %}selected{% endif %}>浦口</option>
           <option value="苏州" {% if profile_user.campus=='苏州' %}selected{% endif %}>苏州</option>
         </select>
-
         <label for="edit-phone">手机号</label>
         <input type="tel" id="edit-phone" name="phone_number" value="{{ profile_user.phone_number or '' }}" placeholder="请输入11位手机号（选填）" autocomplete="off">
-
         <button type="submit">保存资料</button>
       </form>
     </div>
     {% endif %}
   </div>
 
-  <!-- ========== 统计条 ========== -->
   <div class="profile-stats-bar">
     <div class="stat-item">
       <span class="stat-num">{{ profile_user.goods_on_sale_count or 0 }}</span>
@@ -565,7 +596,6 @@
   </div>
 
   {% if is_self %}
-  <!-- ========== 功能菜单 ========== -->
   <div class="profile-menu-list">
     <a href="{{ url_for('index') }}#camera" class="profile-menu-item">
       <div class="pm-icon-sm" style="background:linear-gradient(135deg,#FFF0EB,#FFE0D5)">
@@ -636,19 +666,31 @@
   </div>
 
   <h3 class="section-heading">勋章墙</h3>
-  <div class="medal-scroll" id="medalScroll2"></div>
+  <div class="medal-scroll" id="medalScroll2">
+    <div class="medal-empty">
+      <span style="font-size:32px;">🏅</span>
+      <span>暂无勋章</span>
+    </div>
+  </div>
 
   <div style="height:16px;"></div>
 
   <h3 class="section-heading">积分记录</h3>
-  <div class="timeline-log" id="creditTimeline2"></div>
+  <div class="timeline-log" id="creditTimeline2">
+    <div class="timeline-empty">
+      <span style="font-size:32px;">📋</span>
+      <span>暂无积分记录</span>
+    </div>
+  </div>
 
   {% else %}
-  <!-- ========== TA 在售的商品 ========== -->
   <div class="user-goods-section">
-    <h3 class="section-heading" style="margin:0 0 10px;">TA 在售的商品</h3>
+    <h3 class="section-heading">TA 在售的商品</h3>
     <div class="goods-grid" id="userGoodsList">
-      <div class="goods-empty">加载中...</div>
+      <div class="goods-empty">
+        <span style="font-size:32px;">🛍️</span>
+        <span>加载中...</span>
+      </div>
     </div>
   </div>
   {% endif %}
@@ -656,7 +698,7 @@
   <div class="section-bottom-spacer"></div>
 </section>
 
-<!-- ========= 设置面板模态框 ========= -->
+<!-- 设置面板模态框 -->
 <div id="settingsPanel" class="settings-panel-modal">
   <div class="settings-panel-content">
     <div class="settings-panel-item" id="panel-edit-profile">
@@ -671,6 +713,7 @@
     </div>
     <div class="settings-panel-item" id="panel-logout">
       <div class="settings-panel-icon">🚪</div>
+      <div class="settings-panel-label">退出登录</div>
     </div>
     <div class="settings-panel-item cancel-item" id="close-settings-panel">
       <div class="settings-panel-label" style="text-align:center;color:#888">取消</div>
@@ -686,12 +729,11 @@
   window.profileUserId = {{ profile_user.uid }};
 
   function showToast(msg) {
-    // 本页使用独立的 #globalToast，去掉对 window.showToast 的自调用检查
     var toast = document.getElementById('globalToast');
     if (!toast) {
       toast = document.createElement('div');
       toast.id = 'globalToast';
-      toast.style.cssText = 'position:fixed;bottom:80px;left:50%;transform:translateX(-50%);background:rgba(0,0,0,0.8);color:#fff;padding:8px 16px;border-radius:20px;font-size:14px;z-index:9999;pointer-events:none;';
+      toast.style.cssText = 'position:fixed;bottom:80px;left:50%;transform:translateX(-50%);background:rgba(0,0,0,0.8);color:#fff;padding:10px 18px;border-radius:20px;font-size:14px;z-index:9999;pointer-events:none;transition:all 0.2s;';
       document.body.appendChild(toast);
     }
     toast.textContent = msg;
@@ -704,6 +746,21 @@
     var div = document.createElement('div');
     div.textContent = str;
     return div.innerHTML;
+  }
+
+  function formatLogTime(timeStr) {
+    if (!timeStr) return '';
+    try {
+      var d = new Date(timeStr);
+      if (isNaN(d.getTime())) return timeStr;
+      var month = ('0' + (d.getMonth() + 1)).slice(-2);
+      var day = ('0' + d.getDate()).slice(-2);
+      var hour = ('0' + d.getHours()).slice(-2);
+      var min = ('0' + d.getMinutes()).slice(-2);
+      return month + '-' + day + ' ' + hour + ':' + min;
+    } catch(e) {
+      return timeStr;
+    }
   }
 
   async function startChatWithUser(targetUid) {
@@ -743,10 +800,59 @@
         });
         container.innerHTML = html;
       } else {
-        container.innerHTML = '<div class="goods-empty">暂无在售商品</div>';
+        container.innerHTML = '<div class="goods-empty"><span style="font-size:32px;">📦</span><span>暂无在售商品</span></div>';
       }
     } catch (e) {
-      container.innerHTML = '<div class="goods-empty">加载失败</div>';
+      container.innerHTML = '<div class="goods-empty"><span style="font-size:32px;">⚠️</span><span>加载失败</span></div>';
+    }
+  }
+
+  async function loadMedals(uid) {
+    var container = document.getElementById('medalScroll2');
+    if (!container) return;
+    try {
+      var resp = await fetch('/user/' + uid + '/medals');
+      var data = await resp.json();
+      if (data.code === 0 && data.data && data.data.length > 0) {
+        var html = '';
+        data.data.forEach(function(m) {
+          html += '<div class="medal-item">' +
+            '<div class="medal-item-icon">' + escapeHtml(m.icon || '🏅') + '</div>' +
+            '<div class="medal-item-title">' + escapeHtml(m.title || '勋章') + '</div>' +
+            '<div class="medal-item-desc">' + escapeHtml(m.desc || '') + '</div>' +
+          '</div>';
+        });
+        container.innerHTML = html;
+      } else {
+        container.innerHTML = '<div class="medal-empty"><span style="font-size:32px;">🏅</span><span>暂无勋章</span></div>';
+      }
+    } catch (e) {
+      container.innerHTML = '<div class="medal-empty"><span style="font-size:32px;">⚠️</span><span>加载失败</span></div>';
+    }
+  }
+
+  async function loadCreditHistory(uid) {
+    var container = document.getElementById('creditTimeline2');
+    if (!container) return;
+    try {
+      var resp = await fetch('/user/' + uid + '/credit_history');
+      var data = await resp.json();
+      if (data.code === 0 && data.data && data.data.length > 0) {
+        var html = '';
+        data.data.forEach(function(item) {
+          html += '<div class="log-item">' +
+            '<span class="log-dot"></span>' +
+            '<span>' + escapeHtml(item.desc || '积分变动') + '</span>' +
+            (item.points_change ? '<span style="margin-left:auto;font-weight:600;color:' + (item.points_change > 0 ? '#059669' : '#DC2626') + '">' + (item.points_change > 0 ? '+' : '') + item.points_change + '</span>' : '') +
+            '<span class="log-time">' + formatLogTime(item.time) + '</span>' +
+          '</div>';
+        });
+        container.innerHTML = html;
+      } else {
+        container.innerHTML = '<div class="timeline-empty"><span style="font-size:32px;">📋</span><span>暂无积分记录</span></div>';
+      }
+    } catch (e) {
+      container.innerHTML = '<div class="timeline-empty"><span style="font-size:32px;">⚠️</span><span>加载失败</span></div>';
     }
   }
 
@@ -756,8 +862,14 @@
       var editDiv = document.getElementById('profile-edit');
       var btnEdit = document.getElementById('btn-edit-profile');
       var btnClose = document.getElementById('btn-close-edit');
+      var btnSettings = document.getElementById('btn-open-settings');
       var editForm = document.getElementById('profile-edit-form');
 
+      if (btnSettings) {
+        btnSettings.addEventListener('click', function() {
+          document.getElementById('settingsPanel').classList.add('active');
+        });
+      }
       if (btnEdit) {
         btnEdit.addEventListener('click', function() {
           displayDiv.style.display = 'none';
@@ -767,7 +879,7 @@
       if (btnClose) {
         btnClose.addEventListener('click', function() {
           editDiv.style.display = 'none';
-          displayDiv.style.display = 'block';
+          displayDiv.style.display = 'flex';
         });
       }
       if (editForm) {
@@ -777,9 +889,8 @@
           var reqData = {};
           formData.forEach(function(value, key) { reqData[key] = value; });
 
-          // 手机号格式校验
           if (reqData.phone_number && !/^1[3-9]\d{9}$/.test(reqData.phone_number)) {
-            showToast('请输入有效的11位手机号（以1开头）');
+            showToast('请输入有效的11位手机号');
             return;
           }
 
@@ -793,14 +904,13 @@
             if (result.success) {
               showToast('资料更新成功');
               document.getElementById('personalName').textContent = reqData.username || '未设置用户名';
-              var ageGender = '';
-              if (reqData.age) ageGender += reqData.age + '岁';
-              if (reqData.gender && reqData.gender !== '保密') ageGender += (ageGender ? ' · ' : '') + reqData.gender;
-              document.getElementById('personalAgeGender').textContent = ageGender;
-              var validCampuses = ['仙林', '鼓楼', '浦口', '苏州'];
-              document.getElementById('personalCampus').textContent = validCampuses.indexOf(reqData.campus) >= 0 ? ' · ' + reqData.campus : '';
+              // 更新信息行（不含年龄）
+              let parts = [];
+              if(reqData.gender && reqData.gender !== '保密') parts.push(reqData.gender);
+              if(reqData.campus) parts.push(reqData.campus + '校区');
+              document.getElementById('personalInfo').textContent = parts.length ? parts.join(' · ') : '暂无个人信息';
               editDiv.style.display = 'none';
-              displayDiv.style.display = 'block';
+              displayDiv.style.display = 'flex';
             } else {
               showToast(result.message || '更新失败');
             }
@@ -809,13 +919,13 @@
           }
         });
       }
-
+      loadMedals(_profileUid);
+      loadCreditHistory(_profileUid);
     } else {
       loadUserGoods(_profileUid);
     }
   });
 
-  // 设置面板逻辑
   (function() {
     var modal = document.getElementById('settingsPanel');
     var closeBtn = document.getElementById('close-settings-panel');
@@ -830,7 +940,6 @@
     if (editProfileBtn) {
       editProfileBtn.addEventListener('click', function() {
         closePanel();
-        // 导航到独立的编辑资料页
         window.location.href = '{{ url_for('user.edit_profile_page') }}';
       });
     }

@@ -62,6 +62,10 @@ class Chat_SQL(MySQL):
                     (item_id,),
                 )
                 conv_id = cur.lastrowid
+                if not conv_id:
+                    cur.execute("SELECT MAX(id) FROM conversations WHERE item_id = %s", (item_id,))
+                    row = cur.fetchone()
+                    conv_id = row[0] if row else 0
 
                 cur.execute(
                     "INSERT INTO conversation_participants (conversation_id, uid) VALUES (%s, %s), (%s, %s)",
@@ -237,6 +241,10 @@ class Chat_SQL(MySQL):
                     "INSERT INTO conversations (item_id) VALUES (NULL)",
                 )
                 conv_id = cur.lastrowid
+                if not conv_id:
+                    cur.execute("SELECT MAX(id) FROM conversations WHERE item_id IS NULL")
+                    row = cur.fetchone()
+                    conv_id = row[0] if row else 0
 
                 cur.execute(
                     "INSERT INTO conversation_participants (conversation_id, uid) VALUES (%s, %s), (%s, %s)",
@@ -359,8 +367,11 @@ class Chat_SQL(MySQL):
                 cur.execute(
                     "INSERT INTO conversations (item_id, type) VALUES (NULL, 'support')",
                 )
-                cur.execute("SELECT LAST_INSERT_ID()")
-                conv_id = cur.fetchone()[0]
+                conv_id = cur.lastrowid
+                if not conv_id:
+                    cur.execute("SELECT MAX(id) FROM conversations WHERE type = 'support'")
+                    row = cur.fetchone()
+                    conv_id = row[0] if row else 0
 
                 cur.execute(
                     "INSERT INTO conversation_participants (conversation_id, uid) VALUES (%s, %s)",

@@ -816,13 +816,24 @@ class Both_find_and_lost(MySQL):
     def claim_item(self, item_type, item_id, claimant_uid):
         """认领物品（招领：'这是我的失物' / 寻物：'我找到了'）。
 
+        支持多人协调认领：
+        - 第1个人认领：正常成功
+        - 第2个人认领：成功 + 自动创建认领人之间的聊天
+        - 第3个人及以上：阻止，显示"已有两人认领，正在协调"
+
         Args:
             item_type: 'found' 或 'lost'
             item_id: found_id 或 lost_id
             claimant_uid: 认领人 UID
 
         Returns:
-            True 表示新认领成功，False 表示已认领过（重复操作）
+            dict: {
+                'success': bool,
+                'claim_count': int,     # 当前活跃认领人数
+                'reason': str|None,     # 'duplicate' | 'blocked' | None
+                'message': str|None,    # 用户提示信息
+                'chat_conv_id': int|None,  # 第二人认领时自动创建的聊天会话ID
+            }
         """
         table = 'user_claim_found' if item_type == 'found' else 'user_claim_lost'
         id_col = 'found_id' if item_type == 'found' else 'lost_id'
@@ -830,16 +841,39 @@ class Both_find_and_lost(MySQL):
 
         with self.txn() as conn:
             with conn.cursor() as cur:
-                # 检查是否已有活跃认领
+                # 检查当前用户是否已有活跃认领
                 cur.execute(
-                    f"SELECT id FROM {table} WHERE {id_col} = %s AND status = 'active'",
+                    f"SELECT id FROM {table} WHERE {id_col} = %s AND {uid_col} = %s AND status = 'active'",
+                    (item_id, claimant_uid)
+                )
+                if cur.fetchone():
+                    return {'success': False, 'claim_count': -1, 'reason': 'duplicate',
+                            'message': '您已认领该物品', 'chat_conv_id': None}
+
+                # 统计当前活跃认领人数
+                cur.execute(
+                    f"SELECT COUNT(*) FROM {table} WHERE {id_col} = %s AND status = 'active'",
                     (item_id,)
                 )
-                existing = cur.fetchone()
-                if existing:
-                    return False  # 已被认领
+                active_count = cur.fetchone()[0]
 
-                # 取消该用户之前的取消记录（如有），然后插入新记录
+                # 已有2人认领，阻止第三人
+                if active_count >= 2:
+                    return {'success': False, 'claim_count': active_count, 'reason': 'blocked',
+                            'message': '已有两人认领，正在协调中，请稍后再试', 'chat_conv_id': None}
+
+                # 获取第一位认领人的UID（用于创建聊天）
+                first_claimant_uid = None
+                if active_count == 1:
+                    cur.execute(
+                        f"SELECT {uid_col} FROM {table} WHERE {id_col} = %s AND status = 'active' ORDER BY updated_at ASC LIMIT 1",
+                        (item_id,)
+                    )
+                    row = cur.fetchone()
+                    if row:
+                        first_claimant_uid = row[0]
+
+                # 重新激活取消记录或插入新记录
                 cur.execute(
                     f"SELECT id FROM {table} WHERE {id_col} = %s AND {uid_col} = %s AND status = 'cancelled'",
                     (item_id, claimant_uid)
@@ -868,14 +902,41 @@ class Both_find_and_lost(MySQL):
                         (item_id,)
                     )
 
-                print(f"[claim] {item_type}={item_id} claimed by uid={claimant_uid}")
-                return True
+                new_count = active_count + 1
+                print(f"[claim] {item_type}={item_id} claimed by uid={claimant_uid} (active_count={new_count})")
+
+                # 第二人认领：自动创建聊天
+                chat_conv_id = None
+                if new_count == 2 and first_claimant_uid:
+                    try:
+                        from dal.Chat_SQL import Chat_SQL
+                        chat_db = Chat_SQL()
+                        chat_conv_id = chat_db.get_or_create_conversation(
+                            item_id, first_claimant_uid, claimant_uid
+                        )
+                        # 发送系统消息
+                        chat_db.send_message(chat_conv_id, claimant_uid,
+                            f"系统消息：该物品已有两人认领，请在此协商确认物品归属。")
+                        print(f"[claim] 自动创建认领协调聊天 conv_id={chat_conv_id} "
+                              f"between {first_claimant_uid} and {claimant_uid}")
+                    except Exception as e:
+                        print(f"[claim] 自动创建聊天失败: {e}")
+
+                return {'success': True, 'claim_count': new_count, 'reason': None,
+                        'message': '认领成功', 'chat_conv_id': chat_conv_id}
 
     def unclaim_item(self, item_type, item_id, claimant_uid):
         """取消认领。
 
+        如果第一认领人取消，第二认领人将成为唯一认领人，释放一个认领名额。
+
         Returns:
-            True 表示取消成功，False 表示没有可取消的认领
+            dict: {
+                'success': bool,
+                'remaining_count': int,  # 取消后剩余的活跃认领人数
+                'message': str,
+                'slot_opened': bool,     # 是否释放了一个认领名额（可供第三人认领）
+            }
         """
         table = 'user_claim_found' if item_type == 'found' else 'user_claim_lost'
         id_col = 'found_id' if item_type == 'found' else 'lost_id'
@@ -889,14 +950,23 @@ class Both_find_and_lost(MySQL):
                     (item_id, claimant_uid)
                 )
                 if cur.rowcount == 0:
-                    return False
+                    return {'success': False, 'remaining_count': -1,
+                            'message': '没有可取消的认领', 'slot_opened': False}
 
-                # 恢复主表状态（如果没有其他活跃认领）
+                # 统计剩余活跃认领人数
                 cur.execute(
                     f"SELECT COUNT(*) FROM {table} WHERE {id_col} = %s AND status = 'active'",
                     (item_id,)
                 )
-                if cur.fetchone()[0] == 0:
+                remaining = cur.fetchone()[0]
+
+                slot_opened = False
+                # 如果从2人变为1人，释放了一个名额
+                if remaining == 1:
+                    slot_opened = True
+
+                # 恢复主表状态（如果没有其他活跃认领）
+                if remaining == 0:
                     if item_type == 'found':
                         cur.execute(
                             "UPDATE found_item SET status = 'pending' WHERE found_id = %s",
@@ -908,8 +978,47 @@ class Both_find_and_lost(MySQL):
                             (item_id,)
                         )
 
-                print(f"[unclaim] {item_type}={item_id} unclaimed by uid={claimant_uid}")
-                return True
+                print(f"[unclaim] {item_type}={item_id} unclaimed by uid={claimant_uid} "
+                      f"(remaining={remaining}, slot_opened={slot_opened})")
+                return {'success': True, 'remaining_count': remaining,
+                        'message': '已取消认领，认领名额已释放' if slot_opened else '已取消认领',
+                        'slot_opened': slot_opened}
+
+    def get_active_claimants(self, item_type, item_id):
+        """获取物品的所有活跃认领人UID列表（按认领时间排序）。
+
+        Returns:
+            list of dict: [{'uid': int, 'claimed_at': str}, ...]
+        """
+        table = 'user_claim_found' if item_type == 'found' else 'user_claim_lost'
+        id_col = 'found_id' if item_type == 'found' else 'lost_id'
+        uid_col = 'claimant_uid' if item_type == 'found' else 'finder_uid'
+
+        with self.txn() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    f"SELECT {uid_col} AS uid, updated_at AS claimed_at "
+                    f"FROM {table} WHERE {id_col} = %s AND status = 'active' "
+                    f"ORDER BY updated_at ASC",
+                    (item_id,)
+                )
+                rows = cur.fetchall()
+                return [{'uid': r['uid'], 'claimed_at': str(r['claimed_at']) if r['claimed_at'] else None}
+                        for r in rows]
+
+    def get_active_claim_count(self, item_type, item_id):
+        """获取物品的活跃认领人数。"""
+        table = 'user_claim_found' if item_type == 'found' else 'user_claim_lost'
+        id_col = 'found_id' if item_type == 'found' else 'lost_id'
+
+        with self.txn() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    f"SELECT COUNT(*) FROM {table} WHERE {id_col} = %s AND status = 'active'",
+                    (item_id,)
+                )
+                row = cur.fetchone()
+                return row[0] if row else 0
 
     def check_claimed_by_user(self, item_type, item_id, uid):
         """检查当前用户是否已认领该物品。"""
