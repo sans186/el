@@ -50,9 +50,24 @@ def ai_match_page():
 @required_login_api
 def api_paired():
     """
-    获取当前用户已匹配的寻物启事与招领启事的配对结果。
+    获取当前用户已匹配的寻物启事与招领启事的配对结果（一对多结构）。
+
+    数据源：仅从 match_result 表 JOIN 读取，不使用实时相似度计算。
+
     GET /match/api/paired
-    返回：{ "paired": [{ "lost": {...}, "found": {...}, "similarity": 0.92 }, ...] }
+    返回格式：
+      {
+        "success": true,
+        "paired": [
+          {
+            "lost": {"lost_id": 1, "title": "...", "location": "...", "time": "...", "image": "...", "is_new_match": false},
+            "matches": [
+              {"found_id": 10, "finder_uid": 2, "title": "...", "location": "...", "time": "...", "image": "...", "similarity": 0.92, "is_new_match": true}
+            ],
+            "top_similarity": 0.92
+          }
+        ]
+      }
     """
     uid = session.get("uid")
     try:
@@ -116,6 +131,34 @@ def api_mark_as_read():
         return jsonify({"success": True, "message": "已标记为已读"})
     except Exception as e:
         print(f"[match/api/mark-as-read] 错误 (uid={uid}): {e}")
+        traceback.print_exc()
+        return jsonify({"success": False, "message": str(e)}), 500
+
+
+@match_bp.route("/api/mark-card-read", methods=["POST"])
+@required_login_api
+def api_mark_card_read():
+    """
+    标记单张卡片为已读（用于独立红点消失）。
+    POST /match/api/mark-card-read
+    参数（JSON）：
+      - type: 'lost' 或 'found'
+      - id: 物品 ID
+    返回：{ "success": true, "message": "已标记为已读" }
+    """
+    uid = session.get("uid")
+    try:
+        data = request.get_json(silent=True) or {}
+        item_type = (data.get('type') or '').strip()
+        item_id = data.get('id')
+        if not item_type or item_id is None:
+            return jsonify({"success": False, "message": "参数不完整：需要 type 和 id"}), 400
+        if item_type not in ('lost', 'found'):
+            return jsonify({"success": False, "message": "type 必须为 lost 或 found"}), 400
+        service.mark_card_read(uid, item_type, item_id)
+        return jsonify({"success": True, "message": "已标记为已读"})
+    except Exception as e:
+        print(f"[match/api/mark-card-read] 错误 (uid={uid}): {e}")
         traceback.print_exc()
         return jsonify({"success": False, "message": str(e)}), 500
 

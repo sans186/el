@@ -1,12 +1,14 @@
 import re
 from . import MySQL
 from utils.normalize import normalize_from_db_desc
+from utils.similarity import build_item_dict, compute_match_score
 
 
 class Both_find_and_lost(MySQL):
     """失物与招领的交叉业务：认领请求、自动匹配等"""
     def __init__(self):
         super().__init__()
+        self._load_match_config()
 
     # ==================== 直接认领（通过 claim_request 表实现） ====================
     #
@@ -454,19 +456,21 @@ class Both_find_and_lost(MySQL):
 
     # ==================== 自动匹配 ====================
 
-    @classmethod
-    def _load_match_config(cls):
+    def _load_match_config(self):
+        """实例化时从 system_config 表加载匹配参数，失败时使用默认值。"""
         try:
             from utils.config_loader import ConfigLoader
-            cls.SIMILARITY_THRESHOLD = ConfigLoader.get_float('match_similarity_threshold', 0.12)
-            cls.MAX_MATCHES = ConfigLoader.get_int('match_max_results', 10)
-            cls.USE_AI_MATCHING = ConfigLoader.get_bool('match_use_ai', False)
+            self.SIMILARITY_THRESHOLD = ConfigLoader.get_float('match_similarity_threshold', 0.6)
+            self.MAX_MATCHES = ConfigLoader.get_int('match_max_results', 10)
+            self.USE_AI_MATCHING = ConfigLoader.get_bool('match_use_ai', False)
+            self.TIME_BUFFER_HOURS = ConfigLoader.get_int('match_time_buffer_hours', 24)
         except Exception:
-            cls.SIMILARITY_THRESHOLD = 0.12
-            cls.MAX_MATCHES = 10
-            cls.USE_AI_MATCHING = False
+            self.SIMILARITY_THRESHOLD = 0.6
+            self.MAX_MATCHES = 10
+            self.USE_AI_MATCHING = False
+            self.TIME_BUFFER_HOURS = 24
 
-    SIMILARITY_THRESHOLD = 0.12
+    SIMILARITY_THRESHOLD = 0.6
     MAX_MATCHES = 10
     USE_AI_MATCHING = False
     # ⚠️ [临时测试开关] 允许自己匹配自己。
@@ -497,36 +501,107 @@ class Both_find_and_lost(MySQL):
         return len(intersection) / len(union) if union else 0.0
 
     @staticmethod
+    def _substring_match(needle, haystack):
+        """检查 needle 是否作为子串出现在 haystack 中。
+        用于跨字段匹配：如 found 的「颜色=黑色」是否出现在 lost 的描述池中。"""
+        if not needle or not haystack:
+            return 0.0
+        # 直接子串匹配
+        if needle in haystack:
+            return 1.0
+        # 尝试分词后的部分匹配（处理"深蓝色" vs "蓝色"的情况）
+        # 取 needle 的后半段（如"深蓝色"→"蓝色"）再试
+        if len(needle) > 2:
+            for i in range(1, len(needle)):
+                sub = needle[i:]
+                if len(sub) >= 2 and sub in haystack:
+                    return 0.8
+        return 0.0
+
+    @staticmethod
     def _parse_structured_desc(description):
+        """从结构化描述中提取字段字典。使用分号分隔后逐段匹配，避免 .+? 截断句号内容。"""
         fields = {}
         if not description:
             return fields
-        pattern = re.compile(r'【(.+?)】\s*(.+?)(?=；|;|，|。|$)', re.DOTALL)
-        for match in pattern.finditer(str(description)):
-            key = match.group(1).strip()
-            value = match.group(2).strip()
-            if value and value != 'null':
-                fields[key] = value
+        # 按分隔符拆分，再逐段匹配【key】value
+        segments = re.split(r'[；;]', str(description))
+        for seg in segments:
+            seg = seg.strip()
+            if not seg:
+                continue
+            m = re.match(r'【(.+?)】\s*(.+)', seg)
+            if m:
+                key = m.group(1).strip()
+                value = m.group(2).strip()
+                if value and value != 'null':
+                    fields[key] = value
         return fields
 
     @staticmethod
-    def _field_match_score(fields1, fields2):
+    def _field_match_score(fields1, fields2, debug=False):
+        """计算两个字段字典的加权匹配得分。
+
+        核心改进：
+        - 双方都有某字段 → 直接文本相似度比较（全权重）
+        - 仅一方有某字段 → 用该字段值去搜索另一方的所有字段值拼接池（半权重）
+        - 双方都无某字段 → 权重依然计入分母，但得分为 0（避免分母缩小虚高）
+        - 打印每个字段的原始值 + 相似度（debug=True 时）
+        """
         if not fields1 or not fields2:
             return 0.0
+
         weights = {
-            '类别': 0.25, '颜色': 0.20, '品牌/标识': 0.20,
-            '材质': 0.15, '特征': 0.10, '尺寸': 0.05, '成色': 0.05,
+            '物品名称': 0.15,
+            '类别': 0.20,
+            '颜色': 0.18,
+            '品牌/标识': 0.15,
+            '材质': 0.10,
+            '特征': 0.08,
+            '尺寸': 0.05,
+            '成色': 0.04,
+            '描述': 0.03,
+            '备注': 0.02,
         }
+
+        # 构建每方的"描述池"——所有字段值拼接，用于跨字段查找
+        pool1 = ' '.join(str(v) for v in fields1.values())
+        pool2 = ' '.join(str(v) for v in fields2.values())
+
         total_weight = 0.0
         score = 0.0
+        detail_parts = []
+
         for key, weight in weights.items():
             v1 = fields1.get(key, '')
             v2 = fields2.get(key, '')
             total_weight += weight
+
             if v1 and v2:
+                # 双方都有 → 直接比较（全权重）
                 sim = Both_find_and_lost._text_similarity(v1, v2)
                 score += sim * weight
-        return score / total_weight if total_weight > 0 else 0.0
+                detail_parts.append(f"{key}: 「{v1[:15]}」↔「{v2[:15]}」={sim:.2f}×{weight:.2f}")
+            elif v1 and not v2:
+                # 仅 fields1 有 → 在 fields2 的描述池中子串搜索（半权重）
+                sim = Both_find_and_lost._substring_match(v1, pool2)
+                score += sim * weight * 0.5
+                detail_parts.append(f"{key}: 「{v1[:15]}」→pool2(半权)={sim:.2f}×{weight:.2f}×0.5")
+            elif v2 and not v1:
+                # 仅 fields2 有 → 在 fields1 的描述池中子串搜索（半权重）
+                sim = Both_find_and_lost._substring_match(v2, pool1)
+                score += sim * weight * 0.5
+                detail_parts.append(f"{key}: pool1←「{v2[:15]}」(半权)={sim:.2f}×{weight:.2f}×0.5")
+            else:
+                # 双方都无
+                detail_parts.append(f"{key}: (both empty)")
+
+        result = score / total_weight if total_weight > 0 else 0.0
+
+        if debug:
+            print(f"[字段得分] {', '.join(detail_parts)} → {result:.4f}")
+
+        return result
 
     @staticmethod
     def compare_descriptions_ai(desc1, desc2):
@@ -542,47 +617,31 @@ class Both_find_and_lost(MySQL):
 
     @staticmethod
     def _calculate_match_score(source_desc, target_desc,
-                               source_norm=None, target_norm=None):
-        """计算两条物品描述的匹配得分。
+                               source_norm=None, target_norm=None,
+                               source_location='', source_time='',
+                               target_location='', target_time=''):
+        """使用 utils.similarity 模块计算两点物品的匹配得分。
 
         Args:
-            source_desc: 源物品的原始结构化描述
-            target_desc: 目标物品的原始结构化描述
-            source_norm: 源物品的规范化文本（可选，优先用于文本相似度）
-            target_norm: 目标物品的规范化文本（可选，优先用于文本相似度）
-
-        Returns:
-            0.0 ~ 1.0 的匹配得分
+            source_desc: 源物品的 DB 结构化描述
+            target_desc: 目标物品的 DB 结构化描述
+            source_location, source_time: 源物品的地点/时间
+            target_location, target_time: 目标物品的地点/时间
         """
-        src_fields = Both_find_and_lost._parse_structured_desc(source_desc)
-        tgt_fields = Both_find_and_lost._parse_structured_desc(target_desc)
-        field_score = Both_find_and_lost._field_match_score(src_fields, tgt_fields)
-
-        # 规范化文本优先用于自由文本相似度（统一句式，提升匹配准确性）
-        if source_norm and target_norm:
-            text_score = Both_find_and_lost._text_similarity(source_norm, target_norm)
-        else:
-            text_score = Both_find_and_lost._text_similarity(source_desc, target_desc)
-
-        if src_fields and tgt_fields:
-            score = field_score * 0.7 + text_score * 0.3
-        else:
-            score = field_score * 0.3 + text_score * 0.7
-        if Both_find_and_lost.USE_AI_MATCHING:
-            ai_score = Both_find_and_lost.compare_descriptions_ai(source_desc, target_desc)
-            if ai_score > 0:
-                score = ai_score
-
-        # ── 调试日志 ──
-        if Both_find_and_lost.DEBUG_MATCH_SCORE and score >= 0.05:
-            common_keys = set(src_fields.keys()) & set(tgt_fields.keys())
-            print(f"[匹配诊断] field_score={field_score:.4f} text_score={text_score:.4f} "
-                  f"final={score:.4f} has_struct={bool(src_fields and tgt_fields)} "
-                  f"common_keys={sorted(common_keys)} "
-                  f"src_keys={sorted(src_fields.keys())} "
-                  f"tgt_keys={sorted(tgt_fields.keys())}")
-
-        return score
+        item1 = build_item_dict(
+            source_desc,
+            location=source_location or '',
+            time=str(source_time) if source_time else '',
+        )
+        item2 = build_item_dict(
+            target_desc,
+            location=target_location or '',
+            time=str(target_time) if target_time else '',
+        )
+        return compute_match_score(
+            item1, item2,
+            debug=Both_find_and_lost.DEBUG_MATCH_SCORE,
+        )
 
     # --- 匹配主流程 ---
     def try_match_found_lost(self, found_id, normalized_text=None):
@@ -620,6 +679,7 @@ class Both_find_and_lost(MySQL):
                     self_exclude_sql = "AND li.owner_uid != %s "
                     self_exclude_params = (finder_uid,)
 
+                time_buffer = getattr(self, 'TIME_BUFFER_HOURS', 24)
                 cur.execute(
                     "SELECT li.lost_id, li.owner_uid, li.last_seen_time, li.last_seen_location, "
                     "li.description, u.username, u.campus "
@@ -627,12 +687,22 @@ class Both_find_and_lost(MySQL):
                     "JOIN user u ON li.owner_uid = u.uid "
                     "WHERE li.status = 'searching' AND u.campus = %s "
                     + self_exclude_sql +
-                    "AND li.last_seen_time <= %s "
+                    "AND (li.last_seen_time <= DATE_ADD(%s, INTERVAL %s HOUR) "
+                    "     OR li.last_seen_time IS NULL) "
                     "ORDER BY li.create_time DESC "
                     "LIMIT 100",
-                    (campus,) + self_exclude_params + (found_time or '1970-01-01',)
+                    (campus,) + self_exclude_params + (found_time or '1970-01-01', time_buffer)
                 )
                 candidates = cur.fetchall()
+
+                print(f"[match] found_id={found_id} campus={campus} "
+                      f"found_time={found_time} buffer={time_buffer}h "
+                      f"candidates={len(candidates)} threshold={self.SIMILARITY_THRESHOLD}")
+
+                if not candidates:
+                    print(f"[match] ⚠️ found_id={found_id} 候选数为 0！检查: "
+                          f"campus='{campus}', found_time='{found_time}', "
+                          f"ENABLE_SELF_MATCH={self.ENABLE_SELF_MATCH}")
 
                 # 为源物品生成规范化文本（如果调用方未提供）
                 if not normalized_text:
@@ -665,7 +735,14 @@ class Both_find_and_lost(MySQL):
                         found_desc, lost_desc,
                         source_norm=source_norm,
                         target_norm=target_norm,
+                        source_location=found_location or '',
+                        source_time=str(found_time) if found_time else '',
+                        target_location=last_loc or '',
+                        target_time=str(last_time) if last_time else '',
                     )
+                    if self.DEBUG_MATCH_SCORE:
+                        print(f"[match] found_id={found_id} vs lost_id={lost_id_val} "
+                              f"score={score:.4f} threshold={self.SIMILARITY_THRESHOLD}")
                     if score >= self.SIMILARITY_THRESHOLD:
                         reason = self._build_match_reason(found_desc, lost_desc, score)
                         matches.append({
@@ -682,8 +759,12 @@ class Both_find_and_lost(MySQL):
                 matches.sort(key=lambda x: x["score"], reverse=True)
                 result = matches[:self.MAX_MATCHES]
                 if result:
-                    print(f"found_id={found_id} 匹配到 {len(result)} 个 lost_item: "
-                          f"{[m['lost_id'] for m in result]}")
+                    scores_str = ", ".join(f"{m['lost_id']}={m['score']:.4f}" for m in result)
+                    print(f"[match] ✅ found_id={found_id} 匹配到 {len(result)} 个 lost_item: "
+                          f"{scores_str}")
+                else:
+                    print(f"[match] ⚠️ found_id={found_id} 零匹配 "
+                          f"(检查了 {len(candidates)} 个候选，阈值={self.SIMILARITY_THRESHOLD})")
                 return result
 
     def try_match_lost_found(self, lost_id, normalized_text=None):
@@ -721,6 +802,7 @@ class Both_find_and_lost(MySQL):
                     self_exclude_sql = "AND fi.finder_uid != %s "
                     self_exclude_params = (owner_uid,)
 
+                time_buffer = getattr(self, 'TIME_BUFFER_HOURS', 24)
                 cur.execute(
                     "SELECT fi.found_id, fi.finder_uid, fi.found_time, fi.found_location, "
                     "fi.description, u.username, u.campus "
@@ -728,12 +810,22 @@ class Both_find_and_lost(MySQL):
                     "JOIN user u ON fi.finder_uid = u.uid "
                     "WHERE fi.status = 'pending' AND u.campus = %s "
                     + self_exclude_sql +
-                    "AND fi.found_time >= %s "
+                    "AND (fi.found_time >= DATE_SUB(%s, INTERVAL %s HOUR) "
+                    "     OR fi.found_time IS NULL) "
                     "ORDER BY fi.create_time DESC "
                     "LIMIT 100",
-                    (campus,) + self_exclude_params + (last_time or '1970-01-01',)
+                    (campus,) + self_exclude_params + (last_time or '1970-01-01', time_buffer)
                 )
                 candidates = cur.fetchall()
+
+                print(f"[match] lost_id={lost_id} campus={campus} "
+                      f"last_time={last_time} buffer={time_buffer}h "
+                      f"candidates={len(candidates)} threshold={self.SIMILARITY_THRESHOLD}")
+
+                if not candidates:
+                    print(f"[match] ⚠️ lost_id={lost_id} 候选数为 0！检查: "
+                          f"campus='{campus}', last_time='{last_time}', "
+                          f"ENABLE_SELF_MATCH={self.ENABLE_SELF_MATCH}")
 
                 # 为源物品生成规范化文本（如果调用方未提供）
                 if not normalized_text:
@@ -766,7 +858,14 @@ class Both_find_and_lost(MySQL):
                         lost_desc, found_desc,
                         source_norm=source_norm,
                         target_norm=target_norm,
+                        source_location=last_loc or '',
+                        source_time=str(last_time) if last_time else '',
+                        target_location=found_location or '',
+                        target_time=str(found_time) if found_time else '',
                     )
+                    if self.DEBUG_MATCH_SCORE:
+                        print(f"[match] lost_id={lost_id} vs found_id={fid} "
+                              f"score={score:.4f} threshold={self.SIMILARITY_THRESHOLD}")
                     if score >= self.SIMILARITY_THRESHOLD:
                         reason = self._build_match_reason(lost_desc, found_desc, score)
                         matches.append({
@@ -783,8 +882,12 @@ class Both_find_and_lost(MySQL):
                 matches.sort(key=lambda x: x["score"], reverse=True)
                 result = matches[:self.MAX_MATCHES]
                 if result:
-                    print(f"lost_id={lost_id} 匹配到 {len(result)} 个 found_item: "
-                          f"{[m['found_id'] for m in result]}")
+                    scores_str = ", ".join(f"{m['found_id']}={m['score']:.4f}" for m in result)
+                    print(f"[match] ✅ lost_id={lost_id} 匹配到 {len(result)} 个 found_item: "
+                          f"{scores_str}")
+                else:
+                    print(f"[match] ⚠️ lost_id={lost_id} 零匹配 "
+                          f"(检查了 {len(candidates)} 个候选，阈值={self.SIMILARITY_THRESHOLD})")
                 return result
 
     @staticmethod
@@ -803,9 +906,9 @@ class Both_find_and_lost(MySQL):
                     matched.append(f"{key}相似")
         if score >= 0.6:
             level = "高度相似"
-        elif score >= 0.3:
+        elif score >= 0.4:
             level = "较相似"
-        elif score >= 0.12:
+        elif score >= 0.2:
             level = "可能匹配"
         else:
             level = "低匹配"
@@ -975,54 +1078,139 @@ class Both_find_and_lost(MySQL):
     # ==================== match_result 表操作 ====================
 
     def save_match_result(self, lost_id, found_id, score, match_details=None):
-        """保存或更新一条匹配结果到 match_result 表（使用 REPLACE INTO 保证原子性）。
+        """保存或更新一条匹配结果到 match_result 表。
 
-        REPLACE INTO = DELETE (if exists) + INSERT，单条 SQL，兼容 API 网关模式。
+        使用 INSERT ... ON DUPLICATE KEY UPDATE（而非 REPLACE INTO）：
+          - INSERT: 新增行，create_time 自动填充 CURRENT_TIMESTAMP
+          - UPDATE: 若 (lost_id, found_id) 已存在则更新 similarity，
+            保留原始 create_time，避免 REPLACE INTO 的 DELETE+INSERT 副作用
+
+        注意：match_result 表目前没有 match_details 列，但保留 match_details 参数
+              以保持接口兼容（未来如需存储详情，可通过 DDL 添加该列）。
         """
         with self.txn() as conn:
             with conn.cursor() as cur:
-                cur.execute(
-                    "REPLACE INTO match_result (lost_id, found_id, similarity) "
-                    "VALUES (%s, %s, %s)",
-                    (lost_id, found_id, score)
-                )
+                try:
+                    cur.execute(
+                        "INSERT INTO match_result "
+                        "(lost_id, found_id, similarity) "
+                        "VALUES (%s, %s, %s) "
+                        "ON DUPLICATE KEY UPDATE "
+                        "similarity = VALUES(similarity)",
+                        (lost_id, found_id, score)
+                    )
+                except Exception:
+                    import traceback
+                    print(f"[save_match_result] ❌ INSERT 失败: "
+                          f"lost_id={lost_id}, found_id={found_id}, score={score}")
+                    traceback.print_exc()
+                    raise
                 return True
 
     def save_match_results_batch(self, lost_id, matches):
         """批量保存匹配结果（用于发布 lost_item 后保存多个 found 匹配）。
 
+        步骤：
+          1. 先删除 lost_id 的所有旧匹配记录（避免残留过期匹配）
+          2. 逐条写入新匹配（使用 REPLACE INTO 防重复）
+
         Args:
             lost_id: 寻物物品 ID
             matches: list of dict，每个 dict 包含 found_id, score, details(可选)
         """
+        import traceback
+
+        # ── 1. 清除旧匹配 ──
+        try:
+            deleted = self.delete_match_results_for_lost(lost_id)
+            print(f"[save_match_results_batch] 已清除 lost_id={lost_id} 的 {deleted} 条旧匹配")
+        except Exception as e:
+            print(f"[save_match_results_batch] ⚠️ 清除旧匹配失败 lost_id={lost_id}: {e}")
+            traceback.print_exc()
+            # 不清除也可以继续——REPLACE INTO 会处理同键冲突
+
+        # ── 2. 批量写入新匹配 ──
+        saved = 0
         for m in matches:
+            found_id = m.get("found_id") or m.get("id")
+            if not found_id:
+                print(f"[save_match_results_batch] ⚠️ 跳过无效匹配（found_id 为空）: {m}")
+                continue
             try:
                 self.save_match_result(
                     lost_id=lost_id,
-                    found_id=m.get("found_id") or m.get("id"),
+                    found_id=found_id,
                     score=m.get("score", 0),
                     match_details=m.get("details"),
                 )
-            except Exception as e:
-                print(f"[save_match_results_batch] 保存 lost={lost_id} found={m.get('found_id')} 失败: {e}")
+                saved += 1
+            except Exception:
+                print(f"[save_match_results_batch] ❌ 保存 lost={lost_id} found={found_id} 失败:")
+                traceback.print_exc()
+        print(f"[save_match_results_batch] lost_id={lost_id}: 成功写入 {saved}/{len(matches)} 条匹配")
+        if saved == 0 and matches:
+            raise RuntimeError(
+                f"save_match_results_batch: lost_id={lost_id} 全部 {len(matches)} 条写入失败，"
+                f"请检查 match_result 表是否存在、列名是否匹配、外键约束是否满足"
+            )
+
+    def save_match_results_for_lost(self, lost_id, matches):
+        """为 lost_item 保存匹配结果（save_match_results_batch 的语义别名）。
+
+        调用 save_match_results_batch 执行：先删除 lost_id 旧匹配，再批量写入。
+
+        Args:
+            lost_id: 寻物物品 ID
+            matches: list of dict，每个 dict 包含 found_id, score, details(可选)
+        """
+        return self.save_match_results_batch(lost_id, matches)
 
     def save_match_results_for_found(self, found_id, matches):
         """批量保存匹配结果（用于发布 found_item 后保存多个 lost 匹配）。
+
+        步骤：
+          1. 先删除 found_id 的所有旧匹配记录（避免残留过期匹配）
+          2. 逐条写入新匹配（使用 REPLACE INTO 防重复）
 
         Args:
             found_id: 招领物品 ID
             matches: list of dict，每个 dict 包含 lost_id, score, details(可选)
         """
+        import traceback
+
+        # ── 1. 清除旧匹配 ──
+        try:
+            deleted = self.delete_match_results_for_found(found_id)
+            print(f"[save_match_results_for_found] 已清除 found_id={found_id} 的 {deleted} 条旧匹配")
+        except Exception as e:
+            print(f"[save_match_results_for_found] ⚠️ 清除旧匹配失败 found_id={found_id}: {e}")
+            traceback.print_exc()
+            # 不清除也可以继续——REPLACE INTO 会处理同键冲突
+
+        # ── 2. 批量写入新匹配 ──
+        saved = 0
         for m in matches:
+            lost_id = m.get("lost_id") or m.get("id")
+            if not lost_id:
+                print(f"[save_match_results_for_found] ⚠️ 跳过无效匹配（lost_id 为空）: {m}")
+                continue
             try:
                 self.save_match_result(
-                    lost_id=m.get("lost_id") or m.get("id"),
+                    lost_id=lost_id,
                     found_id=found_id,
                     score=m.get("score", 0),
                     match_details=m.get("details"),
                 )
-            except Exception as e:
-                print(f"[save_match_results_for_found] 保存 found={found_id} lost={m.get('lost_id')} 失败: {e}")
+                saved += 1
+            except Exception:
+                print(f"[save_match_results_for_found] ❌ 保存 found={found_id} lost={lost_id} 失败:")
+                traceback.print_exc()
+        print(f"[save_match_results_for_found] found_id={found_id}: 成功写入 {saved}/{len(matches)} 条匹配")
+        if saved == 0 and matches:
+            raise RuntimeError(
+                f"save_match_results_for_found: found_id={found_id} 全部 {len(matches)} 条写入失败，"
+                f"请检查 match_result 表是否存在、列名是否匹配、外键约束是否满足"
+            )
 
     def get_match_results_by_lost(self, lost_id):
         """获取指定 lost_item 的所有匹配结果（含 found_item 详情）。
@@ -1117,6 +1305,21 @@ class Both_find_and_lost(MySQL):
                     "SELECT DISTINCT mr.lost_id FROM match_result mr "
                     "JOIN lost_item li ON mr.lost_id = li.lost_id "
                     "WHERE li.owner_uid = %s",
+                    (uid,)
+                )
+                return {row['lost_id'] for row in cur.fetchall()}
+
+    def get_all_claimed_lost_ids(self, uid):
+        """批量获取用户所有已发起过认领请求的 lost_id（单次查询，避免 N+1）。
+
+        用于 get_unmatched_lost：有认领请求的 lost_item 视为已匹配，不再出现在未匹配列表。
+        检查 claim_request 中 owner_uid = uid 的所有 lost_id（包括 pending/confirmed/rejected 状态）。
+        """
+        with self.txn() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT DISTINCT cr.lost_id FROM claim_request cr "
+                    "WHERE cr.owner_uid = %s AND cr.lost_id IS NOT NULL",
                     (uid,)
                 )
                 return {row['lost_id'] for row in cur.fetchall()}
